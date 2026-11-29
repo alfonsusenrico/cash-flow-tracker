@@ -1,5 +1,7 @@
 # Proposal: fix-manual-sync-backoff
 
+**Approval:** Approved by owner on 2026-11-30 (`"ok"`).
+
 ## Why
 All three companion outboxes (`raw_notifications`, `text_captures`, and `sender_replies` covering sender, source-pocket, and purpose replies) rely on WorkManager jobs that silently stall after an outage or OEM job deferral (such as HiOS):
 

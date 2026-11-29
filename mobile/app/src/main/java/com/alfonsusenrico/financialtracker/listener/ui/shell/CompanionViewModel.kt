@@ -26,6 +26,7 @@ import com.alfonsusenrico.financialtracker.listener.data.network.model.Notificat
 import com.alfonsusenrico.financialtracker.listener.data.network.model.NotificationResultResponse
 import com.alfonsusenrico.financialtracker.listener.data.network.serverMessage
 import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
+import com.alfonsusenrico.financialtracker.listener.data.sync.DirectSync
 import com.alfonsusenrico.financialtracker.listener.data.sync.MappingConfirmation
 import com.alfonsusenrico.financialtracker.listener.data.sync.NotificationResults
 import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeAnswers
@@ -35,6 +36,7 @@ import com.alfonsusenrico.financialtracker.listener.data.sync.SourcePocketQuesti
 import com.alfonsusenrico.financialtracker.listener.data.sync.SourcePocketReplies
 import com.alfonsusenrico.financialtracker.listener.data.sync.SyncScheduler
 import com.alfonsusenrico.financialtracker.listener.data.sync.validUuid
+import com.alfonsusenrico.financialtracker.listener.data.textcapture.TextCaptures
 import com.alfonsusenrico.financialtracker.listener.service.MappingConfirmationNotifier
 import com.alfonsusenrico.financialtracker.listener.service.PurposeQuestionNotifier
 import com.alfonsusenrico.financialtracker.listener.service.SenderConfirmationNotifier
@@ -45,6 +47,7 @@ import com.alfonsusenrico.financialtracker.listener.ui.questions.SourcePocketOpt
 import com.alfonsusenrico.financialtracker.listener.ui.theme.ThemeMode
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -207,7 +210,10 @@ class CompanionViewModel @JvmOverloads constructor(
     fun resendIgnored(notifId: Long, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
             val reset = dao.resubmitIgnored(notifId) == 1
-            if (reset) SyncScheduler.enqueueImmediateSync(getApplication())
+            if (reset) {
+                SyncScheduler.enqueueImmediateSync(getApplication(), replace = true)
+                DirectSync.trigger(getApplication())
+            }
             onComplete(reset)
         }
     }
@@ -215,7 +221,10 @@ class CompanionViewModel @JvmOverloads constructor(
     fun sendLocal(notifId: Long, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
             val sent = dao.sendLocal(notifId) == 1
-            if (sent) SyncScheduler.enqueueImmediateSync(getApplication())
+            if (sent) {
+                SyncScheduler.enqueueImmediateSync(getApplication(), replace = true)
+                DirectSync.trigger(getApplication())
+            }
             onComplete(sent)
         }
     }
@@ -428,7 +437,8 @@ class CompanionViewModel @JvmOverloads constructor(
                     onComplete(false, "Notifikasi sudah dikirim; ubah label hanya di riwayat lokal")
                     return@launch
                 }
-                SyncScheduler.enqueueImmediateSync(getApplication())
+                SyncScheduler.enqueueImmediateSync(getApplication(), replace = true)
+                DirectSync.trigger(getApplication())
                 onComplete(true, null)
             } catch (_: Exception) {
                 onComplete(false, "Gagal menyimpan label")
@@ -523,18 +533,34 @@ class CompanionViewModel @JvmOverloads constructor(
         onComplete(true, null)
     }
 
+    fun flushPendingReplies() {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            SenderReplies(app, db).flushNow()
+            val now = System.currentTimeMillis()
+            val pairingContext = prefs.pairingContext
+            for (row in dao.getDueCompletion(pairingContext, now)) {
+                row.backendEventId?.let { SyncScheduler.enqueueCompletion(app, it, 0, refresh = true) }
+            }
+        }
+    }
+
     fun syncNow() {
-        SyncScheduler.enqueueImmediateSync(getApplication())
-        // The owner's own request, so queued typed captures go too whatever the auto-sync switch says.
-        SyncScheduler.enqueueTextCaptures(getApplication())
-        viewModelScope.launch {
+        val app = getApplication<Application>()
+        SyncScheduler.enqueueImmediateSync(app, replace = true)
+        DirectSync.trigger(app)
+        // The owner's own request, so queued typed captures and pending replies go too whatever auto-sync says.
+        SyncScheduler.enqueueTextCaptures(app, replace = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            TextCaptures(app, db).sendQueued()
+            SenderReplies(app, db).flushNow()
             val now = System.currentTimeMillis()
             val pairingContext = prefs.pairingContext
             for (row in dao.getRefreshableResults(pairingContext)) {
-                row.backendEventId?.let { SyncScheduler.enqueueCompletion(getApplication(), it, 0, refresh = true) }
+                row.backendEventId?.let { SyncScheduler.enqueueCompletion(app, it, 0, refresh = true) }
             }
             for (row in dao.getDueCompletion(pairingContext, now)) {
-                row.backendEventId?.let { SyncScheduler.enqueueCompletion(getApplication(), it, 0) }
+                row.backendEventId?.let { SyncScheduler.enqueueCompletion(app, it, 0, refresh = true) }
             }
         }
     }

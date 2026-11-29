@@ -39,7 +39,8 @@ class PurposeAnswers(
     },
     private val results: NotificationResults = NotificationResults(context, db),
     private val service: (pairing: String) -> IngestionApiService = { pairing -> ApiClient(context).createService(pairing) },
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val deliverNow: (String) -> Unit = { id -> SenderReplyDelivery.trigger(context, id) }
 ) {
     private val replies = db.senderReplyDao()
     private val rows = db.notificationDao()
@@ -103,6 +104,7 @@ class PurposeAnswers(
         }
         showState(row, purposeReplyMessage("queued", null))
         schedule(reply.replyId, 0, false)
+        deliverNow(reply.replyId)
         return SenderReplies.Outcome(true, null, AnswerAttempts.QUEUED)
     }
 

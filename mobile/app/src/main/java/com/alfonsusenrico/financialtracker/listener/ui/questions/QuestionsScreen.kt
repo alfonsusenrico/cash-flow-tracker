@@ -79,7 +79,8 @@ class QuestionAnswers(
     val sender: (row: Long, questionId: String, name: String?) -> Unit,
     val sourcePocket: (row: Long, questionId: String, accountId: String) -> Unit,
     val refreshPockets: (row: Long) -> Unit,
-    val mapping: (row: Long, accountId: String) -> Unit
+    val mapping: (row: Long, accountId: String) -> Unit,
+    val retryPending: () -> Unit = {}
 )
 
 /** The answer callbacks the question sheet and the hub's top question share; results go to [say]. */
@@ -104,6 +105,10 @@ fun questionAnswers(viewModel: CompanionViewModel, say: (String) -> Unit) = Ques
         viewModel.confirmMapping(id, account) { ok, error ->
             say(if (ok) "Rekening dikonfirmasi; notifikasi diproses ulang" else "Gagal konfirmasi: ${error ?: "periksa koneksi"}")
         }
+    },
+    retryPending = {
+        viewModel.flushPendingReplies()
+        say("Mengirim ulang balasan ke server")
     }
 )
 
@@ -290,7 +295,10 @@ private fun QuestionCard(
                 val question = PurposeQuestions.parse(row.resultJson)?.second ?: return@Column
                 val reply = OpenQuestions.purposeReply(row, replies)
                 val unsaved = AnswerAttempts.noticeFor(attempts, row.backendEventId, question.questionId)
-                PurposeQuestionControls(question, reply?.state, reply?.errorCode, busy, canAnswer, unsaved) { suggestion, text ->
+                PurposeQuestionControls(
+                    question, reply?.state, reply?.errorCode, busy, canAnswer, unsaved,
+                    onRetryPending = answers.retryPending
+                ) { suggestion, text ->
                     answers.purpose(row.id, question.questionId!!, suggestion, text)
                 }
             }
@@ -298,7 +306,10 @@ private fun QuestionCard(
                 val question = SenderQuestions.parse(row.resultJson)?.confirmation ?: return@Column
                 val state = replies.firstOrNull { it.rowId == row.id && it.questionId == question.questionId }?.state
                 val unsaved = AnswerAttempts.noticeFor(attempts, row.backendEventId, question.questionId)
-                SenderQuestionControls(question, state, busy, canAnswer, unsaved) { name -> answers.sender(row.id, question.questionId!!, name) }
+                SenderQuestionControls(
+                    question, state, busy, canAnswer, unsaved,
+                    onRetryPending = answers.retryPending
+                ) { name -> answers.sender(row.id, question.questionId!!, name) }
             }
             QuestionKind.SOURCE_POCKET -> {
                 val question = SourcePocketQuestions.parse(row.resultJson)?.confirmation ?: return@Column
@@ -309,6 +320,7 @@ private fun QuestionCard(
                     question, pocketOptions.takeIf { it.rowId == row.id } ?: SourcePocketOptionState(),
                     reply?.state, reply?.accountId, busy, canAnswer,
                     onRefresh = { answers.refreshPockets(row.id) },
+                    onRetryPending = answers.retryPending,
                     onAnswer = { answers.sourcePocket(row.id, question.questionId!!, it) }
                 )
             }

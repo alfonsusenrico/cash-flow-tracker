@@ -17,8 +17,9 @@ object AutoSync {
         AppPreferences(context).isAutoSyncEnabled = enabled
         if (enabled) {
             SyncScheduler.schedulePeriodicSync(context)
-            SyncScheduler.enqueueImmediateSync(context)
-            SyncScheduler.enqueueTextCaptures(context)
+            SyncScheduler.enqueueImmediateSync(context, replace = true)
+            SyncScheduler.enqueueTextCaptures(context, replace = true)
+            DirectSync.trigger(context)
         } else {
             SyncScheduler.cancelPeriodicSync(context)
             // A queued or retrying automatic send would otherwise still run once the network returns.

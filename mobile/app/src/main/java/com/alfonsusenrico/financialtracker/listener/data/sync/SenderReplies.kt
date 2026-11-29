@@ -16,7 +16,11 @@ class SenderReplies(
     private val schedule: (String, Long) -> Unit = { id, delay -> SyncScheduler.enqueueSenderReply(context, id, delay) },
     private val showQueued: (String, Long) -> Unit = { event, row ->
         SenderConfirmationNotifier.showState(context, event, row, "Balasan tersimpan; menunggu server.")
-    }
+    },
+    private val scheduleReplace: (String, Long) -> Unit = { id, delay ->
+        SyncScheduler.enqueueSenderReply(context, id, delay, replace = true)
+    },
+    private val deliverNow: (String) -> Unit = { id -> SenderReplyDelivery.trigger(context, id) }
 ) {
     /** [code] is the [AnswerAttempts] reason for this outcome; the source-pocket outbox records none and leaves it null. */
     data class Outcome(val queued: Boolean, val message: String? = null, val code: String? = null)
@@ -50,6 +54,7 @@ class SenderReplies(
         if (reply.state !in setOf("queued", "waiting_auth")) return Outcome(false, senderReplyMessage(reply.state), AnswerAttempts.ALREADY_ANSWERED)
         showQueued(eventId, rowId)
         schedule(reply.replyId, 0)
+        deliverNow(reply.replyId)
         return Outcome(true, null, AnswerAttempts.QUEUED)
     }
 
@@ -76,12 +81,34 @@ class SenderReplies(
         return if (stored == null || stored.state == "invalid") row to item else null
     }
 
+    /** Preempts any delayed retry timers for recoverable replies and triggers immediate in-process delivery. */
+    suspend fun flushNow(): Int {
+        val prefs = AppPreferences(context)
+        if (!prefs.isConfigured) return 0
+        val pending = db.senderReplyDao().recoverable(prefs.pairingContext)
+        for (reply in pending) {
+            db.senderReplyDao().defer(reply.replyId, "queued", reply.attempt, 0, reply.errorCode)
+            scheduleReplace(reply.replyId, 0)
+            deliverNow(reply.replyId)
+        }
+        return pending.size
+    }
+
     suspend fun recover() {
         val prefs = AppPreferences(context)
         if (!prefs.isConfigured) return
+        val now = System.currentTimeMillis()
         for (reply in db.senderReplyDao().recoverable(prefs.pairingContext)) {
-            db.senderReplyDao().defer(reply.replyId, "queued", reply.attempt, reply.nextAttemptAt, reply.errorCode)
-            schedule(reply.replyId, reply.nextAttemptAt - System.currentTimeMillis())
+            val remaining = (reply.nextAttemptAt - now).coerceAtLeast(0L)
+            db.senderReplyDao().defer(
+                reply.replyId, "queued", reply.attempt, if (remaining == 0L) 0L else reply.nextAttemptAt, reply.errorCode
+            )
+            if (remaining == 0L) {
+                scheduleReplace(reply.replyId, 0)
+                deliverNow(reply.replyId)
+            } else {
+                schedule(reply.replyId, remaining)
+            }
         }
     }
 }

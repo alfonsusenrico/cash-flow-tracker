@@ -44,6 +44,7 @@ fun PurposeQuestionControls(
     canAnswer: Boolean,
     /** Says that an answer from the notification was not stored; the options stay open for a new one. */
     unsavedNotice: String? = null,
+    onRetryPending: (() -> Unit)? = null,
     onAnswer: (suggestionId: String?, text: String?) -> Unit
 ) {
     val colors = CompanionTheme.colors
@@ -60,6 +61,9 @@ fun PurposeQuestionControls(
                 purposeReplyMessage(replyState, replyError), style = CompanionType.small, color = colors.text2,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
+            if (replyState in setOf("queued", "waiting_auth") && canAnswer && onRetryPending != null) {
+                CompanionButton("Kirim sekarang", onRetryPending, kind = ButtonKind.GHOST, enabled = !busy)
+            }
         }
         if (!pending) {
             UnsavedNotice(unsavedNotice)

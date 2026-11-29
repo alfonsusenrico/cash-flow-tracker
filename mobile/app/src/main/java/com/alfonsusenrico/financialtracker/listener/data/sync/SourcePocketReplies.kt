@@ -12,7 +12,8 @@ import java.util.UUID
 class SourcePocketReplies(
     private val context: Context,
     private val db: AppDatabase = AppDatabase.getDatabase(context),
-    private val schedule: (String, Long) -> Unit = { id, delay -> SyncScheduler.enqueueSenderReply(context, id, delay) }
+    private val schedule: (String, Long) -> Unit = { id, delay -> SyncScheduler.enqueueSenderReply(context, id, delay) },
+    private val deliverNow: (String) -> Unit = { id -> SenderReplyDelivery.trigger(context, id) }
 ) {
     suspend fun enqueue(rowId: Long, questionId: String, accountId: String): SenderReplies.Outcome {
         val prefs = AppPreferences(context)
@@ -44,6 +45,7 @@ class SourcePocketReplies(
         if (reply.state !in setOf("queued", "waiting_auth")) return SenderReplies.Outcome(false, sourcePocketReplyMessage(reply.state))
         SourcePocketConfirmationNotifier.showState(context, reply.eventId, rowId, sourcePocketReplyMessage("queued"))
         schedule(reply.replyId, 0)
+        deliverNow(reply.replyId)
         return SenderReplies.Outcome(true)
     }
 }
