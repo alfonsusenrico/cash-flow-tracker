@@ -314,4 +314,68 @@ describe("the one row amount (D29)", () => {
     expect(screen.getByText("Rp 65.000")).toHaveClass("t-amt");
     expect(rowKind(spend)).toBe("expense");
   });
+
+  it("treats balance adjustments as neutral single-account adjustments, never unpaired movements", () => {
+    const positiveAdjustment = leg({
+      id: "adj-pos",
+      type: "income",
+      amount: 16,
+      name: "Bunga bulanan",
+      category_name: "Penyesuaian Saldo",
+      category_system_key: "balance_adjustment",
+      is_excluded_from_budget: true,
+      movement_id: null,
+      is_consolidated_transfer: false,
+    });
+    const negativeAdjustment = leg({
+      id: "adj-neg",
+      type: "expense",
+      amount: 16,
+      name: "Koreksi saldo",
+      category_name: "Penyesuaian Saldo",
+      category_system_key: "balance_adjustment",
+      is_excluded_from_budget: true,
+      movement_id: null,
+    });
+    const excludedNonMovement = leg({
+      id: "excl-1",
+      type: "income",
+      amount: 25_000,
+      name: "Penyesuaian khusus",
+      category_name: "Koreksi Khusus",
+      category_system_key: null,
+      is_excluded_from_budget: true,
+      movement_id: null,
+    });
+
+    for (const row of [positiveAdjustment, negativeAdjustment, excludedNonMovement]) {
+      expect(rowKind(row)).toBe("adjustment");
+      expect(routeIncomplete(row)).toBe(false);
+      expect(rowMeta(row, labels, id.format)).toEqual({ text: "Jago · Main Pocket" });
+      expect(rowStatus(row, labels)).toEqual({ text: "Penyesuaian saldo", bucket: null, color: "var(--k-none)" });
+      expect(rowStatus(row, english)).toEqual({ text: "Balance adjustment", bucket: null, color: "var(--k-none)" });
+    }
+    expect(rowCategory(positiveAdjustment, labels)).toBe("Penyesuaian Saldo");
+    expect(rowPhoneLine(positiveAdjustment, labels, id.format)).toEqual({ text: "Penyesuaian Saldo" });
+
+    // An unpaired internal movement still asks for its partner even though it is excluded from budget.
+    const unpairedMovement = leg({ is_excluded_from_budget: true, movement_id: null });
+    expect(rowKind(unpairedMovement)).toBe("movement");
+    expect(routeIncomplete(unpairedMovement)).toBe(true);
+    expect(rowMeta(unpairedMovement, labels, id.format)).toEqual({ text: "Pasangan belum ditemukan", warning: true });
+
+    const { container } = render(
+      <>
+        <RowAmount row={positiveAdjustment} money={money} />
+        <RowAmount row={negativeAdjustment} money={money} />
+        <RowStatus row={positiveAdjustment} labels={labels} />
+      </>,
+    );
+    expect(screen.getByText("+Rp 16")).toHaveClass("t-amt");
+    expect(screen.getByText("−Rp 16")).toHaveClass("t-amt");
+    expect(container.querySelector(".c-transfer")).toBeNull();
+    expect(container.querySelector(".c-income")).toBeNull();
+    expect(container.querySelector(".c-expense")).toBeNull();
+    expect(container.querySelector(".dot")).toHaveStyle({ background: "var(--k-none)" });
+  });
 });

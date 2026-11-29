@@ -212,11 +212,11 @@ LIST_INCLUDES = ("daily_totals", "type_counts")
 TOPUP_LEG_SQL = "EXISTS (SELECT 1 FROM investment_topups it WHERE it.id = t.movement_id AND it.user_id = t.user_id)"
 INVESTMENT_ROW_SQL = f"({TOPUP_LEG_SQL} OR {is_system_sql('c', INVESTMENT)})"
 TYPE_FILTER_SQL = {
-    "transfer": f"(t.type = 'transfer' OR {non_reportable_sql('c')} OR c.is_excluded_from_budget = true)",
+    "transfer": f"(t.type = 'transfer' OR t.movement_id IS NOT NULL OR {non_reportable_sql('c')})",
     "expense": f"t.type = 'expense' AND {reportable_key_sql('c')} AND COALESCE(c.is_excluded_from_budget, false) = false",
     "income": f"t.type = 'income' AND {reportable_key_sql('c')} AND COALESCE(c.is_excluded_from_budget, false) = false",
     "movement": (
-        f"((t.type = 'transfer' OR {is_system_sql('c', INTERNAL_MOVEMENT)} OR c.is_excluded_from_budget = true)"
+        f"((t.type = 'transfer' OR t.movement_id IS NOT NULL OR {is_system_sql('c', INTERNAL_MOVEMENT)})"
         f" AND NOT {is_system_sql('c', INVESTMENT)} AND NOT {TOPUP_LEG_SQL})"
     ),
     "investment": INVESTMENT_ROW_SQL,
