@@ -2,19 +2,25 @@
 
 ## 1. Preempt backoff in SyncScheduler and AutoSync
 
-- [ ] 1.1 Update `SyncScheduler.enqueueImmediateSync` and `SyncScheduler.enqueueTextCaptures` in `mobile/app/src/main/java/com/alfonsusenrico/financialtracker/listener/data/sync/SyncScheduler.kt` to accept `replace: Boolean = false` (using `ExistingWorkPolicy.REPLACE` when `true` and `ExistingWorkPolicy.KEEP` when `false`), and update `enqueueCompletion` to use `ExistingWorkPolicy.REPLACE` when `!continuation && refresh`. Update `AutoSync.setEnabled(context, true)` in `AutoSync.kt` to pass `replace = true`. Evidence: Robolectric WorkManager unit tests proving `replace = true` replaces an existing unique work entry (new work UUID, old entry cancelled) while `replace = false` preserves it.
+- [ ] 1.1 Update `SyncScheduler.enqueueImmediateSync`, `enqueueTextCaptures`, and `enqueueSenderReply` in `SyncScheduler.kt` to accept `replace: Boolean = false` (`ExistingWorkPolicy.REPLACE` when `replace && !continuation`, `KEEP` otherwise), and update `enqueueCompletion` to use `REPLACE` when `!continuation && refresh`. Update `AutoSync.setEnabled(context, true)` to pass `replace = true` and trigger `DirectSync.trigger(context)`. Evidence: Robolectric WorkManager unit tests proving `replace = true` replaces existing backed-off unique work (new work ID, old cancelled) while `replace = false` preserves it.
 
-Expected Result: owner-initiated WorkManager calls always replace backed-off jobs while automatic retries preserve backoff.
+Expected Result: owner-initiated WorkManager calls preempt sleeping backoff timers across all three outboxes while automatic retries keep backoff.
 
-## 2. Run in-process submission on owner-triggered sends
+## 2. Direct single-flight delivery & recovery for question replies
 
-- [ ] 2.1 Update `CompanionViewModel.syncNow()` in `mobile/app/src/main/java/com/alfonsusenrico/financialtracker/listener/ui/shell/CompanionViewModel.kt` to call `SyncScheduler.enqueueImmediateSync(app, replace = true)`, `DirectSync.trigger(app)`, `SyncScheduler.enqueueTextCaptures(app, replace = true)`, and `TextCaptures(app).sendQueued()` on `Dispatchers.IO`. Update `resendIgnored`, `sendLocal`, and `saveAndSyncUnsynced` to call `DirectSync.trigger(app)` and `SyncScheduler.enqueueImmediateSync(app, replace = true)`. Evidence: unit tests covering `syncNow()` replacing backed-off notification/text-capture work and invoking direct submission, plus existing `AutoSyncTest` and companion tests passing.
+- [ ] 2.1 Create `SenderReplyDelivery.kt` with per-`replyId` `Mutex` single-flight delivery for `sender`, `source_pocket`, and `purpose` (delegating to `PurposeAnswers.deliver`), plus `DirectSync.trigger(context)` after `confirmSender`/`confirmSourcePocket` returns `queued`/`processing`. Delegate `SenderReplyWorker.doWork()` to `SenderReplyDelivery`. Update `SenderReplies.kt`, `SourcePocketReplies.kt`, and `PurposeAnswers.kt` to trigger in-process delivery on enqueue, add `SenderReplies.flushNow()`, and update `SenderReplies.recover()` to replace-schedule and directly deliver overdue replies. Evidence: Robolectric tests with MockWebServer proving an unknown-sender (`Catat tanpa nama`) reply delivers immediately in-process, concurrent direct + worker runs send only once, `flushNow()` preempts a future `nextAttemptAt` and delivers, and overdue `recover()` delivers immediately.
 
-Expected Result: tapping "Kirim sekarang" or any single-row send immediately flushes pending notifications and queued typed captures without waiting for WorkManager backoff or OEM job scheduling.
+Expected Result: sender, source-pocket, and purpose replies deliver immediately without stalling behind WorkManager backoff or HiOS job deferral.
 
-## 3. Verify and deliver
+## 3. Wire syncNow, owner send actions, and queued-reply UI retry
 
-- [ ] 3.1 Run `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` in `mobile/` and `openspec validate --all --strict` in `mobile/`; write `verification.md`.
-- [ ] 3.2 After owner acceptance: archive with `cd mobile && openspec archive -y fix-manual-sync-backoff`, commit, push `fix/companion-sync-now-backoff`, open the PR (`gh pr create`), and report its URL.
+- [ ] 3.1 Update `CompanionViewModel.syncNow()` to flush pending notifications (`DirectSync.trigger` + `replace = true`), queued typed captures (`TextCaptures.sendQueued` + `replace = true`), and pending question replies (`SenderReplies.flushNow`), plus completion refreshes. Update `resendIgnored`, `sendLocal`, and `saveAndSyncUnsynced` to trigger `DirectSync.trigger` + `replace = true`, and add `flushPendingReplies()`. Update `SenderQuestionControls`, `SourcePocketQuestionControls`, and `PurposeQuestionControls` (and their callers in `QuestionsScreen`, `DetailScreen`, `HubPanels`) to display a ghost `"Kirim sekarang"` button while `replyState in setOf("queued", "waiting_auth")`. Evidence: unit/UI tests verifying `"Kirim sekarang"` renders on queued replies, invokes flush, and `syncNow()` flushes all three outboxes.
 
-Expected Result: verified PR ready for owner review and merge (and subsequent `android-vX.Y.Z` tag release by the owner).
+Expected Result: tapping "Kirim sekarang" on the hub, Settings, or a queued question immediately flushes every stuck item.
+
+## 4. Verify and deliver
+
+- [ ] 4.1 Run `ANDROID_HOME=/Users/enrico/Library/Android/sdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` in `mobile/` and `openspec validate --all --strict` in `mobile/`; write `verification.md`.
+- [ ] 4.2 After owner acceptance: archive with `cd mobile && openspec archive -y fix-manual-sync-backoff`, commit, push `fix/companion-sync-now-backoff`, open the PR (`gh pr create`), and report its URL.
+
+Expected Result: verified PR ready for owner review, merge, and `android-vX.Y.Z` tag release.
