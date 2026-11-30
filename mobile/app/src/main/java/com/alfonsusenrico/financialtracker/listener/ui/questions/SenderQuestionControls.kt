@@ -45,6 +45,7 @@ fun SenderQuestionControls(
     canAnswer: Boolean,
     /** Says that an answer from the notification was not stored; the field stays open for a new one. */
     unsavedNotice: String? = null,
+    onRetryPending: (() -> Unit)? = null,
     onAnswer: (String?) -> Unit
 ) {
     val colors = CompanionTheme.colors
@@ -66,6 +67,9 @@ fun SenderQuestionControls(
                 senderReplyMessage(replyState), style = CompanionType.small, color = colors.text2,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
+            if (replyState in setOf("queued", "waiting_auth") && canAnswer && onRetryPending != null) {
+                CompanionButton("Kirim sekarang", onRetryPending, kind = ButtonKind.GHOST, enabled = !busy)
+            }
         }
         if (!pending) {
             UnsavedNotice(unsavedNotice)

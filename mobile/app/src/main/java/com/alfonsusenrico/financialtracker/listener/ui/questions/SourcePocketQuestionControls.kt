@@ -48,6 +48,7 @@ fun SourcePocketQuestionControls(
     busy: Boolean,
     canAnswer: Boolean,
     onRefresh: () -> Unit,
+    onRetryPending: (() -> Unit)? = null,
     onAnswer: (String) -> Unit
 ) {
     val colors = CompanionTheme.colors
@@ -63,6 +64,9 @@ fun SourcePocketQuestionControls(
                 sourcePocketReplyMessage(replyState), style = CompanionType.small, color = colors.text2,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
+            if (replyState in setOf("queued", "waiting_auth") && canAnswer && onRetryPending != null) {
+                CompanionButton("Kirim sekarang", onRetryPending, kind = ButtonKind.GHOST, enabled = !busy)
+            }
         }
         if (!pending) {
             if (options.loading) Text("Memuat pilihan…", style = CompanionType.small, color = colors.text2)

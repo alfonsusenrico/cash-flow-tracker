@@ -2,10 +2,10 @@ package com.alfonsusenrico.financialtracker.listener.data.sync
 
 import android.content.Context
 import androidx.work.Constraints
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -14,17 +14,24 @@ import java.util.concurrent.TimeUnit
 
 object SyncScheduler {
 
-    fun enqueueSenderReply(context: Context, replyId: String, delayMillis: Long, continuation: Boolean = false) {
+    fun enqueueSenderReply(
+        context: Context,
+        replyId: String,
+        delayMillis: Long,
+        continuation: Boolean = false,
+        replace: Boolean = false
+    ) {
         val request = OneTimeWorkRequestBuilder<SenderReplyWorker>()
             .setInputData(Data.Builder().putString(SenderReplyWorker.REPLY_ID, replyId).build())
             .setInitialDelay(delayMillis.coerceAtLeast(0), TimeUnit.MILLISECONDS)
             .setConstraints(networkConstraints)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "sender_reply_$replyId",
-            if (continuation) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
-            request
-        )
+        val policy = when {
+            continuation -> ExistingWorkPolicy.APPEND_OR_REPLACE
+            replace -> ExistingWorkPolicy.REPLACE
+            else -> ExistingWorkPolicy.KEEP
+        }
+        WorkManager.getInstance(context).enqueueUniqueWork("sender_reply_$replyId", policy, request)
     }
 
     private val networkConstraints = Constraints.Builder()
@@ -33,14 +40,14 @@ object SyncScheduler {
 
     const val IMMEDIATE_SYNC_WORK = "immediate_notification_sync"
 
-    fun enqueueImmediateSync(context: Context) {
+    fun enqueueImmediateSync(context: Context, replace: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<NotificationSyncWorker>()
             .setConstraints(networkConstraints)
             .build()
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             IMMEDIATE_SYNC_WORK,
-            ExistingWorkPolicy.KEEP,
+            if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
             request
         )
     }
@@ -54,18 +61,27 @@ object SyncScheduler {
         )
     }
 
-    fun enqueueCompletion(context: Context, eventId: String, delayMillis: Long, continuation: Boolean = false, refresh: Boolean = false) {
+    fun enqueueCompletion(
+        context: Context,
+        eventId: String,
+        delayMillis: Long,
+        continuation: Boolean = false,
+        refresh: Boolean = false
+    ) {
         val request = OneTimeWorkRequestBuilder<NotificationCompletionWorker>()
-            .setInputData(Data.Builder().putString(NotificationCompletionWorker.EVENT_ID, eventId)
-                .putBoolean(NotificationCompletionWorker.REFRESH, refresh).build())
+            .setInputData(
+                Data.Builder().putString(NotificationCompletionWorker.EVENT_ID, eventId)
+                    .putBoolean(NotificationCompletionWorker.REFRESH, refresh).build()
+            )
             .setInitialDelay(delayMillis.coerceAtLeast(0), TimeUnit.MILLISECONDS)
             .setConstraints(networkConstraints)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "notification_completion_$eventId",
-            if (continuation) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
-            request
-        )
+        val policy = when {
+            continuation -> ExistingWorkPolicy.APPEND_OR_REPLACE
+            refresh -> ExistingWorkPolicy.REPLACE
+            else -> ExistingWorkPolicy.KEEP
+        }
+        WorkManager.getInstance(context).enqueueUniqueWork("notification_completion_$eventId", policy, request)
     }
 
     fun questionFollowUpWork(eventId: String) = "question_follow_up_$eventId"
@@ -77,8 +93,10 @@ object SyncScheduler {
      */
     fun enqueueQuestionFollowUp(context: Context, eventId: String, delayMillis: Long, continuation: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<NotificationCompletionWorker>()
-            .setInputData(Data.Builder().putString(NotificationCompletionWorker.EVENT_ID, eventId)
-                .putBoolean(NotificationCompletionWorker.QUESTION_FOLLOW_UP, true).build())
+            .setInputData(
+                Data.Builder().putString(NotificationCompletionWorker.EVENT_ID, eventId)
+                    .putBoolean(NotificationCompletionWorker.QUESTION_FOLLOW_UP, true).build()
+            )
             .setInitialDelay(delayMillis.coerceAtLeast(0), TimeUnit.MILLISECONDS)
             .setConstraints(networkConstraints)
             .build()
@@ -109,12 +127,16 @@ object SyncScheduler {
 
     const val TEXT_CAPTURE_WORK = "text_capture_send"
 
-    /** Sends queued typed captures when the network is available; repeated requests share one work. */
-    fun enqueueTextCaptures(context: Context) {
+    /** Sends queued typed captures when the network is available; explicit sends replace sleeping retries. */
+    fun enqueueTextCaptures(context: Context, replace: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<TextCaptureWorker>()
             .setConstraints(networkConstraints)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(TEXT_CAPTURE_WORK, ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            TEXT_CAPTURE_WORK,
+            if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+            request
+        )
     }
 
     fun cancelTextCaptures(context: Context) {
