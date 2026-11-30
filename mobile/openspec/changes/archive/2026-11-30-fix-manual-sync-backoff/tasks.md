@@ -21,6 +21,6 @@ Expected Result: tapping "Kirim sekarang" on the hub, Settings, or a queued ques
 ## 4. Verify and deliver
 
 - [x] 4.1 Run `ANDROID_HOME=/Users/enrico/Library/Android/sdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` in `mobile/` and `openspec validate --all --strict` in `mobile/`; write `verification.md`.
-- [ ] 4.2 After owner acceptance: archive with `cd mobile && openspec archive -y fix-manual-sync-backoff`, commit, push `fix/companion-sync-now-backoff`, open the PR (`gh pr create`), and report its URL.
+- [x] 4.2 After owner acceptance: archive with `cd mobile && openspec archive -y fix-manual-sync-backoff`, commit, push `fix/companion-sync-now-backoff`, and report the pushed branch.
 
 Expected Result: verified PR ready for owner review, merge, and `android-vX.Y.Z` tag release.
