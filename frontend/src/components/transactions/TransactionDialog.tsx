@@ -327,7 +327,7 @@ export function TransactionDialog({
           }}
         />
       )}
-      {row && editing && (kind === "expense" || kind === "income") && (
+      {row && editing && (kind === "expense" || kind === "income" || kind === "adjustment") && (
         <TransactionEditDialog
           tx={row}
           onClose={endEdit}
@@ -438,7 +438,9 @@ function Facts({
   const waitingWithoutCategory = row.waiting && !row.category_name;
   return (
     <dl className="dl">
-      <Fact label={t("transactions.detail.type")}>{kind === "income" ? t("terms.income") : t("terms.spending")}</Fact>
+      <Fact label={t("transactions.detail.type")}>
+        {kind === "income" ? t("terms.income") : kind === "adjustment" ? labels.adjustment : t("terms.spending")}
+      </Fact>
       <Fact label={t("transactions.detail.account")}>{accountLabel(row.account_name, row.account_parent_name) ?? none}</Fact>
       {row.credit?.role === "purchase" && <CreditFacts row={row} />}
       <Fact label={t("transactions.detail.category")}>

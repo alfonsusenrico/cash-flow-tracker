@@ -884,3 +884,39 @@ describe("Transaksi in English", () => {
     expect(container.querySelectorAll(".day-h")[0]).toHaveTextContent("Spending Rp 75.000 · 1 needs an answer");
   });
 });
+
+describe("Balance adjustment rows on Transaksi (fix-balance-adjustment-ledger-kind)", () => {
+  it("renders a reconciled adjustment with its account and neutral signed amount, never as an unpaired movement", async () => {
+    const adjustment = row("00000000-0000-4000-8000-00000000009e", "2026-11-02", "00:42", {
+      type: "income",
+      amount: 16,
+      account_id: "acc-jago",
+      account_name: "Main Pocket",
+      account_parent_name: "Jago",
+      category_id: "cat-adj",
+      category_name: "Penyesuaian Saldo",
+      category_system_key: "balance_adjustment",
+      is_excluded_from_budget: true,
+      kakeibo_type: null,
+      merchant: null,
+      name: "Bunga bulanan",
+      source: "reconcile",
+      classified_by: "system",
+    });
+    pages = [[adjustment]];
+    const { user, container } = renderPage();
+    const button = await findRow(/Bunga bulanan/);
+    expect(button).toHaveTextContent("Jago · Main Pocket");
+    expect(button).toHaveTextContent("Penyesuaian Saldo");
+    expect(button).toHaveTextContent("Penyesuaian saldo");
+    expect(button).toHaveTextContent("+Rp 16");
+    expect(button).not.toHaveTextContent("Pasangan belum ditemukan");
+    expect(button).not.toHaveTextContent("Pindah saldo");
+    expect(container.querySelector(".c-transfer")).toBeNull();
+
+    await user.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "Bunga bulanan" });
+    expect(within(dialog).getByText("Jenis").nextElementSibling).toHaveTextContent("Penyesuaian saldo");
+    expect(within(dialog).queryByText("Pasangan belum ditemukan")).not.toBeInTheDocument();
+  });
+});

@@ -269,3 +269,59 @@ describe("Tags in the transaction detail (transaction-tags)", () => {
     expect(within(fact).queryByRole("link")).not.toBeInTheDocument();
   });
 });
+
+describe("Balance adjustment in the transaction detail (fix-balance-adjustment-ledger-kind)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hideBalances = false;
+  });
+
+  it("shows single-account adjustment facts without partner warnings and opens the edit dialog", async () => {
+    const user = userEvent.setup();
+    const adjustment = {
+      id: "adj-1",
+      type: "income",
+      amount: 16,
+      account_id: "acc-1",
+      account_name: "Main Pocket",
+      account_parent_name: "Jago",
+      category_id: "cat-adj",
+      category_name: "Penyesuaian Saldo",
+      category_system_key: "balance_adjustment",
+      is_excluded_from_budget: true,
+      name: "Bunga bulanan",
+      date: "2026-11-30T00:42:00+07:00",
+      movement_id: null,
+      goal_id: null,
+      goal_name: null,
+      obligation_id: null,
+      obligation_name: null,
+      receipt_path: null,
+      created_at: "2026-11-30T00:42:00+07:00",
+      review_status: "reviewed",
+      source: "reconcile",
+      classified_by: "system",
+    } as LedgerRowDetail;
+
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path === "/accounts") return { accounts: [{ id: "acc-1", name: "Main Pocket", type: "bank", balance: 1000 }] };
+      if (path === "/categories") return { categories: [{ id: "cat-adj", name: "Penyesuaian Saldo", system_key: "balance_adjustment", type: "income" }] };
+      if (path === "/goals") return { goals: [] };
+      if (path === "/obligations") return { obligations: [] };
+      if (path === "/transactions/adj-1") return { transaction: adjustment };
+      throw new Error(`Unexpected GET ${path}`);
+    });
+
+    render(dialogFor("adj-1"));
+    const dialog = await screen.findByRole("dialog", { name: "Bunga bulanan" });
+    expect(within(dialog).getByText("Jenis").nextElementSibling).toHaveTextContent("Penyesuaian saldo");
+    expect(within(dialog).getByText("Rekening").nextElementSibling).toHaveTextContent("Jago · Main Pocket");
+    expect(within(dialog).getByText("Kategori").nextElementSibling).toHaveTextContent("Penyesuaian Saldo");
+    expect(within(dialog).queryByText("Pasangan belum ditemukan")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Status pasangan")).not.toBeInTheDocument();
+    expect((await axe(dialog)).violations).toHaveLength(0);
+
+    await user.click(within(dialog).getByRole("button", { name: "Ubah" }));
+    expect(await screen.findByRole("dialog", { name: "Ubah transaksi" })).toBeInTheDocument();
+  });
+});

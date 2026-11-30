@@ -8,7 +8,7 @@ import type { Format } from "@/lib/format";
 import type { Translate } from "@/lib/i18n/types";
 import { KAKEIBO_TERMS, kakeiboBucketInfo, type KakeiboBucket } from "@/lib/kakeibo";
 import { isPlaceholderNote, ownRowNote } from "@/lib/placeholderNotes";
-import { isMovementCategory } from "@/lib/systemCategories";
+import { isBalanceAdjustmentCategory, isMovementCategory } from "@/lib/systemCategories";
 import type { RowFacts } from "./types";
 
 /**
@@ -24,6 +24,7 @@ export interface RowLabels {
   waiting: string;
   income: string;
   transfer: string;
+  adjustment: string;
   categoryTopup: string;
   unpaired: string;
   inFrom: (other: string) => string;
@@ -55,6 +56,7 @@ export function rowLabelsFor(t: Translate): RowLabels {
     waiting: t("transactions.row.waiting"),
     income: t("transactions.row.income"),
     transfer: t("terms.transfer"),
+    adjustment: t("transactions.detail.sources.reconcile"),
     categoryTopup: t("transactions.row.categoryTopup"),
     unpaired: t("transactions.row.pairNotFound"),
     inFrom: (other) => t("transactions.row.inFrom", { other }),
@@ -95,12 +97,15 @@ export function useRowLabels(): RowLabels {
   return useMemo(() => rowLabelsFor(t), [t]);
 }
 
-export type RowKind = "topup" | "movement" | "income" | "expense";
+export type RowKind = "topup" | "movement" | "adjustment" | "income" | "expense";
 
 export function rowKind(row: RowFacts): RowKind {
   if (row.investment_topup_id) return "topup";
-  if (row.is_consolidated_transfer || row.movement_id || isMovementCategory(row.category_system_key) || row.is_excluded_from_budget) {
+  if (row.is_consolidated_transfer || row.movement_id || isMovementCategory(row.category_system_key)) {
     return "movement";
+  }
+  if (isBalanceAdjustmentCategory(row.category_system_key) || row.is_excluded_from_budget) {
+    return "adjustment";
   }
   return row.type === "income" ? "income" : "expense";
 }
@@ -245,6 +250,7 @@ const KIND_DOT = {
   income: "var(--in-solid)",
   transfer: "var(--tr-solid)",
   investment: "var(--inv-solid)",
+  adjustment: "var(--k-none)",
   warning: "var(--warn-solid)",
 } as const;
 
@@ -256,6 +262,7 @@ export function rowStatus(row: RowFacts, labels: RowLabels): RowStatusFacts {
   const kind = rowKind(row);
   if (isWaiting(row)) return { text: labels.waiting, bucket: null, color: KIND_DOT.warning, warning: true };
   if (kind === "income") return { text: labels.income, bucket: null, color: KIND_DOT.income };
+  if (kind === "adjustment") return { text: labels.adjustment, bucket: null, color: KIND_DOT.adjustment };
   if (kind === "movement" || kind === "topup") {
     const color = kind === "topup" ? KIND_DOT.investment : KIND_DOT.transfer;
     return { text: savingFlowLabel(row, labels) ?? labels.transfer, bucket: null, color };
@@ -323,6 +330,7 @@ export function rowPhoneLine(row: RowFacts, labels: RowLabels, format: Format, a
   const kind = rowKind(row);
   if (isWaiting(row)) return { text: labels.waiting, warning: true };
   if (kind === "income") return { text: row.category_name ?? labels.income };
+  if (kind === "adjustment") return { text: row.category_name ?? labels.adjustment };
   if (kind === "movement" || kind === "topup") {
     if (kind === "movement" && routeIncomplete(row)) return { text: labels.unpaired, warning: true };
     if (accountView) return { text: movementDirection(row, labels) };
@@ -350,12 +358,21 @@ const AMOUNT_CLASS: Record<AmountKind, string> = {
   income: "t-amt c-income",
   movement: "t-amt c-transfer",
   topup: "t-amt c-invest",
+  adjustment: "t-amt",
   plain: "t-amt",
 };
 
 /** A signed amount in its kind's colour (D29): "−Rp" in the expense red or the unpaid-credit amber, "+Rp" green, transfers sky, top-ups lavender. */
-export function KindAmount({ kind, amount, money, className }: { kind: AmountKind; amount: number; money: (amount: number) => string; className?: string }) {
-  const sign = kind === "expense" || kind === "credit" ? "−" : kind === "income" ? "+" : "";
+export function KindAmount({
+  kind, amount, money, className, sign: explicitSign,
+}: {
+  kind: AmountKind;
+  amount: number;
+  money: (amount: number) => string;
+  className?: string;
+  sign?: "+" | "−" | "";
+}) {
+  const sign = explicitSign ?? (kind === "expense" || kind === "credit" ? "−" : kind === "income" ? "+" : "");
   // A size class (the dialog's 32 px `t-fig-l`) replaces the row's `t-amt`; the kind's colour stays.
   const classes = className ? AMOUNT_CLASS[kind].replace("t-amt", className) : AMOUNT_CLASS[kind];
   return <MaskedMoney text={`${sign}${money(amount)}`} className={classes} />;
@@ -363,7 +380,9 @@ export function KindAmount({ kind, amount, money, className }: { kind: AmountKin
 
 /** The one row amount of Transaksi, Beranda, the dialog and the Rekening detail (D22, D29). */
 export function RowAmount({ row, money, className }: { row: RowFacts; money: (amount: number) => string; className?: string }) {
-  return <KindAmount kind={amountKind(row)} amount={row.amount} money={money} className={className} />;
+  const kind = amountKind(row);
+  const sign = kind === "adjustment" ? (row.type === "income" ? "+" : "−") : undefined;
+  return <KindAmount kind={kind} amount={row.amount} money={money} className={className} sign={sign} />;
 }
 
 /** A credit purchase stays amber until its last item is settled; then it reads as ordinary spending. */

@@ -16,6 +16,10 @@ export function isMovementCategory(key: string | null | undefined): boolean {
   return key === "internal_movement";
 }
 
+export function isBalanceAdjustmentCategory(key: string | null | undefined): boolean {
+  return key === "balance_adjustment";
+}
+
 export function isNonReportableCategory(key: string | null | undefined): boolean {
   return key != null && NON_REPORTABLE_KEYS.has(key);
 }
