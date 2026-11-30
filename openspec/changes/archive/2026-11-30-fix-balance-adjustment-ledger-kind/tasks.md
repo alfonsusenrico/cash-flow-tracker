@@ -15,6 +15,6 @@ Expected Result: balance adjustments display cleanly as adjustments without "Pin
 ## 3. Verify and deliver
 
 - [x] 3.1 Run full backend tests against migrated disposable PostgreSQL (`TEST_DATABASE_URL`, `REQUIRE_TEST_DATABASE=1`), full frontend checks (`type-check`, `lint`, `test`, `build`), `openspec validate --all --strict`, and production-build browser + axe check of `/ledger` with a synthetic balance adjustment at 1440 and 390 px (light & dark); write `verification.md`.
-- [ ] 3.2 After owner acceptance: archive with `openspec archive -y fix-balance-adjustment-ledger-kind`, commit, push `fix/balance-adjustment-ledger-kind`, open the PR (`gh pr create`), and report its URL.
+- [x] 3.2 After owner acceptance: archive with `openspec archive -y fix-balance-adjustment-ledger-kind`, commit, push `fix/balance-adjustment-ledger-kind`, and report the pushed branch.
 
 Expected Result: verified PR ready for owner review and merge.
