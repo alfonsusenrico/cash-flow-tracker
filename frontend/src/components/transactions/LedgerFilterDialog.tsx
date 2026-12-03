@@ -10,17 +10,36 @@ import { KAKEIBO_BUCKETS, type KakeiboBucket } from "@/lib/kakeibo";
 import { UNCATEGORIZED, type LedgerFilters, type LedgerPeriod, type LedgerReviewFilter, type LedgerSourceFilter } from "@/lib/ledgerFilters";
 import { queryKeys } from "@/lib/queryKeys";
 import { getTags } from "@/lib/tags";
-import { bucketName, useAccountOptionLabels } from "./rows";
+import { bucketName, jakartaDay, useAccountOptionLabels } from "./rows";
 import { TagPicker } from "./TagPicker";
 
 const FORM_ID = "ledger-filter-form";
+const DATE_ERROR_ID = "ledger-filter-date-error";
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The fields the dialog edits; type, search and the date range stay where they are set. */
-export type FilterDraft = Pick<LedgerFilters, "account" | "category" | "kakeibo" | "review" | "source" | "waiting" | "dup" | "period" | "tags">;
+/** The fields the dialog edits; type and search stay where they are set. */
+export type FilterDraft = Pick<LedgerFilters, "account" | "category" | "kakeibo" | "review" | "source" | "waiting" | "dup" | "period" | "from" | "to" | "tags">;
 
 function draftOf(filters: LedgerFilters): FilterDraft {
-  const { account, category, kakeibo, review, source, waiting, dup, period, tags } = filters;
-  return { account, category, kakeibo, review, source, waiting, dup, period, tags };
+  const { account, category, kakeibo, review, source, waiting, dup, period, from, to, tags } = filters;
+  return { account, category, kakeibo, review, source, waiting, dup, period, from, to, tags };
+}
+
+function dayInputValue(instant: string | null): string {
+  if (!instant) return "";
+  try {
+    return jakartaDay(instant);
+  } catch {
+    return "";
+  }
+}
+
+function startInstant(day: string): string | null {
+  return DAY_PATTERN.test(day) ? `${day}T00:00:00+07:00` : null;
+}
+
+function endInstant(day: string): string | null {
+  return DAY_PATTERN.test(day) ? `${day}T23:59:59+07:00` : null;
 }
 
 /**
@@ -46,20 +65,58 @@ export function LedgerFilterDialog({
   const terms = useTranslations();
   const accountLabels = useAccountOptionLabels();
   const [draft, setDraft] = useState<FilterDraft>(() => draftOf(filters));
+  const [dateError, setDateError] = useState("");
   useEffect(() => {
-    if (open) setDraft(draftOf(filters));
+    if (open) {
+      setDraft(draftOf(filters));
+      setDateError("");
+    }
   }, [open, filters]);
   const set = (patch: Partial<FilterDraft>) => setDraft((current) => ({ ...current, ...patch }));
   // Archived tags stay on their rows, so the filter offers them too (transaction-tags, "Managing Tags").
   const tags = useQuery({ queryKey: queryKeys.tags.list(true), queryFn: () => getTags(true), enabled: open }).data?.tags ?? [];
   const tagName = (id: string) => tags.find((tag) => tag.id === id)?.name ?? "…";
 
+  const fromDay = dayInputValue(draft.from);
+  const toDay = dayInputValue(draft.to);
+
+  const onPeriodChange = (period: LedgerPeriod) => {
+    setDateError("");
+    if (period !== "all") set({ period, from: null, to: null });
+    else set({ period });
+  };
+
+  const onFromChange = (day: string) => {
+    setDateError("");
+    const nextFrom = startInstant(day);
+    set({ from: nextFrom, ...(nextFrom ? { period: "all" } : {}) });
+  };
+
+  const onToChange = (day: string) => {
+    setDateError("");
+    const nextTo = endInstant(day);
+    set({ to: nextTo, ...(nextTo ? { period: "all" } : {}) });
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (fromDay && toDay && fromDay > toDay) {
+      setDateError(t("invalidDateRange"));
+      return;
+    }
+    setDateError("");
+    onApply(draft);
+  };
+
   const footer = (
     <>
       <button
         type="button"
         className="ws-btn ws-btn-quiet"
-        onClick={() => set({ account: "all", category: "all", kakeibo: "all", review: "all", source: "all", waiting: false, dup: false, tags: [] })}
+        onClick={() => {
+          setDateError("");
+          set({ account: "all", category: "all", kakeibo: "all", review: "all", source: "all", waiting: false, dup: false, from: null, to: null, tags: [] });
+        }}
       >
         {t("reset")}
       </button>
@@ -71,7 +128,7 @@ export function LedgerFilterDialog({
 
   return (
     <ShellDialog open={open} onClose={onClose} title={t("title")} width={640} closeLabel={t("close")} footer={footer}>
-      <form id={FORM_ID} className="form-stack" onSubmit={(event) => { event.preventDefault(); onApply(draft); }}>
+      <form id={FORM_ID} className="form-stack" onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="ledger-filter-account">{t("account")}</label>
           <select id="ledger-filter-account" className="field-control" value={draft.account} onChange={(event) => set({ account: event.target.value })}>
@@ -158,9 +215,36 @@ export function LedgerFilterDialog({
               { value: "all", label: terms("transactions.periods.all") },
             ]}
             value={draft.period}
-            onChange={(period) => set({ period })}
+            onChange={onPeriodChange}
           />
         </div>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="ledger-filter-from">{t("fromDate")}</label>
+            <input
+              id="ledger-filter-from"
+              type="date"
+              className="field-control"
+              value={fromDay}
+              aria-invalid={dateError ? "true" : undefined}
+              aria-describedby={dateError ? DATE_ERROR_ID : undefined}
+              onChange={(event) => onFromChange(event.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="ledger-filter-to">{t("toDate")}</label>
+            <input
+              id="ledger-filter-to"
+              type="date"
+              className="field-control"
+              value={toDay}
+              aria-invalid={dateError ? "true" : undefined}
+              aria-describedby={dateError ? DATE_ERROR_ID : undefined}
+              onChange={(event) => onToChange(event.target.value)}
+            />
+          </div>
+        </div>
+        {dateError && <p id={DATE_ERROR_ID} role="alert" className="form-alert">{dateError}</p>}
       </form>
     </ShellDialog>
   );

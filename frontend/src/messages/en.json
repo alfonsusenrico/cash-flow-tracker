@@ -710,6 +710,9 @@
       "waitingOnly": "Only rows that need an answer in Review",
       "duplicates": "Possible duplicates",
       "period": "Period",
+      "fromDate": "From date",
+      "toDate": "To date",
+      "invalidDateRange": "Start date cannot be after end date.",
       "reset": "Reset",
       "apply": "Apply"
     },

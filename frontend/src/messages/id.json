@@ -710,6 +710,9 @@
       "waitingOnly": "Hanya yang menunggu jawaban di Tinjau",
       "duplicates": "Kemungkinan duplikat",
       "period": "Periode",
+      "fromDate": "Dari tanggal",
+      "toDate": "Sampai tanggal",
+      "invalidDateRange": "Tanggal mulai tidak boleh setelah tanggal selesai.",
       "reset": "Atur ulang",
       "apply": "Terapkan"
     },

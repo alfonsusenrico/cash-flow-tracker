@@ -20,7 +20,8 @@ MYBCA = "com.bca.mybca.omni.android"
 GOPAY_CREDIT = "Anda telah menerima Tabungan by Jago sebanyak Rp500.000."
 JAGO_CREDIT = "You've received Rp500.000 from GoPay. Need help? Contact Tanya Jago at 1500 746."
 MYBCA_DEBIT = "You spent IDR 500,000.00 at Payment."
-START = datetime(2026, 10, 31, 11, 39, 18, tzinfo=timezone.utc)
+# Keep synthetic arrivals inside the 30-day seen-twice lookback window on any calendar date.
+START = (datetime.now(timezone.utc) - timedelta(hours=2)).replace(microsecond=0)
 
 
 def event(text, package, seconds, *, version=None):
