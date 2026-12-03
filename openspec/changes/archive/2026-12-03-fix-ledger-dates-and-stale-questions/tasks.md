@@ -15,6 +15,6 @@ Expected Result: owners can filter `Transaksi` by any custom start/end date wind
 ## 3. Verify and deliver
 
 - [x] 3.1 Run full backend tests against migrated disposable PostgreSQL (`V60`), full frontend checks (`type-check`, `lint`, `test`, `build`), `openspec validate --all --strict`, and production-build browser + axe check of `Filter transaksi` custom date range at 1440 and 390 px (light & dark); write `verification.md`.
-- [ ] 3.2 After owner acceptance: archive with `openspec archive -y fix-ledger-dates-and-stale-questions`, commit, push `fix/ledger-dates-and-stale-questions`, and report the pushed branch.
+- [x] 3.2 After owner acceptance: archive with `openspec archive -y fix-ledger-dates-and-stale-questions`, commit, push `fix/ledger-dates-and-stale-questions`, and report the pushed branch.
 
 Expected Result: verified branch ready for owner review and PR merge.
