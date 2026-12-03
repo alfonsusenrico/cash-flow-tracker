@@ -124,6 +124,14 @@ android {
     // Robolectric runs the Room migration and DAO tests on the JVM.
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            providers.gradleProperty("robolectricDependencyRepoUrl").orNull?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
+            providers.gradleProperty("robolectricDependencyRepoId").orNull?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { test.systemProperty("robolectric.dependency.repo.id", it) }
+        }
     }
 }
 
