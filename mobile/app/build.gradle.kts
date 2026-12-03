@@ -122,8 +122,19 @@ android {
 
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     // Robolectric runs the Room migration and DAO tests on the JVM.
+    // Default its runtime SDK downloads to Google's Maven Central mirror to avoid repo1.maven.org HTTP 429 limits.
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            val repoUrl = providers.gradleProperty("robolectricDependencyRepoUrl").orNull?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: "https://maven-central.storage-download.googleapis.com/maven2"
+            val repoId = providers.gradleProperty("robolectricDependencyRepoId").orNull?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: "google-maven-central-mirror"
+            test.systemProperty("robolectric.dependency.repo.url", repoUrl)
+            test.systemProperty("robolectric.dependency.repo.id", repoId)
+        }
     }
 }
 

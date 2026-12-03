@@ -26,6 +26,7 @@ import com.alfonsusenrico.financialtracker.listener.data.sync.ReviewResultRefres
 import com.alfonsusenrico.financialtracker.listener.data.sync.SenderReplies
 import com.alfonsusenrico.financialtracker.listener.data.textcapture.TextCaptures
 import com.alfonsusenrico.financialtracker.listener.service.FinancialNotificationListenerService
+import com.alfonsusenrico.financialtracker.listener.service.ForegroundState
 import com.alfonsusenrico.financialtracker.listener.service.MappingConfirmationNotifier
 import com.alfonsusenrico.financialtracker.listener.ui.capture.CaptureViewModel
 import com.alfonsusenrico.financialtracker.listener.ui.shell.CompanionApp
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        ForegroundState.setForeground(true)
         lifecycleScope.launch { SenderReplies(this@MainActivity).recover() }
         lifecycleScope.launch { TextCaptures(this@MainActivity).resumeQueued() }
         lifecycleScope.launch {
@@ -116,6 +118,11 @@ class MainActivity : ComponentActivity() {
                 android.content.ComponentName(this, FinancialNotificationListenerService::class.java)
             )
         }
+    }
+
+    override fun onPause() {
+        ForegroundState.setForeground(false)
+        super.onPause()
     }
 
     private fun readPhone() {

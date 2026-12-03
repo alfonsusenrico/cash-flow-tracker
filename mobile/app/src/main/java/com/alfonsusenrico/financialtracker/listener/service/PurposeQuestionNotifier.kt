@@ -108,7 +108,7 @@ object PurposeQuestionNotifier {
             .setContentText(problem ?: content.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(problem?.let { "$it\n${content.text}" } ?: content.text))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setSilent(activeOnly || problem != null)
+            .setSilent(activeOnly || problem != null || ForegroundState.isForeground())
         for (action in content.actions) {
             val answer = PurposeAnswerReceiver.intent(context, row.id, item.eventId!!, question.questionId!!, pairing, action.suggestionId)
             // The text action must stay mutable so Android can attach the RemoteInput result.

@@ -107,7 +107,9 @@ object SyncScheduler {
         )
     }
 
-    fun schedulePeriodicSync(context: Context, intervalMinutes: Long = 15) {
+    const val PERIODIC_SYNC_INTERVAL_MINUTES = 60L
+
+    fun schedulePeriodicSync(context: Context, intervalMinutes: Long = PERIODIC_SYNC_INTERVAL_MINUTES) {
         val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(
             intervalMinutes, TimeUnit.MINUTES
         )
@@ -116,7 +118,7 @@ object SyncScheduler {
 
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             NotificationSyncWorker.WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request
         )
     }

@@ -74,9 +74,7 @@ class NotificationResults(
     private val now: () -> Long = System::currentTimeMillis,
     /** Whether light questions wait for the evening reminder instead of their own prompt. */
     private val batchLightQuestions: () -> Boolean = { QuestionUrgency.batched(AppPreferences(context)) },
-    private val postAlert: (IngestResultItem, Boolean) -> Boolean = { item, activeOnly ->
-        TransactionNotifier.notifyRecorded(context, item, activeOnly)
-    }
+    private val postAlert: ((IngestResultItem, Boolean) -> Boolean)? = null
 ) {
     private val dao = db.notificationDao()
     private val gson = Gson()
@@ -209,15 +207,19 @@ class NotificationResults(
      * evening reminder: then it alerts as the recorded transaction and the question waits in the app. Once an
      * answer exists, the notification shows that answer's state, so a refresh of the same question leaves it alone.
      */
+    private fun dispatchAlert(row: RawNotificationEntity, item: IngestResultItem, activeOnly: Boolean): Boolean =
+        postAlert?.invoke(item, activeOnly)
+            ?: TransactionNotifier.notifyRecorded(context, item, activeOnly, rowId = row.id)
+
     private suspend fun alert(row: RawNotificationEntity, item: IngestResultItem, activeOnly: Boolean, pairingContext: String): Boolean {
-        val question = PurposeQuestions.valid(item) ?: return postAlert(item, activeOnly)
+        val question = PurposeQuestions.valid(item) ?: return dispatchAlert(row, item, activeOnly)
         val reply = db.senderReplyDao().forQuestion(pairingContext, item.eventId!!, question.questionId!!)
         return when {
-            reply == null && batchLightQuestions() -> postAlert(item, activeOnly)
+            reply == null && batchLightQuestions() -> dispatchAlert(row, item, activeOnly)
             reply == null -> postPurpose(row, item, activeOnly)
             activeOnly -> true
             reply.state == "failed" -> postPurpose(row, item, false)
-            else -> postAlert(item, false)
+            else -> dispatchAlert(row, item, false)
         }
     }
 

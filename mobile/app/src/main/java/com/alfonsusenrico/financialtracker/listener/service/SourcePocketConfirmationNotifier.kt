@@ -53,6 +53,7 @@ object SourcePocketConfirmationNotifier {
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle("Konfirmasi sumber dana diperlukan").build())
             .setContentIntent(open(context, event, question, row))
             .setOnlyAlertOnce(true)
+            .setSilent(ForegroundState.isForeground())
             .setAutoCancel(false)
 
     fun post(context: Context, row: RawNotificationEntity, item: IngestResultItem): Boolean {
