@@ -920,3 +920,46 @@ describe("Balance adjustment rows on Transaksi (fix-balance-adjustment-ledger-ki
     expect(within(dialog).queryByText("Pasangan belum ditemukan")).not.toBeInTheDocument();
   });
 });
+
+describe("Custom date range in Filter transaksi (fix-ledger-dates-and-stale-questions)", () => {
+  it("applies a custom start and end date, shows a removable chip, and rejects reversed ranges", async () => {
+    const { user } = renderPage("/ledger?period=cycle");
+    await findRow(/Kedai Awan/);
+
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = await screen.findByRole("dialog", { name: "Filter transaksi" });
+    const fromInput = within(dialog).getByLabelText("Dari tanggal");
+    const toInput = within(dialog).getByLabelText("Sampai tanggal");
+
+    // Reversed range shows an accessible error and keeps the dialog open.
+    await user.type(fromInput, "2026-11-15");
+    await user.type(toInput, "2026-11-01");
+    await user.click(within(dialog).getByRole("button", { name: "Terapkan" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Tanggal mulai tidak boleh setelah tanggal selesai.");
+    expect(fromInput).toHaveAttribute("aria-invalid", "true");
+    expect(toInput).toHaveAttribute("aria-invalid", "true");
+    expect((await axe(dialog)).violations).toHaveLength(0);
+
+    // Fixing the range applies from/to with period=all and renders a removable chip.
+    await user.clear(fromInput);
+    await user.type(fromInput, "2026-11-01");
+    await user.clear(toInput);
+    await user.type(toInput, "2026-11-10");
+    await user.click(within(dialog).getByRole("button", { name: "Terapkan" }));
+
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("period")).toBeNull();
+      expect(params.get("from")).toBe("2026-11-01T00:00:00+07:00");
+      expect(params.get("to")).toBe("2026-11-10T23:59:59+07:00");
+    });
+
+    const chip = await screen.findByRole("button", { name: /Hapus filter 1 Nov – 10 Nov/ });
+    await user.click(chip);
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("from")).toBeNull();
+      expect(params.get("to")).toBeNull();
+    });
+  });
+});

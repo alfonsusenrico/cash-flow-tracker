@@ -260,6 +260,18 @@ def delete_transaction_rows(cur, user_id: str, transaction_id: str) -> dict[str,
 
     # Reimbursements sharing an expense with this row are recomputed once it is gone (link-reimbursements D7).
     linked_reimbursements, linked_expenses = links_touching(cur, user_id, transaction_id)
+    # Clear any open purpose question for this transaction before ON DELETE SET NULL orphans it.
+    cur.execute(
+        """
+        UPDATE notification_events
+        SET active_question = NULL,
+            updated_at = NOW()
+        WHERE user_id = %s
+          AND active_question ->> 'type' = 'purpose'
+          AND (transaction_id = %s OR active_question ->> 'transaction_id' = %s)
+        """,
+        (user_id, transaction_id, transaction_id),
+    )
     cur.execute(
         "DELETE FROM transactions WHERE user_id = %s AND id = %s",
         (user_id, transaction_id),
@@ -271,6 +283,27 @@ def delete_transaction_rows(cur, user_id: str, transaction_id: str) -> dict[str,
 
 def delete_movement_rows(cur, user_id: str, movement_id: str) -> None:
     """Delete both legs of a movement and the transfer fee recorded with its outbound debit."""
+    cur.execute(
+        "SELECT id FROM transactions WHERE user_id = %s AND (movement_id = %s OR (fee_for_movement_id = %s AND movement_id IS NULL AND type = 'expense'))",
+        (user_id, movement_id, movement_id),
+    )
+    affected_ids = [str(row["id"]) for row in cur.fetchall()]
+    if affected_ids:
+        cur.execute(
+            """
+            UPDATE notification_events
+            SET active_question = NULL,
+                updated_at = NOW()
+            WHERE user_id = %s
+              AND active_question ->> 'type' = 'purpose'
+              AND (
+                movement_id = %s
+                OR transaction_id = ANY(%s::uuid[])
+                OR active_question ->> 'transaction_id' = ANY(%s::text[])
+              )
+            """,
+            (user_id, movement_id, affected_ids, affected_ids),
+        )
     cur.execute(
         "DELETE FROM transactions WHERE user_id = %s AND movement_id = %s RETURNING id",
         (user_id, movement_id),
