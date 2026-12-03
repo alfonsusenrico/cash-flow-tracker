@@ -55,12 +55,8 @@ jobs:
             ${{ runner.os }}-robolectric-
 
       # Separate invocations: one Gradle run with every task has exhausted memory before.
-      # Use Google's Maven Central mirror so shared runner IPs avoid repo1.maven.org HTTP 429 limits.
       - name: Unit tests
-        run: >-
-          ./gradlew --no-daemon testDebugUnitTest
-          -ProbolectricDependencyRepoUrl=https://maven-central.storage-download.googleapis.com/maven2
-          -ProbolectricDependencyRepoId=google-maven-central-mirror
+        run: ./gradlew --no-daemon testDebugUnitTest
 
       - name: Unit test results
         if: ${{ !cancelled() }}
