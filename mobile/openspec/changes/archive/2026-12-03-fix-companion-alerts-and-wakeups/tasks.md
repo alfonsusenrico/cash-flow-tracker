@@ -21,6 +21,6 @@ Expected Result: idle periodic wakeups drop from 8/hr to 2/hr while preserving i
 ## 4. Verify and deliver
 
 - [x] 4.1 Run `ANDROID_HOME=/Users/enrico/Library/Android/sdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` and `openspec validate --all --strict` in `mobile/`; write `verification.md`.
-- [ ] 4.2 After owner acceptance: archive with `cd mobile && openspec archive -y fix-companion-alerts-and-wakeups`, commit, push `fix/companion-alerts-and-wakeups`, and report the pushed branch.
+- [x] 4.2 After owner acceptance: archive with `cd mobile && openspec archive -y fix-companion-alerts-and-wakeups`, commit, push `fix/companion-alerts-and-wakeups`, and report the pushed branch.
 
 Expected Result: verified branch ready for owner review, PR merge, and signed APK release.
