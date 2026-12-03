@@ -35,12 +35,14 @@ object HealthReports {
         WorkManager.getInstance(context).enqueueUniqueWork(NOW_WORK, ExistingWorkPolicy.REPLACE, request)
     }
 
-    fun schedulePeriodic(context: Context) {
-        val request = PeriodicWorkRequestBuilder<HealthReportWorker>(15, TimeUnit.MINUTES)
+    const val PERIODIC_INTERVAL_MINUTES = 60L
+
+    fun schedulePeriodic(context: Context, intervalMinutes: Long = PERIODIC_INTERVAL_MINUTES) {
+        val request = PeriodicWorkRequestBuilder<HealthReportWorker>(intervalMinutes, TimeUnit.MINUTES)
             .setInputData(Data.Builder().putBoolean(HealthReportWorker.PERIODIC, true).build())
             .setConstraints(network)
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

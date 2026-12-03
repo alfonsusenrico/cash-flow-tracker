@@ -57,6 +57,7 @@ object SenderConfirmationNotifier {
             .setSmallIcon(R.drawable.ic_notification).setContentTitle("Konfirmasi pengirim diperlukan").build())
         .setContentIntent(open(context, eventId, rowId))
         .setOnlyAlertOnce(true)
+        .setSilent(ForegroundState.isForeground())
         .setAutoCancel(false)
 
     /** Shows the question with its actions; [problem] says why an earlier answer from here was not stored. */

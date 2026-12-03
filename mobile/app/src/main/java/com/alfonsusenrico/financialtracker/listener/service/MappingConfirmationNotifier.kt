@@ -99,6 +99,7 @@ object MappingConfirmationNotifier {
             .addAction(0, "Pilih lain", open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setSilent(ForegroundState.isForeground())
             .build()
         return try {
             manager.notify(tag(eventId), notificationId(eventId), notification)
