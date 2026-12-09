@@ -10,6 +10,6 @@
 ## Phase 2: Full Verification, Review, and Delivery
 - [x] 2.1 Run `./gradlew --no-daemon testDebugUnitTest`, `./gradlew --no-daemon lintDebug`, `./gradlew --no-daemon assembleDebug`, `openspec validate --all --strict`, and `git diff --check` in `mobile/`.
   - Evidence: Recorded in `mobile/openspec/changes/fix-companion-refund-classification/verification.md` with exact revision, test counts, lint/build outcomes, and synthetic data scope.
-- [ ] 2.2 Perform change review, present verification proof for owner acceptance, archive the OpenSpec change, and push branch `fix/companion-refund-classification` (never approving or merging).
+- [x] 2.2 Perform change review, present verification proof for owner acceptance, archive the OpenSpec change, and push branch `fix/companion-refund-classification` (never approving or merging).
   - Evidence: Clean `git status`, archived change under `mobile/openspec/changes/archive/`, pushed branch reported to owner.
 - Expected Result: Verified, archived mobile bug-fix branch ready for owner review and merge (and subsequent release tag/APK install if requested).
