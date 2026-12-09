@@ -219,6 +219,60 @@ class NotificationProcessor(private val context: Context) {
             return hashBytes.joinToString("") { "%02x".format(it) }
         }
 
+        internal val REFUND_CONTEXT_PATTERN = Regex(
+            """\b(?:pengembalian\s+dana|dana\s+pengembalian|dikembalikan|refund(?:ed)?)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        internal val REFUND_UNSETTLED_PATTERN = Regex(
+            """\b(?:gagal|failed|pending|tertunda|sedang\s+diproses|lagi\s+memproses|""" +
+                """ditolak|rejected|diajukan|requested|permintaan\s+pengembalian)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        internal val REFUND_SETTLED_PATTERN = Regex(
+            """\b(?:pengembalian\s+dana\b[^\n.]*\b(?:berhasil|selesai|dikembalikan|ditambahkan|masuk)|""" +
+                """(?:telah|sudah|berhasil)\s+dikembalikan|""" +
+                """(?:has\s+been|was)\s+refunded|""" +
+                """refund(?:ed)?\b[^\n.]*\b(?:successful|completed|berhasil|credited)|""" +
+                """(?:successful|completed)\s+refund)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        private val REFUND_PAYMENT_ID_PATTERN = Regex(
+            """Pembayaran\s+(?:sebesar\s+)?(?:Rp|IDR)?\s*([\d.,]+)\s+(?:ke|di)\s+([^\.\n]+?)\s+(?:telah|sudah|berhasil)\s+dikembalikan""",
+            RegexOption.IGNORE_CASE
+        )
+        private val REFUND_PAYMENT_EN_PATTERN = Regex(
+            """(?:Your\s+)?payment\s+of\s+(?:Rp|IDR)?\s*([\d.,]+)\s+(?:to|at)\s+([^\.\n]+?)\s+(?:has\s+been|was)\s+refunded""",
+            RegexOption.IGNORE_CASE
+        )
+        private val REFUND_GENERIC_ID_PATTERN = Regex(
+            """(?:Pengembalian\s+dana|Dana\s+pengembalian)\s+(?:sebesar\s+)?(?:Rp|IDR)?\s*([\d.,]+)(?:\s+(?:dari|untuk)\s+([^\.\n]+?))?\s+(?:berhasil|telah\s+dikembalikan|sudah\s+dikembalikan|selesai)""",
+            RegexOption.IGNORE_CASE
+        )
+        private val REFUND_GENERIC_EN_PATTERN = Regex(
+            """Refund\s+(?:of\s+)?(?:Rp|IDR)?\s*([\d.,]+)(?:\s+from\s+([^\.\n]+?))?\s+(?:was\s+successful|is\s+successful|completed|has\s+been\s+(?:credited|refunded))""",
+            RegexOption.IGNORE_CASE
+        )
+
+        private fun cleanRefundMerchant(raw: String?): String {
+            val cleaned = raw.orEmpty().trim().replace(
+                Regex(
+                    """(?i)\s*(?:telah\s+dikembalikan|sudah\s+dikembalikan|berhasil\s+dikembalikan|berhasil|""" +
+                        """has\s+been\s+refunded|was\s+refunded|was\s+successful|ke\s+shopeepay(?:-mu)?|to\s+your\b.*).*$"""
+                ),
+                ""
+            ).trim(' ', '.', ',', '-', ':')
+            return cleaned.ifBlank { "Refund" }
+        }
+
+        private fun sourceAccountForPackage(packageName: String): String = when {
+            packageName.contains("shopee", ignoreCase = true) -> "ShopeePay"
+            packageName.contains("gopay", ignoreCase = true) || packageName.contains("gojek", ignoreCase = true) -> "GoPay"
+            packageName.contains("jago", ignoreCase = true) -> "Bank Jago"
+            packageName.contains("bca", ignoreCase = true) -> "BCA"
+            packageName.contains("stockbit", ignoreCase = true) -> "Stockbit"
+            else -> "Rekening"
+        }
+
         fun extractDetectionSummary(
         packageName: String,
         title: String?,
@@ -226,6 +280,33 @@ class NotificationProcessor(private val context: Context) {
         bigText: String?
     ): DetectionSummary {
         val text = (if (!bigText.isNullOrBlank()) bigText else bodyText).orEmpty()
+        val fullText = listOfNotNull(title?.trim(), text.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+        val hasRefundContext = REFUND_CONTEXT_PATTERN.containsMatchIn(fullText)
+
+        // 0. Settled refunds (checked before outgoing payment regexes because refund notifications often quote
+        // the original payment, e.g. "Pembayaran sebesar Rp42.500 ke Cloud Services telah dikembalikan.")
+        if (hasRefundContext && !REFUND_UNSETTLED_PATTERN.containsMatchIn(fullText)) {
+            val refundMatch = listOf(
+                REFUND_PAYMENT_ID_PATTERN,
+                REFUND_PAYMENT_EN_PATTERN,
+                REFUND_GENERIC_ID_PATTERN,
+                REFUND_GENERIC_EN_PATTERN
+            ).firstNotNullOfOrNull { pattern -> pattern.find(text) ?: pattern.find(fullText) }
+            if (refundMatch != null) {
+                val amount = CaptureClassifier.parseIdrAmount(refundMatch.groupValues[1])?.toDouble()
+                val merchant = cleanRefundMerchant(refundMatch.groupValues.getOrNull(2))
+                return DetectionSummary(
+                    isFinancial = true,
+                    eventClass = "income",
+                    expectedAmount = amount,
+                    expectedDirection = "in",
+                    expectedCounterparty = merchant,
+                    labelNotes = "Refund",
+                    sourceAccount = sourceAccountForPackage(packageName),
+                    categoryName = "Refund"
+                )
+            }
+        }
 
         // 1. Bank Jago Pocket Transfers & Payments
         // 1a. Dual pocket move: "Rp500.000 has been moved from your Main Pocket Pocket to your GoPay Tabungan Pocket."
@@ -297,7 +378,7 @@ class NotificationProcessor(private val context: Context) {
         }
 
         // 1d. Bank Jago Payment / Card Expense with pocket
-        if (packageName.contains("jago", ignoreCase = true)) {
+        if (packageName.contains("jago", ignoreCase = true) && !hasRefundContext) {
             val jagoPayWithPocketRegex = Regex(
                 """(?:You(?:'ve|\s+have)\s+(?:paid|spent)|Kamu(?:\s+telah)?\s+membayar|Payment of|Pembayaran sebesar)\s+(?:Rp|IDR)?\s*([\d\.,]+)\s+(?:to|at|ke)\s+(.+?)\s+(?:using|from|menggunakan|dari)\s+(?:your\s+)?(?:kantong\s+)?(.+?)(?:\s+(?:pocket|kantong))?(?:\s+was\s+successful|\s+berhasil|\.|\s*$)""",
                 RegexOption.IGNORE_CASE
@@ -523,21 +604,23 @@ class NotificationProcessor(private val context: Context) {
         }
 
         // 9. GoPay QRIS / Merchant Payment: "Kamu telah membayar Rp25.000 ke Kopi Kenangan" or "Pembayaran sebesar Rp25.000 ke ... berhasil"
-        val gopayPayRegex = Regex("""(?:membayar|Pembayaran sebesar)\s+Rp([\d\.]+)\s+ke\s+(.+?)(?:\s+berhasil|\.|$)""", RegexOption.IGNORE_CASE)
-        val gopayPayMatch = gopayPayRegex.find(text)
-        if (gopayPayMatch != null) {
-            val amount = gopayPayMatch.groupValues[1].replace(".", "").toDoubleOrNull()
-            val merchant = gopayPayMatch.groupValues[2].trim()
-            return DetectionSummary(
-                isFinancial = true,
-                eventClass = "expense",
-                expectedAmount = amount,
-                expectedDirection = "out",
-                expectedCounterparty = merchant,
-                labelNotes = "Pembayaran Merchant",
-                sourceAccount = "GoPay",
-                categoryName = "Makanan & Minuman"
-            )
+        if ((packageName.contains("gojek", ignoreCase = true) || packageName.contains("gopay", ignoreCase = true)) && !hasRefundContext) {
+            val gopayPayRegex = Regex("""(?:membayar|Pembayaran sebesar)\s+Rp([\d\.]+)\s+ke\s+(.+?)(?:\s+berhasil|\.|$)""", RegexOption.IGNORE_CASE)
+            val gopayPayMatch = gopayPayRegex.find(text)
+            if (gopayPayMatch != null) {
+                val amount = gopayPayMatch.groupValues[1].replace(".", "").toDoubleOrNull()
+                val merchant = gopayPayMatch.groupValues[2].trim()
+                return DetectionSummary(
+                    isFinancial = true,
+                    eventClass = "expense",
+                    expectedAmount = amount,
+                    expectedDirection = "out",
+                    expectedCounterparty = merchant,
+                    labelNotes = "Pembayaran Merchant",
+                    sourceAccount = "GoPay",
+                    categoryName = "Makanan & Minuman"
+                )
+            }
         }
 
         // Default: Strict whitelist rejection. If no confirmed transaction pattern matched, it is non-financial noise.

@@ -132,11 +132,19 @@ object CaptureClassifier {
             parseIdrAmount(match.groupValues[1])?.let(amounts::add)
         }
 
+        val hasRefundContext = NotificationProcessor.REFUND_CONTEXT_PATTERN.containsMatchIn(text)
+        val unsettledRefund = hasRefundContext && NotificationProcessor.REFUND_UNSETTLED_PATTERN.containsMatchIn(text)
+        val settledRefund = hasRefundContext && !unsettledRefund && NotificationProcessor.REFUND_SETTLED_PATTERN.containsMatchIn(text)
         val outgoing = OUT_PATTERN.containsMatchIn(text)
         val incoming = IN_PATTERN.containsMatchIn(text)
         val direction = summary.expectedDirection.takeIf { summary.isFinancial }
-            ?: if (outgoing != incoming) (if (outgoing) "out" else "in") else null
-        val settled = SETTLED_PATTERN.containsMatchIn(text)
+            ?: when {
+                settledRefund -> "in"
+                hasRefundContext -> null
+                outgoing != incoming -> if (outgoing) "out" else "in"
+                else -> null
+            }
+        val settled = (SETTLED_PATTERN.containsMatchIn(text) && !unsettledRefund) || settledRefund
         val recognised = summaryAmount != null || (amounts.size == 1 && settled && direction != null)
 
         if (recognised) return CaptureDecision(CaptureOutcome.SEND, CaptureReason.RECOGNISED_TRANSACTION, summary)
