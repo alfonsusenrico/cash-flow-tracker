@@ -370,6 +370,9 @@ def log_capture(action: str, capture: dict) -> None:
 
 def prepare_capture(user_id: str, request: dict) -> dict:
     """Validate and read before any model call; a resend returns its capture at once."""
+    from app.services.merchant_memory import owner_identity
+    from app.services.notification_context import sanitize_with_spans
+
     with db_conn() as conn:
         with conn.cursor() as cur:
             existing = lock_client_capture(cur, user_id, request["client_capture_id"])
@@ -381,13 +384,18 @@ def prepare_capture(user_id: str, request: dict) -> dict:
             memory = memory_state(cur, user_id, facts)
             needed = needs_model(facts, memory, request["text"])
             context = None
+            redacted_spans: list[str] = []
             if needed:
                 group_known = known_item_group(cur, user_id, capture_key(facts)) is not None
                 context = model_context(cur, user_id, request, facts, memory, accounts, aliases,
                                         group_known=group_known)
+                redacted_spans = sanitize_with_spans(request["text"], owner_identity(cur, user_id))[1]
             prompt = select_prompt(CAPTURE_NORMALIZATION, account_language(cur, user_id)[0]) if needed else None
         conn.commit()
-    return {"context": context, "needs_model": needed, "time_facts": facts["time"], "prompt": prompt}
+    return {
+        "context": context, "needs_model": needed, "time_facts": facts["time"], "prompt": prompt,
+        "redacted_spans": redacted_spans,
+    }
 
 
 def store_capture(user_id: str, request: dict, model: dict | None, classifier: str | None,
@@ -457,7 +465,10 @@ async def submit_capture(user_id: str, raw: dict, provider) -> dict:
             model_name = getattr(provider, "model", None) or "unknown"
             try:
                 result = await provider.normalize_capture(prepared["context"], prompt=prepared["prompt"])
-                model = validate_capture_normalization(result, prepared["context"], output_language=prepared["prompt"].language)
+                model = validate_capture_normalization(
+                    result, prepared["context"], output_language=prepared["prompt"].language,
+                    raw_text=request["text"], redacted_spans=prepared.get("redacted_spans") or (),
+                )
                 classifier = "ok"
                 model_time, time_outcome = validate_capture_time(
                     result.time, text=request["text"], time_facts=prepared["time_facts"],

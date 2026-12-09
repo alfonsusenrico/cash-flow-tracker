@@ -529,12 +529,19 @@ def batch_context(cur, user_id: str, rows: list[dict]) -> dict:
 
 
 def validated_proposals(
-    batch: HistorySuggestionBatch, rows: list[dict], context: dict, *, output_language: str,
+    batch: HistorySuggestionBatch,
+    rows: list[dict],
+    context: dict,
+    *,
+    output_language: str,
+    spans_by_ref: dict[str, dict[str, list[str]]] | None = None,
 ) -> tuple[list[Proposal], int]:
     """Model items that reference only the batch's rows and the owner's categories; returns (valid, invalid).
 
     An English placeholder description such as "Payment" keeps the row's name; Indonesian output is checked as before.
     """
+    from app.services.notification_context import restore_owner_names
+
     by_ref = {item["ref"]: row for item, row in zip(context["rows"], rows)}
     categories = {item["id"]: item for item in context["categories"]}
     offsets = {item["id"] for item in context["offset_categories"]}
@@ -553,11 +560,27 @@ def validated_proposals(
         seen.add(item.ref)
         if item.confidence < MIN_AI_CONFIDENCE:
             continue
-        description = " ".join(item.description.split())
+        row_spans = (spans_by_ref or {}).get(item.ref) or {}
+        name_spans = row_spans.get("name") or row_spans.get("merchant") or []
+        merchant_spans = row_spans.get("merchant") or row_spans.get("name") or []
+        description = restore_owner_names(
+            " ".join(item.description.split()),
+            name_spans,
+            raw_source=row["name"],
+            fallback=row["name"],
+            max_length=160,
+        ) or ""
         if output_language == "en" and is_placeholder_description(description, "en"):
             description = ""
+        restored_merchant = restore_owner_names(
+            item.merchant,
+            merchant_spans,
+            raw_source=row["merchant"] or row["name"],
+            fallback=row["merchant"],
+            max_length=MERCHANT_MAX_LENGTH,
+        )
         try:
-            merchant = normalize_merchant(item.merchant) or row["merchant"]
+            merchant = normalize_merchant(restored_merchant) or row["merchant"]
         except ValueError:
             invalid += 1
             continue
@@ -677,15 +700,30 @@ def deterministic_stage(run_id: str, token: str, user_id: str) -> list[dict] | N
     return plan.ai_rows
 
 
-def prepare_batch(run_id: str, token: str, user_id: str, rows: list[dict]) -> dict | None:
+def batch_redacted_spans(cur, user_id: str, rows: list[dict]) -> dict[str, dict[str, list[str]]]:
+    """Owner-alias spans redacted from each batch row, kept locally for post-model restoration."""
+    from app.services.notification_context import sanitize_with_spans
+
+    identity = owner_identity(cur, user_id)
+    return {
+        f"r{index + 1}": {
+            "name": sanitize_with_spans(row["name"], identity)[1],
+            "merchant": sanitize_with_spans(row["merchant"], identity)[1],
+        }
+        for index, row in enumerate(rows)
+    }
+
+
+def prepare_batch(run_id: str, token: str, user_id: str, rows: list[dict]) -> tuple[dict, dict[str, dict[str, list[str]]]] | None:
     with db_conn() as conn:
         with conn.cursor() as cur:
             if not leased_run(cur, run_id, token):
                 conn.rollback()
                 return None
             context = batch_context(cur, user_id, rows)
+            spans_by_ref = batch_redacted_spans(cur, user_id, rows)
         conn.commit()
-    return context
+    return context, spans_by_ref
 
 
 def store_batch(run_id: str, token: str, user_id: str, rows: list[dict], proposals: list[Proposal]) -> bool:
@@ -745,16 +783,19 @@ async def execute_run(run_id: str, token: str, user_id: str, provider) -> None:
         prompt = await database_operation(run_prompt, run_id, user_id) if remaining and error_code is None else None
         while remaining and error_code is None:
             batch, remaining = remaining[:batch_size], remaining[batch_size:]
-            context = await database_operation(prepare_batch, run_id, token, user_id, batch)
-            if context is None:
+            prepared_batch = await database_operation(prepare_batch, run_id, token, user_id, batch)
+            if prepared_batch is None:
                 return
+            context, spans_by_ref = prepared_batch
             try:
                 result = await provider.suggest_history(context, prompt=prompt)
             except ProviderError as exc:
                 error_code = exc.code
                 remaining = batch + remaining
                 break
-            proposals, rejected = validated_proposals(result, batch, context, output_language=prompt.language)
+            proposals, rejected = validated_proposals(
+                result, batch, context, output_language=prompt.language, spans_by_ref=spans_by_ref,
+            )
             invalid += rejected
             if not await database_operation(store_batch, run_id, token, user_id, batch, proposals):
                 return

@@ -19,6 +19,7 @@ from app.services.capture_parsing import (
 )
 from app.services.item_learning import ITEM_GROUP_MAX_LENGTH, ITEM_GROUP_MAX_WORDS, first_item_word
 from app.services.kakeibo import Pillar
+from app.services.notification_context import SELF_MARKER_RE, UNTRUSTED_SELF_MARKER_RE, restore_owner_names
 from app.services.prompt_language import CAPTURE_NORMALIZATION, INDONESIAN_VERSIONS
 from app.services.prompt_language import PLACEHOLDER_DESCRIPTIONS as PLACEHOLDERS_BY_LANGUAGE
 
@@ -129,7 +130,14 @@ def _strip_amount_tokens(value: str, tokens: list[str], *, trailing_only: bool =
     return " ".join(cleaned.split()).strip(" -,:;")
 
 
-def validate_capture_normalization(result: CaptureNormalization, context: dict, *, output_language: str = "id") -> dict:
+def validate_capture_normalization(
+    result: CaptureNormalization,
+    context: dict,
+    *,
+    output_language: str = "id",
+    raw_text: str | None = None,
+    redacted_spans: list[str] | tuple[str, ...] = (),
+) -> dict:
     """Checked proposal; raises InvalidCaptureNormalization for any reference outside the context.
 
     A category of the other direction is kept: the gate only uses it when the kind matches.
@@ -145,14 +153,20 @@ def validate_capture_normalization(result: CaptureNormalization, context: dict, 
     kakeibo = None
     if category and category["kind"] == "expense":
         kakeibo = result.kakeibo or category.get("default_kakeibo")
-    tags = validated_tags(result.tags, context)
+    tags = validated_tags(result.tags, context, raw_text=raw_text, redacted_spans=redacted_spans)
     amount_tokens = _parsed_amount_tokens(context)
     merchant = " ".join((result.merchant or "").split())
     if merchant and amount_tokens:
         merchant = _strip_amount_tokens(merchant, amount_tokens)
+    merchant = restore_owner_names(
+        merchant or None, redacted_spans, raw_source=raw_text, fallback=None, max_length=120,
+    ) or ""
     description = " ".join(result.description.split())
     if description and amount_tokens:
         description = _strip_amount_tokens(description, amount_tokens, trailing_only=True)
+    description = restore_owner_names(
+        description or None, redacted_spans, raw_source=raw_text, fallback=None, max_length=160,
+    ) or ""
     if description.casefold() in PLACEHOLDER_DESCRIPTIONS[output_language]:
         description = ""
     return {
@@ -167,7 +181,13 @@ def validate_capture_normalization(result: CaptureNormalization, context: dict, 
     }
 
 
-def validated_tags(proposed: list[CaptureTag], context: dict) -> list[dict]:
+def validated_tags(
+    proposed: list[CaptureTag],
+    context: dict,
+    *,
+    raw_text: str | None = None,
+    redacted_spans: list[str] | tuple[str, ...] = (),
+) -> list[dict]:
     """The owner's tags the text marks, as `{tag_id, name}`; anything unproven is dropped, never refused.
 
     A tag must be quoted from the text; an ID must be one of the owner's active tags; a new name equal to an
@@ -185,8 +205,14 @@ def validated_tags(proposed: list[CaptureTag], context: dict) -> list[dict]:
             if tag_id in known:
                 accepted[tag_id] = {"tag_id": tag_id, "name": known[tag_id]}
             continue
-        display = " ".join((tag.new_name or "").split())
-        if not 1 <= len(display) <= TAG_NAME_MAX_LENGTH:
+        display = restore_owner_names(
+            " ".join((tag.new_name or "").split()) or None,
+            redacted_spans,
+            raw_source=raw_text,
+            fallback=None,
+            max_length=None,
+        )
+        if not display or not 1 <= len(display) <= TAG_NAME_MAX_LENGTH:
             continue
         existing = by_normalized.get(display.lower())
         if existing:
@@ -207,6 +233,8 @@ def validated_item_group(proposed: CaptureItemGroup, context: dict) -> str | Non
     span = " ".join(proposed.span.split()).casefold()
     group = " ".join((proposed.group or "").split()).casefold()
     if not group or not span or span not in text:
+        return None
+    if SELF_MARKER_RE.search(group) or UNTRUSTED_SELF_MARKER_RE.search(group):
         return None
     if group in {row["group"] for row in context.get("item_groups") or []}:
         return group

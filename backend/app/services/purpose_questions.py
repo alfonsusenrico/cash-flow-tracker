@@ -361,6 +361,7 @@ def normalizer_context(cur, user_id: str, event: dict, question: dict, text: str
 
 def prepare_answer(event_id: str, user_id: str, answer: dict) -> dict:
     """Validate before any model call; a replay returns its stored outcome at once."""
+    from app.services.notification_context import sanitize_with_spans
     from app.services.notification_processing import compact_result
 
     with db_conn() as conn:
@@ -372,9 +373,14 @@ def prepare_answer(event_id: str, user_id: str, answer: dict) -> dict:
                 return result
             question, _, _ = checked_question(cur, event, answer)
             context = normalizer_context(cur, user_id, event, question, answer["text"]) if answer["text"] else None
+            redacted_spans = (
+                sanitize_with_spans(answer["text"], owner_identity(cur, user_id))[1]
+                if answer["text"]
+                else []
+            )
             prompt = select_prompt(PURPOSE_NORMALIZATION, account_language(cur, user_id)[0]) if answer["text"] else None
         conn.commit()
-    return {"normalizer_context": context, "prompt": prompt}
+    return {"normalizer_context": context, "prompt": prompt, "redacted_spans": redacted_spans}
 
 
 def answer_values(cur, user_id: str, transaction: dict, chosen: dict | None, normalized: dict | None,
@@ -511,6 +517,7 @@ async def answer_purpose(event_id: str, user_id: str, raw_answer: dict, provider
                 result = await provider.normalize_purpose(context, prompt=prepared["prompt"])
                 normalized = validate_normalization(
                     result, context, context["direction"], output_language=prepared["prompt"].language,
+                    raw_text=answer["text"], redacted_spans=prepared.get("redacted_spans") or (),
                 )
                 normalizer = "ok" if normalized["category_id"] else "no_category"
             except ProviderError as exc:

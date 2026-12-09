@@ -7,7 +7,13 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from app.services.notification_parser import ParsedNotification, parse_notification
+from app.services.notification_parser import (
+    ParsedNotification,
+    REFUND_CONTEXT_PATTERN,
+    REFUND_SETTLED_PATTERN,
+    REFUND_UNSETTLED_PATTERN,
+    parse_notification,
+)
 
 
 SUPPORTED_PACKAGES = {
@@ -252,11 +258,20 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
         except EvidenceError as exc:
             error = exc.code
     if not direction:
-        outgoing = bool(OUT_PATTERN.search(text))
-        incoming = bool(IN_PATTERN.search(text))
-        if outgoing != incoming:
-            direction = "expense" if outgoing else "income"
-    settled = bool(SETTLED_PATTERN.search(text))
+        if REFUND_SETTLED_PATTERN.search(text) and not REFUND_UNSETTLED_PATTERN.search(text):
+            direction = "income"
+        elif REFUND_CONTEXT_PATTERN.search(text):
+            # Refund wording mentioning "Pembayaran"/"paid" must never be forced to expense.
+            direction = None
+        else:
+            outgoing = bool(OUT_PATTERN.search(text))
+            incoming = bool(IN_PATTERN.search(text))
+            if outgoing != incoming:
+                direction = "expense" if outgoing else "income"
+    settled = bool(
+        (SETTLED_PATTERN.search(text) and not (REFUND_CONTEXT_PATTERN.search(text) and REFUND_UNSETTLED_PATTERN.search(text)))
+        or (REFUND_SETTLED_PATTERN.search(text) and not REFUND_UNSETTLED_PATTERN.search(text))
+    )
     recognised = (parsed.is_financial and parsed.amount is not None) or (
         len(amounts) == 1 and settled and direction is not None
     )
@@ -285,7 +300,7 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
         error = "unsupported_currency"
     elif len(amounts) != 1:
         error = "ambiguous_amount" if amounts else "missing_amount"
-    elif not SETTLED_PATTERN.search(text):
+    elif not settled:
         error = "settlement_unproven"
     if status != "ignored" and error == "missing_amount" and (
         not settled or (parsed.is_financial and parsed.amount is None)

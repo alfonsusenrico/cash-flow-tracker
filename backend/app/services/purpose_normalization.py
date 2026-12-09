@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.kakeibo import Pillar
+from app.services.notification_context import restore_owner_names
 from app.services.prompt_language import INDONESIAN_VERSIONS, PURPOSE_NORMALIZATION, is_placeholder_description
 
 
@@ -28,17 +29,37 @@ class InvalidNormalization(ValueError):
     pass
 
 
-def validate_normalization(result: PurposeNormalization, context: dict, direction: str, *, output_language: str) -> dict:
+def validate_normalization(
+    result: PurposeNormalization,
+    context: dict,
+    direction: str,
+    *,
+    output_language: str,
+    raw_text: str | None = None,
+    redacted_spans: list[str] | tuple[str, ...] = (),
+) -> dict:
     """Checked values to apply; raises InvalidNormalization for any reference outside the context.
 
     English output also refuses a generic placeholder such as "Payment"; the Indonesian checks are as before.
     """
-    description = " ".join(result.description.split())
+    description = restore_owner_names(
+        " ".join(result.description.split()),
+        redacted_spans,
+        raw_source=raw_text,
+        fallback=raw_text,
+        max_length=160,
+    )
     if not description:
         raise InvalidNormalization("empty_description")
     if output_language == "en" and is_placeholder_description(description, "en"):
         raise InvalidNormalization("generic_description")
-    merchant = " ".join((result.merchant or "").split()) or None
+    merchant = restore_owner_names(
+        " ".join((result.merchant or "").split()) or None,
+        redacted_spans,
+        raw_source=raw_text,
+        fallback=None,
+        max_length=120,
+    )
     categories = {str(row["id"]): row for row in context["categories"]}
     category_id = str(result.category_id) if result.category_id else None
     if category_id and category_id not in categories:
