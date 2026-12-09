@@ -19,6 +19,6 @@
 ## Phase 3: Full Verification, Review, and Delivery
 - [x] 3.1 Run Flyway `V1`–`V60` on disposable local PostgreSQL 16 and execute the full backend `pytest` suite (reporting exact pass/skip/fail counts), plus `openspec validate --all --strict` and `git diff --check`.
   - Evidence: Recorded in `openspec/changes/fix-refund-parsing-and-self-redaction/verification.md` with exact revision, command outputs, and synthetic test scope.
-- [ ] 3.2 Perform change review, present verification proof for owner acceptance, archive the OpenSpec change, and push branch `fix/refund-parsing-and-self-redaction` (opening a PR only if requested; never approving or merging).
+- [x] 3.2 Perform change review, present verification proof for owner acceptance, archive the OpenSpec change, and push branch `fix/refund-parsing-and-self-redaction` (opening a PR only if requested; never approving or merging).
   - Evidence: Clean `git status`, archived change under `openspec/changes/archive/`, pushed branch reported to owner.
 - Expected Result: Verified, archived backend bug-fix branch ready for owner review and merge.
