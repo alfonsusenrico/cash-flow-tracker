@@ -11,7 +11,8 @@ from app.services.merchant_memory import (
 )
 from app.services.notification_evidence import MONEY_PATTERN, NotificationFacts
 from app.services.notification_resolution import (
-    alias_key, endpoint_context, is_external_counterparty, names_owner, owner_aliases, redact_owner_names,
+    alias_key, endpoint_context, is_external_counterparty, names_owner, owner_aliases, owner_name_spans,
+    redact_owner_names,
 )
 
 
@@ -20,10 +21,24 @@ CATEGORY_LIMIT = 200
 CANDIDATE_LIMIT = 50
 # Upper bound of the serialised model input, shared with the provider.
 CONTEXT_BYTE_LIMIT = 60000
+SELF_MARKER = "[SELF]"
+UNTRUSTED_SELF_MARKER = "[UNTRUSTED_MARKER]"
+SELF_MARKER_RE = re.compile(r"\[self\]", re.I)
+UNTRUSTED_SELF_MARKER_RE = re.compile(r"\[untrusted_marker\]", re.I)
 
 
-def sanitize_text(value: str | None, identity: str | list[str] | None = None) -> str:
-    text = (value or "").replace("[SELF]", "[UNTRUSTED_MARKER]")
+def _bound_restored(value: str | None, max_length: int | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = " ".join(value.split())
+    if not cleaned:
+        return None
+    return cleaned[:max_length] if max_length is not None else cleaned
+
+
+def sanitize_with_spans(value: str | None, identity: str | list[str] | None = None) -> tuple[str, list[str]]:
+    """Redact secrets and owner aliases for model input, returning `(sanitized_text, redacted_owner_spans)`."""
+    text = (value or "").replace(SELF_MARKER, UNTRUSTED_SELF_MARKER)
     money_tokens: list[str] = []
 
     def preserve_money(match):
@@ -33,8 +48,12 @@ def sanitize_text(value: str | None, identity: str | list[str] | None = None) ->
     text = MONEY_PATTERN.sub(preserve_money, text)
     aliases = [identity] if isinstance(identity, str) else list(identity or [])
     aliases = [alias.strip() for alias in aliases if alias and len(alias.strip()) >= 3]
+    redacted_spans: list[str] = []
     if aliases:
-        text = redact_owner_names(text, aliases)
+        spans = owner_name_spans(text, aliases)
+        redacted_spans = [text[start:end] for start, end in spans]
+        for start, end in reversed(spans):
+            text = text[:start] + SELF_MARKER + text[end:]
     text = re.sub(r"(?i)\bBearer\s+\S+", "[REDACTED]", text)
     text = re.sub(r"(?i)\b(?:api[_ -]?key|token|password|secret|otp|kode akses)\s*[:=]?\s*\S+", "[REDACTED]", text)
     text = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[REDACTED]", text)
@@ -42,7 +61,54 @@ def sanitize_text(value: str | None, identity: str | list[str] | None = None) ->
     text = re.sub(r"(?i)\b(?:sk|oc)_[A-Za-z0-9_-]{12,}\b", "[REDACTED]", text)
     for index, token in enumerate(money_tokens):
         text = text.replace(f"[MONEY_{index}]", token)
-    return text
+    return text, redacted_spans
+
+
+def sanitize_text(value: str | None, identity: str | list[str] | None = None) -> str:
+    return sanitize_with_spans(value, identity)[0]
+
+
+def restore_owner_names(
+    value: str | None,
+    redacted_spans: list[str] | tuple[str, ...],
+    *,
+    raw_source: str | None = None,
+    fallback: str | None = None,
+    max_length: int | None = None,
+) -> str | None:
+    """Restore `[SELF]` placeholders echoed by a model back to locally captured owner-alias spans.
+
+    Never persists a redaction marker (`[SELF]` or `[UNTRUSTED_MARKER]`) introduced by outbound sanitization:
+    if a marker cannot be mapped unambiguously, returns `fallback`.
+    """
+    if value is None:
+        return None
+    restored = value
+    matches = list(SELF_MARKER_RE.finditer(restored))
+    if matches:
+        unique_spans = list(dict.fromkeys(redacted_spans))
+        if len(redacted_spans) == len(matches):
+            parts: list[str] = []
+            cursor = 0
+            for match, span in zip(matches, redacted_spans):
+                parts.append(restored[cursor:match.start()])
+                parts.append(span)
+                cursor = match.end()
+            parts.append(restored[cursor:])
+            restored = "".join(parts)
+        elif len(unique_spans) == 1:
+            restored = SELF_MARKER_RE.sub(lambda _match: unique_spans[0], restored)
+        else:
+            return _bound_restored(fallback, max_length)
+    if UNTRUSTED_SELF_MARKER_RE.search(restored):
+        if raw_source and SELF_MARKER in raw_source:
+            restored = UNTRUSTED_SELF_MARKER_RE.sub(SELF_MARKER, restored)
+        else:
+            return _bound_restored(fallback, max_length)
+    if SELF_MARKER_RE.search(restored) or UNTRUSTED_SELF_MARKER_RE.search(restored):
+        if not (raw_source and SELF_MARKER_RE.search(raw_source)):
+            return _bound_restored(fallback, max_length)
+    return _bound_restored(restored, max_length)
 
 
 def load_context(cur, user_id: str, facts: NotificationFacts, *, history_limit: int = 20) -> dict:
