@@ -118,7 +118,7 @@ class NotificationProcessorTest {
         assertEquals(150000.0, summary.expectedAmount ?: 0.0, 0.01)
         assertEquals("in", summary.expectedDirection)
         assertEquals("GoPay", summary.sourceAccount)
-        assertEquals("Internal Movement", summary.categoryName)
+        assertEquals("Transfer Masuk", summary.categoryName)
     }
 
     @Test

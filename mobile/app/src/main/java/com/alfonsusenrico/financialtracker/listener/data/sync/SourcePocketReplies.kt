@@ -15,18 +15,31 @@ class SourcePocketReplies(
     private val schedule: (String, Long) -> Unit = { id, delay -> SyncScheduler.enqueueSenderReply(context, id, delay) },
     private val deliverNow: (String) -> Unit = { id -> SenderReplyDelivery.trigger(context, id) }
 ) {
-    suspend fun enqueue(rowId: Long, questionId: String, accountId: String): SenderReplies.Outcome {
+    suspend fun enqueue(
+        rowId: Long,
+        questionId: String,
+        accountId: String,
+        expectedEvent: String? = null,
+        expectedPairing: String? = null
+    ): SenderReplies.Outcome {
         val prefs = AppPreferences(context)
         if (!prefs.isConfigured || !validUuid(accountId) || context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
-            return SenderReplies.Outcome(false, "Buka kunci ponsel dan hubungkan kembali akun.")
+            return SenderReplies.Outcome(false, "Buka kunci ponsel dan hubungkan kembali akun.", AnswerAttempts.NOT_PAIRED)
+        }
+        if (expectedPairing != null && prefs.pairingContext != expectedPairing) {
+            return SenderReplies.Outcome(false, "Pertanyaan berubah. Segarkan pilihan kantong.", AnswerAttempts.QUESTION_CHANGED)
         }
         val reply = db.withTransaction {
             val row = db.notificationDao().getById(rowId) ?: return@withTransaction null
             val item = SourcePocketQuestions.parse(row.resultJson) ?: return@withTransaction null
-            val options = SourcePocketQuestions.cached(row.sourcePocketOptionsJson, item) ?: return@withTransaction null
+            val cachedOptions = SourcePocketQuestions.cached(row.sourcePocketOptionsJson, item)?.options.orEmpty()
+            val quickOptions = SourcePocketQuestions.quickOptions(item)
+            val allowedIds = (cachedOptions + quickOptions).mapNotNull { it.id }.toSet()
             if (row.processingStatus != "needs_confirmation" || row.pairingContext != prefs.pairingContext ||
-                row.backendEventId != item.eventId || item.confirmation?.questionId != questionId ||
-                options.options?.none { it.id == accountId } != false
+                row.backendEventId != item.eventId ||
+                (expectedEvent != null && item.eventId != expectedEvent) ||
+                item.confirmation?.questionId != questionId ||
+                accountId !in allowedIds
             ) return@withTransaction null
             val dao = db.senderReplyDao()
             val previous = dao.forQuestion(prefs.pairingContext, item.eventId!!, questionId)
@@ -38,15 +51,25 @@ class SourcePocketReplies(
             )
             dao.insert(created)
             dao.forQuestion(prefs.pairingContext, item.eventId, questionId)
-        } ?: return SenderReplies.Outcome(false, "Pertanyaan berubah. Segarkan pilihan kantong.")
+        } ?: return SenderReplies.Outcome(false, "Pertanyaan berubah. Segarkan pilihan kantong.", AnswerAttempts.QUESTION_CHANGED)
         if (reply.answerKind != "source_pocket" || reply.accountId != accountId) {
-            return SenderReplies.Outcome(false, "Pilihan sebelumnya tersimpan; tunggu hasil server.")
+            return SenderReplies.Outcome(false, "Pilihan sebelumnya tersimpan; tunggu hasil server.", AnswerAttempts.ALREADY_ANSWERED)
         }
-        if (reply.state !in setOf("queued", "waiting_auth")) return SenderReplies.Outcome(false, sourcePocketReplyMessage(reply.state))
+        if (reply.state !in setOf("queued", "waiting_auth")) {
+            return SenderReplies.Outcome(false, sourcePocketReplyMessage(reply.state), AnswerAttempts.ALREADY_ANSWERED)
+        }
         SourcePocketConfirmationNotifier.showState(context, reply.eventId, rowId, sourcePocketReplyMessage("queued"))
         schedule(reply.replyId, 0)
         deliverNow(reply.replyId)
-        return SenderReplies.Outcome(true)
+        return SenderReplies.Outcome(true, code = AnswerAttempts.QUEUED)
+    }
+
+    suspend fun offerAgain(rowId: Long, problem: String) {
+        val row = db.notificationDao().getById(rowId) ?: return
+        val item = SourcePocketQuestions.parse(row.resultJson) ?: return
+        if (row.processingStatus == "needs_confirmation") {
+            SourcePocketConfirmationNotifier.post(context, row, item, problem)
+        }
     }
 }
 

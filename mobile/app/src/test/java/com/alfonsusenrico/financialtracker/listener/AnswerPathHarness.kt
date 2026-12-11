@@ -16,6 +16,8 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.alfonsusenrico.financialtracker.listener.data.db.AppDatabase
 import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEntity
 import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
+import com.alfonsusenrico.financialtracker.listener.data.sync.DirectSync
+import com.alfonsusenrico.financialtracker.listener.data.sync.SenderReplyDelivery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -43,6 +45,9 @@ class AnswerPathHarness(val context: Context, endpoint: String = "http://127.0.0
     }
 
     fun close() {
+        SenderReplyDelivery.cancelActive()
+        DirectSync.cancelActive()
+        runBlocking { withContext(Dispatchers.IO) { db.clearAllTables() } }
         AppPreferences(context).apiKey = ""
         AppPreferences(context).isEveningReminderEnabled = true
     }

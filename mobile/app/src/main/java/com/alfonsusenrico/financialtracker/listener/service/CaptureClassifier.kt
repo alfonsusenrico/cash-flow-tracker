@@ -149,12 +149,15 @@ object CaptureClassifier {
 
         if (recognised) return CaptureDecision(CaptureOutcome.SEND, CaptureReason.RECOGNISED_TRANSACTION, summary)
 
+        val isInvestmentApp = input.packageName.equals("com.stockbit.android", ignoreCase = true) ||
+            input.packageName.equals("com.bibit.bibitid", ignoreCase = true)
         val keepReason = when {
             HARD_NOISE_PATTERN.containsMatchIn(text) -> CaptureReason.HARD_NOISE
             PROMOTIONAL_PATTERN.containsMatchIn(text) -> CaptureReason.PROMOTIONAL
             MARKET_INFO_PATTERN.containsMatchIn(text) -> CaptureReason.MARKET_INFO
             idrMentions > 0 && HEADLINE_AMOUNT_PATTERN.findAll(text).count() >= idrMentions ->
                 CaptureReason.HEADLINE_FIGURES
+            isInvestmentApp && !settled -> CaptureReason.MARKET_INFO
             idrMentions == 0 && !FOREIGN_CURRENCY_PATTERN.containsMatchIn(text) -> CaptureReason.NO_AMOUNT
             FOREIGN_CURRENCY_PATTERN.containsMatchIn(text) -> null
             amounts.isEmpty() && (!settled || summary.isFinancial) -> CaptureReason.NO_AMOUNT

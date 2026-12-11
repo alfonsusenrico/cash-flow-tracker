@@ -53,7 +53,7 @@ class RegistryTest {
             setOf(
                 "com.bca.mybca.omni.android", "id.co.bca.mybca.omni.android", "com.bca",
                 "com.jago.digitalbanking", "com.gojek.gopay", "com.gojek.app", "com.gopay.wallet",
-                "com.shopeepay.id", "com.shopee.id", "com.stockbit.android"
+                "com.shopeepay.id", "com.shopee.id", "com.stockbit.android", "com.bibit.bibitid"
             ),
             packages.toSet()
         )
@@ -111,7 +111,7 @@ class RegistryTest {
         FinancialSourceRegistry.REGISTERED_PACKAGES.forEach {
             assertTrue(it, FinancialSourceRegistry.isTargetFinancialApp(it))
         }
-        assertEquals(11, FinancialSourceRegistry.REGISTERED_PACKAGES.size)
+        assertEquals(12, FinancialSourceRegistry.REGISTERED_PACKAGES.size)
     }
 
     @Test

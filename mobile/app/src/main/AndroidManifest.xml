@@ -25,6 +25,7 @@
         <package android:name="com.shopeepay.id" />
         <package android:name="com.shopee.id" />
         <package android:name="com.stockbit.android" />
+        <package android:name="com.bibit.bibitid" />
     </queries>
 
     <application
@@ -84,6 +85,9 @@
             android:exported="false" />
         <receiver
             android:name=".receiver.PurposeAnswerReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".receiver.SourcePocketAnswerReceiver"
             android:exported="false" />
 
     </application>
