@@ -96,6 +96,11 @@ def liquid_leaves(accounts: list[dict]) -> dict[str, dict]:
             if row["type"] in LIQUID_ACCOUNT_TYPES and not row["instrument_type"] and row["id"] not in parents}
 
 
+def credit_leaves(accounts: list[dict]) -> dict[str, dict]:
+    """Active top-level credit accounts eligible as movement targets for credit-bill payments."""
+    return {row["id"]: row for row in accounts if row["type"] == "credit" and not row.get("parent_id")}
+
+
 def account_label(account: dict, accounts: list[dict]) -> str:
     parent = next((row for row in accounts if row["id"] == account.get("parent_id")), None)
     return f"{parent['name']} · {account['name']}" if parent else account["name"]
@@ -458,12 +463,18 @@ def account_for(cur, user_id: str, draft: dict, kind: str, role: str, leaves: di
 
 
 def resolve_accounts(cur, user_id: str, draft: dict, kind: str,
-                     leaves: dict) -> tuple[dict, str | None, list[str], str | None]:
+                     leaves: dict, accounts: list[dict] | None = None) -> tuple[dict, str | None, list[str], str | None]:
     """Resolved accounts by role, the first unresolved role, its preferred options and its preselected one."""
     roles = KIND_ROLES[kind]
+    credit = credit_leaves(accounts or []) if kind == "movement" else {}
+    target_leaves = {**leaves, **credit} if credit else leaves
+
+    def role_leaves(role: str) -> dict:
+        return target_leaves if kind == "movement" and role == "target" else leaves
+
     resolved: dict[str, str] = {}
     for role in roles:
-        choice = account_for(cur, user_id, draft, kind, role, leaves, None, use_history=False)
+        choice = account_for(cur, user_id, draft, kind, role, role_leaves(role), None, use_history=False)
         if choice.account_id:
             resolved[role] = choice.account_id
     unresolved: dict[str, AccountChoice] = {}
@@ -471,7 +482,7 @@ def resolve_accounts(cur, user_id: str, draft: dict, kind: str,
         if role in resolved:
             continue
         other = next((resolved[item] for item in roles if item != role and item in resolved), None)
-        choice = account_for(cur, user_id, draft, kind, role, leaves, other, use_history=True)
+        choice = account_for(cur, user_id, draft, kind, role, role_leaves(role), other, use_history=True)
         if choice.account_id:
             resolved[role] = choice.account_id
         else:
@@ -581,7 +592,7 @@ def evaluate(cur, user_id: str, draft: dict) -> tuple[dict | None, dict | None]:
         return question("kind", "questions.capture.kind", language, options=options), None
     accounts = owner_accounts(cur, user_id)
     leaves = liquid_leaves(accounts)
-    resolved, missing, preferred, suggested = resolve_accounts(cur, user_id, draft, kind, leaves)
+    resolved, missing, preferred, suggested = resolve_accounts(cur, user_id, draft, kind, leaves, accounts=accounts)
     if missing:
         exclude = next((resolved[role] for role in KIND_ROLES[kind] if role != missing and role in resolved), None)
         options = account_options(cur, user_id, leaves, accounts, preferred, exclude)

@@ -1650,6 +1650,7 @@
     "auto_post_retired": "Rencana tidak lagi mencatat transaksi otomatis.",
     "balance_check_not_liquid": "Hanya rekening bank, e-wallet, atau tunai yang dapat dicocokkan saldonya.",
     "balance_mismatch": "Saldo tercatat berbeda dengan saldo sebenarnya.",
+    "bibit_topup_review_required": "Notifikasi Bibit disimpan untuk ditinjau. Catat sebagai top-up investasi agar tidak dihitung sebagai pengeluaran.",
     "broker_funding_missing": "Notifikasi saham tidak cocok dengan posisi atau rekening dana di tracker. Periksa pengaturan akun investasi.",
     "broker_position_missing": "Notifikasi saham tidak cocok dengan posisi atau rekening dana di tracker. Periksa pengaturan akun investasi.",
     "capture_answer_conflict": "Pertanyaan ini sudah punya jawaban lain.",

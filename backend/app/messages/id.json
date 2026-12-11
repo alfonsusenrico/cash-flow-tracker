@@ -248,6 +248,7 @@
     "broker_funding_missing": "Notifikasi saham tidak cocok dengan posisi atau rekening dana di tracker. Periksa pengaturan akun investasi.",
     "ambiguous_broker_position": "Notifikasi saham tidak cocok dengan posisi atau rekening dana di tracker. Periksa pengaturan akun investasi.",
     "broker_position_missing": "Notifikasi saham tidak cocok dengan posisi atau rekening dana di tracker. Periksa pengaturan akun investasi.",
+    "bibit_topup_review_required": "Notifikasi Bibit disimpan untuk ditinjau. Catat sebagai top-up investasi agar tidak dihitung sebagai pengeluaran.",
     "processor_configuration_invalid": "Server sedang tidak dapat memproses notifikasi. Server akan mengulang otomatis; tidak perlu tindakan.",
     "source_pocket_confirmation_required": "Konfirmasi dulu kantong sumber notifikasi ini.",
     "source_pocket_unconfigured": "Kantong sumber rekening ini belum diatur.",

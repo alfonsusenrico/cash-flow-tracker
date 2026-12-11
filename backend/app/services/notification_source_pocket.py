@@ -157,6 +157,9 @@ def resolved_facts(cur, event: dict, facts):
     return replace(facts, confirmed_source_account_id=account_id, pocket_basis=basis)
 
 
+QUICK_OPTION_LIMIT = 2
+
+
 def default_pocket_id(parent: dict, options: list[dict]) -> str | None:
     """Only a preselection: the configured default pocket, else the pocket named like the main one."""
     from app.services.notification_resolution import normalize_name
@@ -165,6 +168,36 @@ def default_pocket_id(parent: dict, options: list[dict]) -> str | None:
         return str(parent["default_pocket_id"])
     main = [row for row in options if normalize_name(row["name"]) == "utama"]
     return str(main[0]["id"]) if len(main) == 1 else None
+
+
+def quick_source_options(
+    cur, user_id: str, parent: dict, options: list[dict], *, suggested: str | None, include_parent: bool,
+) -> list[dict]:
+    """Up to two eligible source pockets for direct notification actions, suggested first."""
+    from app.services.notification_context import sanitize_text
+
+    by_id = {str(row["id"]): row for row in options}
+    ordered_ids: list[str] = []
+    for candidate in (suggested, default_pocket_id(parent, options)):
+        if candidate and candidate in by_id and candidate not in ordered_ids:
+            ordered_ids.append(candidate)
+    for row in options:
+        row_id = str(row["id"])
+        if row_id not in ordered_ids:
+            ordered_ids.append(row_id)
+        if len(ordered_ids) >= QUICK_OPTION_LIMIT:
+            break
+    chosen = [by_id[row_id] for row_id in ordered_ids[:QUICK_OPTION_LIMIT]]
+    parent_names: dict[str, str] = {}
+    if include_parent and any(row.get("parent_id") for row in chosen):
+        cur.execute("SELECT id, name FROM accounts WHERE user_id = %s", (user_id,))
+        parent_names = {str(row["id"]): row["name"] for row in cur.fetchall()}
+    result = []
+    for row in chosen:
+        parent_id = str(row["parent_id"]) if row.get("parent_id") else None
+        raw_label = f"{parent_names[parent_id]} · {row['name']}" if include_parent and parent_id in parent_names else row["name"]
+        result.append({"id": str(row["id"]), "label": sanitize_text(raw_label)[:150]})
+    return result
 
 
 def source_pocket_gate(cur, event: dict, facts) -> bool:
@@ -206,6 +239,9 @@ def source_pocket_gate(cur, event: dict, facts) -> bool:
             suggested = next((candidate for candidate in candidates if candidate in option_ids), None)
             if suggested:
                 question["suggested_account_id"] = suggested
+            question["quick_options"] = quick_source_options(
+                cur, str(event["user_id"]), parent, options, suggested=suggested, include_parent=bool(target_id),
+            )
             question["destination_label"] = sanitize_text(destination)[:150] or None
             persist_question(cur, event, question)
             state = "needs_confirmation"

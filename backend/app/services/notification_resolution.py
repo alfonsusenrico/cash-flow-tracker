@@ -10,7 +10,7 @@ from app.services.system_categories import is_movement
 
 NAME_TOKEN = re.compile(r"[A-Za-z*]+")
 INSTITUTION_WORDS = frozenset({
-    "bca", "jago", "gopay", "gojek", "shopeepay", "shopee", "stockbit", "bank", "tabungan", "by",
+    "bca", "jago", "gopay", "gojek", "shopeepay", "shopee", "stockbit", "bibit", "bank", "tabungan", "by",
     "mybca", "rdn",
 })
 GENERIC_COUNTERPARTY_WORDS = frozenset({
@@ -18,7 +18,7 @@ GENERIC_COUNTERPARTY_WORDS = frozenset({
     "pocket", "kantong", "utama", "main", "card",
 })
 EXTERNAL_SOURCE_HINTS = frozenset({"salary", "gaji", "interest", "bunga", "refund", "cashback", "bonus"})
-INSTITUTION_LABELS = {"bca": "BCA", "jago": "Bank Jago", "gopay": "GoPay", "shopeepay": "ShopeePay", "stockbit": "Stockbit"}
+INSTITUTION_LABELS = {"bca": "BCA", "jago": "Bank Jago", "gopay": "GoPay", "shopeepay": "ShopeePay", "stockbit": "Stockbit", "bibit": "Bibit"}
 MAPPABLE_ACCOUNT_TYPES = frozenset({"bank", "cash", "wallet", "ewallet"})
 MAPPING_STOP_WORDS = frozenset({"pocket", "kantong", "my", "your", "bank", "by", "the", "dan", "and", "locked", "terkunci"})
 

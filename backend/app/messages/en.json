@@ -248,6 +248,7 @@
     "broker_funding_missing": "The stock notification does not match a position or funding account. Check the investment account settings.",
     "ambiguous_broker_position": "The stock notification does not match a position or funding account. Check the investment account settings.",
     "broker_position_missing": "The stock notification does not match a position or funding account. Check the investment account settings.",
+    "bibit_topup_review_required": "Bibit notification saved for review. Record it as an investment top-up so it is not counted as spending.",
     "processor_configuration_invalid": "The server cannot process notifications right now. It will retry automatically; nothing to do.",
     "source_pocket_confirmation_required": "Confirm the source pocket of this notification first.",
     "source_pocket_unconfigured": "The source pocket of this account is not set up yet.",
