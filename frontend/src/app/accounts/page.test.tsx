@@ -348,7 +348,7 @@ describe("Atur urutan", () => {
     const { user } = renderPage();
     await screen.findByRole("region", { name: "Uang harian" });
     expect(screen.queryByText(/Seret kartu dalam baris/)).toBeNull();
-    const gopayTile = within(group("harian")).getByText("GoPay").closest("button") as HTMLElement;
+    const gopayTile = document.getElementById("rk-tile-gopay") as HTMLElement;
     gopayTile.focus();
     await user.keyboard("{Alt>}{ArrowRight}{/Alt}");
     expect(api.put).not.toHaveBeenCalled();
@@ -404,7 +404,7 @@ describe("Account detail dialog", () => {
   it("opens a liquid account with Cocokkan saldo first, the rest under Lainnya, and returns focus", async () => {
     const { user } = renderPage();
     await screen.findByRole("region", { name: "Uang harian" });
-    const tile = within(group("harian")).getByText("BCA").closest("button") as HTMLElement;
+    const tile = document.getElementById("rk-tile-bca") as HTMLElement;
     await user.click(tile);
     expect(window.location.search).toBe("?akun=bca");
     const dialog = await screen.findByRole("dialog", { name: "BCA" });
@@ -479,5 +479,80 @@ describe("Rekening in English", () => {
     expect(container).toHaveTextContent("Limit left Rp 2.107.000");
     expect(container).not.toHaveTextContent("This page is in Indonesian for now.");
     await act(async () => undefined);
+  });
+});
+
+describe("Tile quick menu and Batch balance update (Batch 3)", () => {
+  it("opens the tile quick menu without opening account detail, triggers transfer capture, and hides in reorder mode", async () => {
+    const { user, container } = renderPage();
+    await screen.findByRole("region", { name: "Uang harian" });
+
+    // Non-reorder liquid tile has a sibling quick menu button without nested buttons
+    const menuBtn = screen.getByRole("button", { name: "Tindakan untuk GoPay" });
+    expect(menuBtn.closest("button")).toBe(menuBtn);
+    await user.click(menuBtn);
+    expect(screen.queryByRole("dialog", { name: "GoPay" })).toBeNull();
+
+    const menu = screen.getByRole("menu", { name: "Tindakan cepat" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Cocokkan saldo",
+      "Sesuaikan saldo",
+      "Pindah saldo dari sini",
+      "Lihat transaksi",
+    ]);
+    expect(within(menu).getByRole("menuitem", { name: "Lihat transaksi" })).toHaveAttribute("href", "/ledger?account=gopay");
+    await user.click(within(menu).getByRole("menuitem", { name: "Pindah saldo dari sini" }));
+    expect(openMovementCapture).toHaveBeenCalledWith({ sourceAccountId: "gopay" });
+
+    // Credit tile offers Pay bill and View transactions
+    await user.click(screen.getByRole("button", { name: "Tindakan untuk SPayLater" }));
+    const creditMenu = screen.getByRole("menu", { name: "Tindakan cepat" });
+    expect(within(creditMenu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Bayar tagihan", "Lihat transaksi"]);
+    await user.click(within(creditMenu).getByRole("menuitem", { name: "Bayar tagihan" }));
+    expect(openMovementCapture).toHaveBeenCalledWith({ targetAccountId: "spaylater", amount: 434_000 });
+
+    // Quick menu buttons disappear in Atur urutan mode
+    await user.click(screen.getByRole("button", { name: "Tindakan lain untuk Rekening & Kantong" }));
+    await user.click(screen.getByRole("menuitem", { name: "Atur urutan" }));
+    expect(screen.queryByRole("button", { name: "Tindakan untuk GoPay" })).toBeNull();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it("opens Batch balance update from menu or URL, previews live variance, and submits edited rows atomically", async () => {
+    vi.mocked(api.post).mockResolvedValue({ ok: true, reconciled_count: 2, adjusted_count: 1, matched_count: 2 });
+    const { user } = renderPage();
+    await screen.findByRole("region", { name: "Uang harian" });
+
+    await user.click(screen.getByRole("button", { name: "Tindakan lain untuk Rekening & Kantong" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sesuaikan banyak saldo" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Sesuaikan banyak saldo" });
+    // Credit accounts are excluded from batch balance adjustment
+    expect(within(dialog).queryByLabelText(/SPayLater/)).toBeNull();
+
+    const gopayInput = within(dialog).getByLabelText("Saldo sebenarnya untuk GoPay");
+    await user.type(gopayInput, "325000");
+    expect(dialog).toHaveTextContent("+Rp 25.000");
+
+    // 1-tap Match fills recorded balance for BCA
+    await user.click(within(dialog).getByRole("button", { name: "Isi saldo tercatat untuk BCA" }));
+    expect(within(dialog).getByLabelText("Saldo sebenarnya untuk BCA")).toHaveValue("2.000.000");
+    expect(dialog).toHaveTextContent("2 rekening akan diperbarui");
+
+    await user.type(within(dialog).getByLabelText("Catatan bersama (opsional)"), "Bunga bulanan");
+    expect((await axe(dialog)).violations).toEqual([]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Simpan perubahan" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/accounts/batch-reconcile", {
+        items: [
+          { account_id: "gopay", actual_balance: 325_000 },
+          { account_id: "bca", actual_balance: 2_000_000 },
+        ],
+        notes: "Bunga bulanan",
+        record_match: true,
+      }),
+    );
+    expect(await screen.findByText("2 rekening diperbarui · 1 penyesuaian dicatat")).toBeInTheDocument();
   });
 });

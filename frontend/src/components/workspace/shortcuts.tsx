@@ -196,7 +196,7 @@ function ShortcutHelpRegistration({ onOpen }: { onOpen: () => void }) {
 
 /** The global keys and their help keys in `shell.help`. */
 const GLOBAL_KEYS = [
-  { keys: ["⌘K", "Ctrl K"], message: "searchTransactions" },
+  { keys: ["⌘K", "Ctrl K"], message: "commandPalette" },
   { keys: ["N"], message: "addTransaction" },
   { keys: ["?"], message: "thisHelp" },
   { keys: ["Esc"], message: "closeTopLayer" },

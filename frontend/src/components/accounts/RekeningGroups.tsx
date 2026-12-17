@@ -8,18 +8,17 @@ import { MaskedMoney } from "@/components/workspace/money";
 import { useAppCtx } from "@/components/layout/AppLayout";
 import { cn } from "@/lib/utils";
 import { useAccountText } from "./accountText";
-import { InstitutionMark, Tile, type TileReorder } from "./Tile";
+import { InstitutionMark, Tile, type TileQuickActions, type TileReorder } from "./Tile";
 import { KINDS, USES, assetSum, gainOf, isDebt, netOf, type Gain, type Holding, type Section } from "./wallet";
-import type { AccountItem, LayoutGrouping } from "./types";
+import type { LayoutGrouping } from "./types";
 
 export const groupHandleId = (key: string) => `rk-handle-${key}`;
 export const groupHeadingId = (key: string) => `rk-heading-${key}`;
 
 type Drag = { kind: "card"; section: string; id: string } | { kind: "group"; key: string } | null;
 
-export interface GroupActions {
+export interface GroupActions extends TileQuickActions {
   onOpen: (id: string) => void;
-  onReconcile: (account: AccountItem) => void;
   /** Moves a tile within its group; `keyboard` keeps the focus on the moved tile. */
   onMoveCard: (section: string, id: string, destination: number, keyboard: boolean) => void;
   onMoveSection: (key: string, destination: number, keyboard: boolean) => void;
@@ -249,6 +248,7 @@ function Group({
         reorder={cardReorder(holding, index)}
         onOpen={() => actions.onOpen(holding.account.id)}
         onReconcile={actions.onReconcile}
+        quickActions={actions}
         className={className}
       />
     </li>

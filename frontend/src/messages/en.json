@@ -117,7 +117,9 @@
     "metadataDescription": "Everyday money notes: what went out, what is safe to spend, and what needs an answer.",
     "skipToContent": "Skip to content",
     "searchTransactions": "Search transactions",
-    "searchPlaceholder": "Search transactions…",
+    "searchPlaceholder": "Search or jump to…",
+    "openCommandPalette": "Open command palette",
+    "commandPalette": "Command palette",
     "add": "Add",
     "addTransaction": "Add transaction",
     "hideBalances": "Hide balances",
@@ -189,6 +191,7 @@
       "key": "Key",
       "action": "Action",
       "searchTransactions": "Search transactions",
+      "commandPalette": "Open command palette",
       "addTransaction": "Add transaction",
       "thisHelp": "This help",
       "closeTopLayer": "Close the top layer",
@@ -642,6 +645,8 @@
     "page": {
       "subtitle": "All income, spending and transfers",
       "more": "More actions",
+      "bulkStart": "Select multiple transactions",
+      "bulkStop": "Done selecting",
       "mergeStart": "Merge two transactions",
       "mergeStop": "Cancel merge",
       "filter": "Filter transactions"
@@ -674,6 +679,7 @@
     },
     "toolbar": {
       "search": "Search names, notes, merchants, categories",
+      "select": "Select",
       "filter": "Filter",
       "filterCount": "Filter · {n}",
       "filterCountName": "{count, plural, one {Filter, # active} other {Filter, # active}}"
@@ -739,6 +745,42 @@
       "pickPair": "Choose its other side in the list, then Merge into a transfer.",
       "mismatchTitle": "Amounts differ",
       "mismatchBody": "The money out (<out></out>) differs from the money in (<in></in>). A transfer needs equal amounts."
+    },
+    "bulk": {
+      "region": "Bulk transaction actions",
+      "count": "{count, plural, one {# selected} other {# selected}}",
+      "selectAll": "Select all visible",
+      "clearAll": "Clear selection",
+      "category": "Change category",
+      "addTags": "Add tags",
+      "removeTags": "Remove tags",
+      "markReviewed": "Mark as checked",
+      "done": "Done",
+      "limitReached": "Selection is limited to 200 transactions.",
+      "categoryTitle": "Change category",
+      "categoryClose": "Close category dialog",
+      "categoryField": "New category",
+      "categoryPlaceholder": "Choose a category",
+      "pillarField": "Kakeibo pillar (optional)",
+      "pillarFollow": "Follow category",
+      "mixedKindsError": "Choose transactions of one kind (all spending or all income) to change category.",
+      "movementNotAllowed": "Transfers cannot change category or tags in bulk. Deselect transfers first.",
+      "addTagsTitle": "Add tags",
+      "addTagsClose": "Close add tags dialog",
+      "addTagsField": "Tags to add",
+      "addTagsEmpty": "Choose or create at least one tag.",
+      "removeTagsTitle": "Remove tags",
+      "removeTagsClose": "Close remove tags dialog",
+      "removeTagsField": "Tags to remove",
+      "removeTagsEmpty": "Choose at least one tag to remove.",
+      "apply": "Apply",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "failed": "Bulk action could not be applied. Try again.",
+      "toastCategory": "Category updated for {count, plural, one {# transaction} other {# transactions}}.",
+      "toastTagsAdded": "Tags added to {count, plural, one {# transaction} other {# transactions}}.",
+      "toastTagsRemoved": "Tags removed from {count, plural, one {# transaction} other {# transactions}}.",
+      "toastReviewed": "{count, plural, one {# transaction} other {# transactions}} marked as checked."
     },
     "list": {
       "heading": "Transaction list, {count, plural, one {# transaction} other {# transactions}}"
@@ -1905,10 +1947,46 @@
       "updatePrices": "Update prices",
       "updatingPrices": "Updating prices…",
       "addAccount": "Add account",
+      "batchAdjust": "Update multiple balances",
       "arrange": "Arrange",
       "arrangeDone": "Finish arranging",
       "plans": "Plans",
       "moreLabel": "More actions for Accounts & Pockets"
+    },
+    "tileMenu": {
+      "label": "Actions for {name}",
+      "menuLabel": "Quick actions",
+      "checkBalance": "Check balance",
+      "adjustBalance": "Adjust balance",
+      "moveFromHere": "Transfer from here",
+      "payBill": "Pay bill",
+      "revalue": "Update value",
+      "viewTransactions": "View transactions"
+    },
+    "batchAdjust": {
+      "title": "Update multiple balances",
+      "subtitle": "Enter the latest bank balances for multiple pockets at once.",
+      "close": "Close batch balance update",
+      "empty": "No accounts or pockets can be adjusted here yet.",
+      "recorded": "Recorded",
+      "actualLabel": "Actual balance for {name}",
+      "actualPlaceholder": "Leave blank to skip",
+      "matchButton": "Match",
+      "matchLabel": "Fill recorded balance for {name}",
+      "matched": "Matched",
+      "diffPlus": "+{amount}",
+      "diffMinus": "−{amount}",
+      "notesLabel": "Shared note (optional)",
+      "notesPlaceholder": "For example, monthly interest or month-end check",
+      "recordMatch": "Also record as matched balance points",
+      "summaryZero": "Enter at least one balance to save.",
+      "summaryCount": "{count, plural, one {# account will be updated} other {# accounts will be updated}}",
+      "save": "Save updates",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "failed": "Balance updates could not be saved. Try again.",
+      "toastDone": "{count, plural, one {# account updated} other {# accounts updated}}",
+      "toastDoneWithAdj": "{count, plural, one {# account updated} other {# accounts updated}} · {adjusted, plural, one {# adjustment recorded} other {# adjustments recorded}}"
     },
     "hero": {
       "fromAssets": "of <amount></amount> in assets",
@@ -3427,5 +3505,34 @@
       "transaction": "✓ Saved",
       "transfer": "✓ Moved"
     }
+  },
+  "commandPalette": {
+    "title": "Command palette",
+    "close": "Close command palette",
+    "inputLabel": "Search pages, accounts, tags, or actions",
+    "placeholder": "Type a page, account, tag, or search transactions…",
+    "listLabel": "Command results",
+    "groups": {
+      "actions": "Quick actions",
+      "pages": "Pages",
+      "accounts": "Accounts & Pockets",
+      "tags": "Tags",
+      "search": "Search transactions"
+    },
+    "actions": {
+      "addTransaction": "Add transaction",
+      "moveMoney": "Transfer money",
+      "batchBalance": "Update multiple balances",
+      "hideBalances": "Hide balances",
+      "showBalances": "Show balances",
+      "themeLight": "Theme: Light",
+      "themeDark": "Theme: Dark",
+      "themeSystem": "Theme: System",
+      "help": "Help & shortcuts"
+    },
+    "searchFor": "Search “{query}” in Transactions",
+    "searchPlain": "Open Transactions list",
+    "empty": "No matching commands.",
+    "tagMeta": "{count, plural, one {# transaction} other {# transactions}}"
   }
 }

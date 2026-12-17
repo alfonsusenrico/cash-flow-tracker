@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
@@ -9,13 +9,16 @@ import { replaceSearch } from "@/lib/urlState";
 import { listAmountInvestmentProducts } from "@/lib/investmentTopups";
 import type { ReviewQueue } from "@/lib/review";
 import { Icon } from "@/components/ui/Icon";
-import { PageActions } from "@/components/workspace/context";
+import { PageActions, WorkspaceContext } from "@/components/workspace/context";
 import { PHONE_QUERY, useMediaQuery } from "@/components/workspace/layers";
+import { useMoney } from "@/components/workspace/money";
 import { useToast } from "@/components/workspace/overlays";
 import { EmptyState, ErrorState, Segmented, Skeleton } from "@/components/workspace/primitives";
 import { AccountDetailDialog } from "./AccountDetailDialog";
 import { useAccountDialogs } from "./AccountDialogs";
 import { useAccountText } from "./accountText";
+import { BalanceCheckDialog } from "./BalanceCheckDialog";
+import { BatchReconcileDialog } from "./BatchReconcileDialog";
 import { displayColours } from "./displayColours";
 import { RekeningChart } from "./RekeningChart";
 import { RekeningGroups, groupHandleId } from "./RekeningGroups";
@@ -36,9 +39,12 @@ const VIEW_PARAM = "tampilan";
 export function AccountsView() {
   const { t } = useAccountText();
   const { showToast } = useToast();
+  const money = useMoney();
+  const openMovementCapture = useContext(WorkspaceContext)?.openMovementCapture;
   const pathname = usePathname();
   const search = useSearchParams();
   const openId = search.get("akun");
+  const batchParam = search.get("sesuaikan") === "semua";
   const view: View = search.get(VIEW_PARAM) === "grafik" ? "grafik" : "kartu";
   const dialogs = useAccountDialogs();
   const phone = useMediaQuery(PHONE_QUERY);
@@ -46,6 +52,8 @@ export function AccountsView() {
   const [reordering, setReordering] = useState(false);
   const [orderStatus, setOrderStatus] = useState("");
   const [focusRequest, setFocusRequest] = useState<string | null>(null);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [checkingAccount, setCheckingAccount] = useState<AccountItem | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 
   const accountsQuery = useQuery<AccountsResponse>({ queryKey: queryKeys.accounts, queryFn: () => api.get("/accounts") });
@@ -86,6 +94,12 @@ export function AccountsView() {
     if (target) requestAnimationFrame(() => target.focus());
   }, [writeParams]);
   const chooseView = (next: View) => writeParams((params) => (next === "grafik" ? params.set(VIEW_PARAM, "grafik") : params.delete(VIEW_PARAM)));
+  const isBatchOpen = batchOpen || batchParam;
+  const openBatchReconcile = () => setBatchOpen(true);
+  const closeBatchReconcile = useCallback(() => {
+    setBatchOpen(false);
+    if (batchParam) writeParams((params) => params.delete("sesuaikan"));
+  }, [batchParam, writeParams]);
 
   useEffect(() => {
     if (orderFailed) showToast(t("toast.orderFailed"));
@@ -144,6 +158,7 @@ export function AccountsView() {
       moreLabel={t("page.moreLabel")}
       more={[
         { key: "harga", label: t("page.updatePrices"), icon: "refresh-cw", onSelect: syncPrices, phoneOnly: true },
+        ...(top.length > 0 ? [{ key: "sesuaikan-massal", label: t("page.batchAdjust"), icon: "sliders" as const, onSelect: openBatchReconcile }] : []),
         { key: "urutan", label: reordering ? t("page.arrangeDone") : t("page.arrange"), icon: "grip-vertical", onSelect: () => setReordering((on) => !on) },
         { key: "rencana", label: t("page.plans"), icon: "calendar", onSelect: dialogs.openPlans },
       ]}
@@ -257,10 +272,28 @@ export function AccountsView() {
           obligations={obligations}
           reordering={reordering}
           phone={phone}
-          actions={{ onOpen: openAccount, onReconcile: (account: AccountItem) => dialogs.openReconciliation(account), onMoveCard: moveCard, onMoveSection: moveSection }}
+          actions={{
+            onOpen: openAccount,
+            onCheckBalance: (account: AccountItem) => setCheckingAccount(account),
+            onReconcile: (account: AccountItem) => dialogs.openReconciliation(account),
+            onMoveFrom: openMovementCapture ? (account: AccountItem) => openMovementCapture({ sourceAccountId: account.id }) : undefined,
+            onPayBill: openMovementCapture ? (account: AccountItem, amount?: number) => openMovementCapture({ targetAccountId: account.id, amount }) : undefined,
+            onRevalue: (account: AccountItem) => dialogs.openValuation(account),
+            onMoveCard: moveCard,
+            onMoveSection: moveSection,
+          }}
         />
       )}
       <AccountDetailDialog accountId={openId} onClose={closeAccount} />
+      <BatchReconcileDialog open={isBatchOpen} accounts={top} onClose={closeBatchReconcile} />
+      {checkingAccount && (
+        <BalanceCheckDialog
+          account={checkingAccount}
+          money={money}
+          onClose={() => setCheckingAccount(null)}
+          onAdjust={(actual, onReconciled) => dialogs.openReconciliation(checkingAccount, { actual, onReconciled })}
+        />
+      )}
       {dialogs.dialogs}
     </div>
   );

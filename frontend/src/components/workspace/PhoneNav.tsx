@@ -139,7 +139,7 @@ export function MoreSheet({ open, onClose, onOpenLayer }: { open: boolean; onClo
   const pathname = usePathname();
   const t = useTranslations();
   const badgeWords = useBadgeWords();
-  const { reportBadge, unreadIds, themeChoice } = useWorkspace();
+  const { reportBadge, unreadIds, themeChoice, openCommandPalette } = useWorkspace();
   const theme = THEME_CHOICES.find((choice) => choice.value === themeChoice)!;
   const unread = unreadIds.size;
 
@@ -203,6 +203,24 @@ export function MoreSheet({ open, onClose, onOpenLayer }: { open: boolean; onClo
             <Icon name="chevron-right" className="h-4 w-4 chev" />
           </button>
         </li>
+        {openCommandPalette && (
+          <li>
+            <button
+              type="button"
+              className="more-row"
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                closeEnclosingDialog(event.currentTarget);
+                onClose();
+                openCommandPalette();
+              }}
+            >
+              <Icon name="search" className="h-5 w-5" />
+              <span className="r-title t-strong">{t("shell.commandPalette")}</span>
+              <Icon name="chevron-right" className="h-4 w-4 chev" />
+            </button>
+          </li>
+        )}
       </ul>
     </ShellDialog>
   );

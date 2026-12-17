@@ -43,6 +43,8 @@ import type { UndoFields } from "@/lib/reviewUndo";
 import { getTags } from "@/lib/tags";
 import { FOLDER_PARAMS } from "@/lib/triage";
 import { pushSearch, replaceSearch } from "@/lib/urlState";
+import { BulkActionBar, BULK_LIMIT } from "./BulkActionBar";
+import { BulkCategoryDialog, BulkTagsDialog, type BulkMutationResult } from "./BulkActionDialogs";
 import { CreditHeader } from "./CreditHeader";
 import { LedgerHero, type CashFlowMetrics } from "./LedgerHero";
 import { LedgerRail, LedgerTypeControl, ProviderControl, type TypeCounts } from "./LedgerRail";
@@ -148,11 +150,14 @@ function LedgerPageContent() {
   }, [retiredType, searchKey, filters.type]);
 
   const [filterOpen, setFilterOpen] = useState(false);
-  const [selecting, setSelecting] = useState(false);
+  const [selectionMode, setSelectionMode] = useState<null | "merge" | "bulk">(null);
   const [selected, setSelected] = useState<LedgerRow[]>([]);
   const [mergeError, setMergeError] = useState("");
   const [mergeAmounts, setMergeAmounts] = useState<{ expense: number; income: number } | null>(null);
+  const [bulkCategoryOpen, setBulkCategoryOpen] = useState(false);
+  const [bulkTagMode, setBulkTagMode] = useState<null | "add" | "remove">(null);
   const [announcement, setAnnouncement] = useState("");
+  const selecting = selectionMode !== null;
 
   /** Writes the filters into the URL without a navigation; the stepped period is shared with Analisis. */
   const updateFilters = (patch: Partial<LedgerFilters>) => {
@@ -271,26 +276,39 @@ function LedgerPageContent() {
     setDeleted(null);
   }, [deleted, shownRows]);
 
-  // Selection for "Gabungkan jadi pindah saldo": two unlinked rows, one out and one in (D9).
+  // Selection supports two modes: 2-row "merge" for movement pairing, or up to 200-row "bulk" actions.
   const selectionDisabled = useCallback((row: LedgerRow) => {
-    if (row.movement_id) return true;
-    return selected.length >= 2 && !selected.some((item) => item.id === row.id);
-  }, [selected]);
+    const alreadySelected = selected.some((item) => item.id === row.id);
+    if (alreadySelected) return false;
+    if (selectionMode === "merge") {
+      if (row.movement_id) return true;
+      return selected.length >= 2;
+    }
+    return selected.length >= BULK_LIMIT;
+  }, [selected, selectionMode]);
   const toggle = (row: LedgerRow) => {
     setMergeError("");
+    const limit = selectionMode === "merge" ? 2 : BULK_LIMIT;
     setSelected((current) => (current.some((item) => item.id === row.id)
       ? current.filter((item) => item.id !== row.id)
-      : current.length < 2 ? [...current, row] : current));
+      : current.length < limit ? [...current, row] : current));
   };
   const startSelection = (row: LedgerRow | null) => {
-    setSelecting(true);
+    setSelectionMode("merge");
     setMergeError("");
     setSelected(row && !row.movement_id ? [row] : []);
   };
+  const startBulkSelection = () => {
+    setSelectionMode("bulk");
+    setMergeError("");
+    setSelected([]);
+  };
   const stopSelection = () => {
-    setSelecting(false);
+    setSelectionMode(null);
     setSelected([]);
     setMergeError("");
+    setBulkCategoryOpen(false);
+    setBulkTagMode(null);
   };
   const selection: ListSelection = {
     active: selecting,
@@ -299,6 +317,29 @@ function LedgerPageContent() {
     toggle,
     start: startSelection,
   };
+
+  const selectAllVisible = () => {
+    setMergeError("");
+    setSelected(shownRows.slice(0, BULK_LIMIT));
+  };
+  const allVisibleSelected =
+    shownRows.length > 0 &&
+    shownRows.slice(0, BULK_LIMIT).every((row) => selected.some((item) => item.id === row.id));
+
+  const bulkMarkReviewed = useMutation({
+    mutationFn: () =>
+      api.post<BulkMutationResult>("/transactions/bulk", {
+        action: "mark_reviewed",
+        transaction_ids: selected.map((row) => row.id),
+      }),
+    onSuccess: (result) => {
+      refresh();
+      const firstId = selected[0]?.id ?? "";
+      stopSelection();
+      record(t("transactions.bulk.toastReviewed", { count: result.updated_count }), t("transactions.bulk.markReviewed"), result, firstId);
+    },
+    onError: (error: Error) => setMergeError(error.message || t("transactions.bulk.failed")),
+  });
 
   const merge = useMutation({
     mutationFn: async () => {
@@ -440,10 +481,16 @@ function LedgerPageContent() {
         moreLabel={t("transactions.page.more")}
         more={[
           {
+            key: "bulk",
+            label: selectionMode === "bulk" ? t("transactions.page.bulkStop") : t("transactions.page.bulkStart"),
+            icon: "check",
+            onSelect: () => (selectionMode === "bulk" ? stopSelection() : startBulkSelection()),
+          },
+          {
             key: "merge",
-            label: selecting ? t("transactions.page.mergeStop") : t("transactions.page.mergeStart"),
+            label: selectionMode === "merge" ? t("transactions.page.mergeStop") : t("transactions.page.mergeStart"),
             icon: "swap",
-            onSelect: () => (selecting ? stopSelection() : startSelection(null)),
+            onSelect: () => (selectionMode === "merge" ? stopSelection() : startSelection(null)),
           },
           { key: "filter", label: t("transactions.page.filter"), icon: "sliders", onSelect: () => setFilterOpen(true) },
         ]}
@@ -480,9 +527,33 @@ function LedgerPageContent() {
             onSearch={setSearch}
             filterCount={activeFilterCount(filters)}
             onFilter={() => setFilterOpen(true)}
+            selectingBulk={selectionMode === "bulk"}
+            onToggleBulk={() => (selectionMode === "bulk" ? stopSelection() : startBulkSelection())}
             chips={chips}
           />
-          {selecting && <MergeBar count={selected.length} error={mergeError} pending={merge.isPending} onCancel={stopSelection} onMerge={() => merge.mutate()} />}
+          {selectionMode === "merge" && (
+            <MergeBar count={selected.length} error={mergeError} pending={merge.isPending} onCancel={stopSelection} onMerge={() => merge.mutate()} />
+          )}
+          {selectionMode === "bulk" && (
+            <BulkActionBar
+              selected={selected}
+              visibleCount={shownRows.length}
+              allVisibleSelected={allVisibleSelected}
+              error={mergeError}
+              pending={bulkMarkReviewed.isPending || merge.isPending}
+              onSelectAllVisible={selectAllVisible}
+              onClearAll={() => {
+                setSelected([]);
+                setMergeError("");
+              }}
+              onOpenCategory={() => setBulkCategoryOpen(true)}
+              onOpenAddTags={() => setBulkTagMode("add")}
+              onOpenRemoveTags={() => setBulkTagMode("remove")}
+              onMarkReviewed={() => bulkMarkReviewed.mutate()}
+              onMerge={() => merge.mutate()}
+              onDone={stopSelection}
+            />
+          )}
           <section className={selecting ? "tx-list is-selecting" : "tx-list"} aria-labelledby="tx-list-title">
             <h2 id="tx-list-title" ref={listHeadingRef} tabIndex={-1} className="sr-only">
               {t("transactions.list.heading", { count: total })}
@@ -567,6 +638,34 @@ function LedgerPageContent() {
         categories={categories}
         onApply={applyFilters}
         onClose={closeFilters}
+      />
+
+      <BulkCategoryDialog
+        open={bulkCategoryOpen}
+        selected={selected}
+        categories={categories}
+        onApplied={(result) => {
+          refresh();
+          const firstId = selected[0]?.id ?? "";
+          stopSelection();
+          record(t("transactions.bulk.toastCategory", { count: result.updated_count }), t("transactions.bulk.category"), result, firstId);
+        }}
+        onClose={() => setBulkCategoryOpen(false)}
+      />
+
+      <BulkTagsDialog
+        mode={bulkTagMode}
+        selected={selected}
+        onApplied={(mode, result) => {
+          refresh();
+          stopSelection();
+          showToast(
+            mode === "add"
+              ? t("transactions.bulk.toastTagsAdded", { count: result.updated_count })
+              : t("transactions.bulk.toastTagsRemoved", { count: result.updated_count }),
+          );
+        }}
+        onClose={() => setBulkTagMode(null)}
       />
 
       <ShellDialog

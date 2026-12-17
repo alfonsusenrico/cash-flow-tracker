@@ -88,6 +88,7 @@ function workspaceValue(overrides: Partial<WorkspaceValue> = {}): WorkspaceValue
     toggleCollapsed: vi.fn(),
     openCapture: vi.fn(),
     openMovementCapture: vi.fn(),
+    openCommandPalette: vi.fn(),
     openHelp: vi.fn(),
     logout: vi.fn(),
     header: null,
@@ -279,59 +280,34 @@ describe("TopBar", () => {
     const controls = Array.from(bar.querySelectorAll<HTMLElement>("input, button")).map(
       (element) => element.getAttribute("aria-label") ?? element.textContent,
     );
-    expect(controls).toEqual(["Cari transaksi", "Sembunyikan saldo", "Tema", "Notifikasi, 2 baru", "Catat"]);
+    expect(controls).toEqual(["Buka palet perintah", "Sembunyikan saldo", "Tema", "Notifikasi, 2 baru", "Catat"]);
     expect(within(bar as HTMLElement).queryByRole("heading")).not.toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Cari transaksi" })).toHaveAttribute("placeholder", "Cari transaksi…");
+    const trigger = screen.getByRole("button", { name: "Buka palet perintah" });
+    expect(trigger).toHaveTextContent("Cari atau lompat ke…");
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    expect(trigger).toHaveAttribute("aria-keyshortcuts", "Meta+K Control+K");
     expect(bar).toHaveTextContent("⌘K");
     expect(screen.getByRole("button", { name: "Catat" })).toHaveAttribute("aria-keyshortcuts", "N");
     expect((await axe(container)).violations).toHaveLength(0);
   });
 
-  it("Search: Enter opens Transaksi with the query, a blank search opens it plain", async () => {
-    const { user } = renderShell(<TopBar />);
-    await user.type(screen.getByRole("searchbox", { name: "Cari transaksi" }), "warung{Enter}");
-    expect(navigation.push).toHaveBeenCalledWith("/ledger?q=warung");
-    await user.clear(screen.getByRole("searchbox"));
-    await user.type(screen.getByRole("searchbox"), "   {Enter}");
-    expect(navigation.push).toHaveBeenLastCalledWith("/ledger");
+  it("opens the Command Palette from the top-bar button and from ⌘K / Ctrl+K on every page", async () => {
+    navigation.pathname = "/ledger";
+    const first = renderShell(<TopBar />);
+    await first.user.click(screen.getByRole("button", { name: "Buka palet perintah" }));
+    expect(first.value.openCommandPalette).toHaveBeenCalledTimes(1);
+    await first.user.keyboard("{Meta>}k{/Meta}");
+    expect(first.value.openCommandPalette).toHaveBeenCalledTimes(2);
+    first.unmount();
+
+    navigation.pathname = "/";
+    const second = renderShell(<TopBar />);
+    await second.user.keyboard("{Control>}k{/Control}");
+    expect(second.value.openCommandPalette).toHaveBeenCalledTimes(1);
   });
 
-  it("Search on Transaksi: ⌘K focuses the page's own search there and the top-bar search elsewhere", async () => {
-    const offsetParent = vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockReturnValue(document.body);
-    try {
-      navigation.pathname = "/ledger";
-      const { user, unmount } = renderShell(
-        <>
-          <TopBar />
-          <input id="ledger-search" aria-label="Cari di Transaksi" />
-        </>,
-      );
-      await user.keyboard("{Meta>}k{/Meta}");
-      expect(screen.getByRole("textbox", { name: "Cari di Transaksi" })).toHaveFocus();
-      expect(screen.getByRole("searchbox", { name: "Cari transaksi" })).toBeVisible();
-      unmount();
-
-      navigation.pathname = "/";
-      const second = renderShell(<TopBar />);
-      await second.user.keyboard("{Control>}k{/Control}");
-      expect(screen.getByRole("searchbox", { name: "Cari transaksi" })).toHaveFocus();
-      expect(navigation.push).not.toHaveBeenCalled();
-    } finally {
-      offsetParent.mockRestore();
-    }
-  });
-
-  it("opens Transaksi with its search focused on ⌘K when the top bar is hidden on a phone", async () => {
-    const { user } = renderShell(<TopBar />);
-    await user.keyboard("{Control>}k{/Control}");
-    expect(navigation.push).toHaveBeenCalledWith("/ledger?fokus=cari");
-  });
-
-  it("does not open capture when n is typed in the search, but does outside it", async () => {
+  it("opens capture on N outside fields", async () => {
     const { user, value } = renderShell(<TopBar />);
-    await user.type(screen.getByRole("searchbox", { name: "Cari transaksi" }), "nasi");
-    expect(value.openCapture).not.toHaveBeenCalled();
-    screen.getByRole("searchbox").blur();
     await user.keyboard("n");
     expect(value.openCapture).toHaveBeenCalledOnce();
   });
@@ -673,7 +649,7 @@ describe("Phone shell", () => {
     expect(more).toHaveAttribute("aria-expanded", "true");
     const sheet = screen.getByRole("dialog", { name: "Lainnya" });
     const rows = within(sheet).getAllByRole("listitem").map((row) => row.textContent);
-    expect(rows).toEqual(["Analisis", "Laporan1 baru", "Rekening & Kantong", "Target & Tagihan", "Pengaturan", "Notifikasi2 baru", "TemaGelap"]);
+    expect(rows).toEqual(["Analisis", "Laporan1 baru", "Rekening & Kantong", "Target & Tagihan", "Pengaturan", "Notifikasi2 baru", "TemaGelap", "Perintah cepat"]);
     expect(within(sheet).getByRole("link", { name: "Laporan, laporan baru siap" })).toHaveAttribute("href", "/laporan");
     // Keluar lives at the end of Pengaturan's rail since apply-markas-pengaturan D5.
     expect(within(sheet).queryByText(/Tanya|Bantuan|Keluar/)).not.toBeInTheDocument();
@@ -826,12 +802,15 @@ describe("AppLayout wiring", () => {
     expect(await within(drawer).findByText(/Tagihan SPayLater/)).toBeInTheDocument();
   });
 
-  it("opens capture with N but not while typing n in the search", async () => {
+  it("opens capture with N outside fields, and opens Command Palette with ⌘K where typing n stays in the palette", async () => {
     const { user } = showLayout();
-    const search = await screen.findByRole("searchbox", { name: "Cari transaksi" });
-    await user.type(search, "n");
+    await screen.findByRole("button", { name: "Buka palet perintah" });
+    await user.keyboard("{Meta>}k{/Meta}");
+    const palette = await screen.findByRole("dialog", { name: "Palet perintah" });
+    const combobox = within(palette).getByRole("combobox", { name: "Cari halaman, rekening, tag, atau tindakan" });
+    await user.type(combobox, "n");
     expect(screen.queryByRole("dialog", { name: "Tulis transaksi" })).not.toBeInTheDocument();
-    search.blur();
+    await user.keyboard("{Escape}");
     await user.keyboard("n");
     expect(await screen.findByRole("dialog", { name: "Tulis transaksi" })).toBeInTheDocument();
   });
@@ -921,7 +900,7 @@ describe("the shell in English (add-language-system)", () => {
 
   it("words the top bar, the theme menu and the bell in English", async () => {
     const { user } = renderEnglish(<TopBar />);
-    expect(screen.getByRole("searchbox", { name: "Search transactions" })).toHaveAttribute("placeholder", "Search transactions…");
+    expect(screen.getByRole("button", { name: "Open command palette" })).toHaveTextContent("Search or jump to…");
     expect(screen.getByRole("button", { name: "Hide balances" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Theme" }));

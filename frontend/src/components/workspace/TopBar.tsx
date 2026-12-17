@@ -1,13 +1,10 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@/components/ui/Icon";
 import { THEME_CHOICES, type ThemeChoice } from "@/lib/theme";
 import { useWorkspace } from "./context";
 import { MenuButton } from "./Menu";
-import { LEDGER_HREF, LEDGER_SEARCH_HREF } from "./navigation";
 import { NotificationBell } from "./Notifications";
 import { useShortcut } from "./shortcuts";
 
@@ -52,52 +49,29 @@ function ThemeMenu() {
   );
 }
 
-/** ⌘K / Ctrl+K: Transaksi's own search there, else the top-bar search, else (phone) Transaksi with its search. */
-function useSearchShortcut(input: React.RefObject<HTMLInputElement | null>) {
-  const router = useRouter();
-  const pathname = usePathname();
-  useShortcut("mod+k", () => {
-    const pageSearch = pathname === LEDGER_HREF ? document.getElementById(LEDGER_SEARCH_ID) : null;
-    if (pageSearch) pageSearch.focus();
-    else if (input.current && input.current.offsetParent !== null) input.current.focus();
-    else router.push(LEDGER_SEARCH_HREF);
-  });
-}
-
+/** ⌘K / Ctrl+K opens the Command Palette on every signed-in page. */
 function SearchBox() {
-  const router = useRouter();
   const t = useTranslations("shell");
-  const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  useSearchShortcut(input);
+  const { openCommandPalette } = useWorkspace();
+  useShortcut("mod+k", () => openCommandPalette?.());
   return (
-    <form
-      role="search"
-      className="search"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const text = query.trim();
-        router.push(text ? `${LEDGER_HREF}?q=${encodeURIComponent(text)}` : LEDGER_HREF);
-      }}
+    <button
+      type="button"
+      id={TOPBAR_SEARCH_ID}
+      className="search-trigger"
+      aria-haspopup="dialog"
+      aria-label={t("openCommandPalette")}
+      aria-keyshortcuts="Meta+K Control+K"
+      onClick={() => openCommandPalette?.()}
     >
       <span className="ico" aria-hidden="true">
         <Icon name="search" className="h-4 w-4" />
       </span>
-      <input
-        ref={input}
-        id={TOPBAR_SEARCH_ID}
-        type="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={t("searchPlaceholder")}
-        aria-label={t("searchTransactions")}
-        aria-keyshortcuts="Meta+K Control+K"
-        autoComplete="off"
-      />
+      <span className="lbl">{t("searchPlaceholder")}</span>
       <kbd className="ws-kbd kbd" aria-hidden="true">
         ⌘K
       </kbd>
-    </form>
+    </button>
   );
 }
 
