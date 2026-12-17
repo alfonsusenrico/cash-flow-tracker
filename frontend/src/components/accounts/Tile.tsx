@@ -3,10 +3,12 @@
 import { useId, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { GainText, ProgressBar } from "@/components/workspace/figures";
+import { MenuButton, type MenuEntry } from "@/components/workspace/Menu";
 import { MaskedMoney } from "@/components/workspace/money";
 import { cn } from "@/lib/utils";
 import { initials, isCredit } from "./accountFacts";
 import { useAccountText } from "./accountText";
+import { canCheckBalance } from "./BalanceCheckDialog";
 import { creditFacts } from "./credit";
 import { badgeInk } from "./displayColours";
 import type { Holding } from "./wallet";
@@ -59,11 +61,19 @@ function useMetaLine(holding: Holding, grouping: LayoutGrouping, amountProducts:
   return grouping === "rekening" ? t("tile.inUse", { use: roleLabel(holding.role), meta: typeLabel(account) }) : typeLabel(account);
 }
 
+export interface TileQuickActions {
+  onCheckBalance?: (account: AccountItem) => void;
+  onReconcile: (account: AccountItem) => void;
+  onMoveFrom?: (account: AccountItem) => void;
+  onPayBill?: (account: AccountItem, amount?: number) => void;
+  onRevalue?: (account: AccountItem) => void;
+}
+
 /**
- * One tile (D6, D7): a whole button that opens the account's detail, with the mark, the name, one meta line, the
- * balance and, for a product, its gain; at most one note line. With an actionable "Perlu dicocokkan" the tile is a
- * `div` holding two buttons, so no button is nested. In Atur urutan the tile is a dashed, draggable card whose
- * grip takes Alt + arrows, plus move buttons on a phone (D12).
+ * One tile (D6, D7): opens the account's detail, with the mark, the name, one meta line, the balance and, for a
+ * product, its gain; at most one note line. Outside Atur urutan, non-own-balance tiles expose a sibling "…" quick
+ * menu over the `.tl-open` overlay so no interactive control is nested. In Atur urutan the tile is a dashed,
+ * draggable card whose grip takes Alt + arrows, plus move buttons on a phone (D12).
  */
 export function Tile({
   holding,
@@ -74,6 +84,7 @@ export function Tile({
   reorder,
   onOpen,
   onReconcile,
+  quickActions,
   className,
 }: {
   holding: Holding;
@@ -84,6 +95,7 @@ export function Tile({
   reorder: TileReorder | null;
   onOpen: () => void;
   onReconcile: (account: AccountItem) => void;
+  quickActions?: TileQuickActions;
   className?: string;
 }) {
   const { t, format } = useAccountText();
@@ -92,11 +104,87 @@ export function Tile({
   const { account, rekening } = holding;
   const credit = isCredit(account);
   const facts = credit ? creditFacts(account) : null;
+  const checkable = canCheckBalance(account);
   const canReconcile = !holding.ownBalance && !credit && !account.children?.length && account.investment_tracking_mode !== "amount";
   const flagAction = !reorder && Boolean(account.reconciliation_required) && canReconcile && !facts?.overLimit;
 
   const name = holding.ownBalance ? rekening.name : account.name;
   const metaNode = facts ? <CreditMeta facts={facts} /> : <span className="t-meta">{meta}</span>;
+
+  const menuEntries: MenuEntry[] = [];
+  if (!reorder && !holding.ownBalance && quickActions) {
+    if (credit) {
+      if (quickActions.onPayBill) {
+        const dueAmount = facts?.nextDue && facts.nextDue.left_to_pay > 0 ? facts.nextDue.left_to_pay : undefined;
+        menuEntries.push({
+          key: "pay",
+          label: t("tileMenu.payBill"),
+          icon: "swap",
+          onSelect: () => quickActions.onPayBill?.(account, dueAmount),
+        });
+      }
+      menuEntries.push({
+        key: "tx",
+        label: t("tileMenu.viewTransactions"),
+        icon: "list",
+        href: `/ledger?account=${account.id}`,
+      });
+    } else if (holding.gain) {
+      if (quickActions.onRevalue) {
+        menuEntries.push({
+          key: "revalue",
+          label: t("tileMenu.revalue"),
+          icon: "trending-up",
+          onSelect: () => quickActions.onRevalue?.(account),
+        });
+      }
+      if (canReconcile) {
+        menuEntries.push({
+          key: "adjust",
+          label: t("tileMenu.adjustBalance"),
+          icon: "sliders",
+          onSelect: () => quickActions.onReconcile(account),
+        });
+      }
+      menuEntries.push({
+        key: "tx",
+        label: t("tileMenu.viewTransactions"),
+        icon: "list",
+        href: `/ledger?account=${account.id}`,
+      });
+    } else {
+      if (checkable && quickActions.onCheckBalance) {
+        menuEntries.push({
+          key: "check",
+          label: t("tileMenu.checkBalance"),
+          icon: "check",
+          onSelect: () => quickActions.onCheckBalance?.(account),
+        });
+      }
+      if (canReconcile) {
+        menuEntries.push({
+          key: "adjust",
+          label: t("tileMenu.adjustBalance"),
+          icon: "sliders",
+          onSelect: () => quickActions.onReconcile(account),
+        });
+      }
+      if (checkable && !account.children?.length && quickActions.onMoveFrom) {
+        menuEntries.push({
+          key: "move",
+          label: t("tileMenu.moveFromHere"),
+          icon: "swap",
+          onSelect: () => quickActions.onMoveFrom?.(account),
+        });
+      }
+      menuEntries.push({
+        key: "tx",
+        label: t("tileMenu.viewTransactions"),
+        icon: "list",
+        href: `/ledger?account=${account.id}`,
+      });
+    }
+  }
 
   let note: ReactNode = null;
   if (facts?.overLimit) note = null;
@@ -122,7 +210,19 @@ export function Tile({
           <span className="tl-name">{name}</span>
           {metaNode}
         </span>
-        {reorder && <Icon name="grip-vertical" className="tl-grip h-4 w-4" />}
+        {reorder ? (
+          <Icon name="grip-vertical" className="tl-grip h-4 w-4" />
+        ) : menuEntries.length > 0 ? (
+          <MenuButton
+            label={t("tileMenu.label", { name })}
+            menuLabel={t("tileMenu.menuLabel")}
+            className="tl-menu ws-icon-btn"
+            width={220}
+            entries={menuEntries}
+          >
+            <Icon name="more" className="h-4 w-4" />
+          </MenuButton>
+        ) : null}
       </span>
       {facts?.limit ? <ProgressBar value={facts.owed} max={facts.limit} color="var(--out-solid)" /> : null}
       <span className="tl-bottom" id={factsId}>
@@ -169,9 +269,9 @@ export function Tile({
     );
   }
 
-  if (flagAction) {
+  if (flagAction || menuEntries.length > 0) {
     return (
-      <div className={cn("tile has-flag", className)} data-account-row={holding.id}>
+      <div className={cn("tile is-card", flagAction && "has-flag", className)} data-account-row={holding.id}>
         <button type="button" id={tileDomId(holding.id)} className="tl-open" aria-label={`${name}, ${meta}`} aria-describedby={factsId} onClick={onOpen} />
         {body}
         {note}

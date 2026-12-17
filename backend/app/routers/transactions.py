@@ -70,6 +70,7 @@ from app.services.system_categories import (
 from app.services.tags import (
     attached_tag_ids, resolve_tag_set, row_tags_sql, set_transaction_tags, tag_filter_sql,
 )
+from app.services.transaction_bulk import BulkTransactionAction, execute_bulk_transactions
 from app.services.transaction_text import TransactionTextInput, text_fields
 
 router = APIRouter(tags=["Transactions"])
@@ -1246,6 +1247,20 @@ def create_transaction(payload: TransactionCreate, current_user: dict = Depends(
         "over_limit": credit_over_limit,
         "message": notice("transaction_recorded"),
     }
+
+
+@router.post("/bulk")
+def bulk_transactions(
+    payload: BulkTransactionAction,
+    current_user: dict = Depends(get_current_user),
+):
+    """Apply one bulk action atomically to up to 200 owner-scoped transactions."""
+    user_id = current_user["id"]
+    with db_conn() as conn:
+        with conn.cursor() as cur:
+            result = execute_bulk_transactions(cur, user_id=user_id, payload=payload)
+            conn.commit()
+    return result
 
 
 @router.get("/{transaction_id}")

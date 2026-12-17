@@ -20,8 +20,10 @@ export const LedgerToolbar = forwardRef<HTMLButtonElement, {
   onSearch: (value: string) => void;
   filterCount: number;
   onFilter: () => void;
+  selectingBulk?: boolean;
+  onToggleBulk?: () => void;
   chips: ActiveChip[];
-}>(function LedgerToolbar({ search, onSearch, filterCount, onFilter, chips }, filterRef) {
+}>(function LedgerToolbar({ search, onSearch, filterCount, onFilter, selectingBulk = false, onToggleBulk, chips }, filterRef) {
   const t = useTranslations("transactions");
   const chipsRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<number | null>(null);
@@ -62,6 +64,17 @@ export const LedgerToolbar = forwardRef<HTMLButtonElement, {
           <Icon name="sliders" className="h-4 w-4" />
           {filterCount ? t("toolbar.filterCount", { n: String(filterCount) }) : t("toolbar.filter")}
         </button>
+        {onToggleBulk && (
+          <button
+            type="button"
+            className="ws-btn"
+            aria-pressed={selectingBulk}
+            onClick={onToggleBulk}
+          >
+            <Icon name="check" className="h-4 w-4" />
+            {t("toolbar.select")}
+          </button>
+        )}
       </div>
       {chips.length > 0 && (
         <div ref={chipsRef} className="chips" role="group" aria-label={t("chips.label")}>

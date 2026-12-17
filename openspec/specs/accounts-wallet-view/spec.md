@@ -73,7 +73,7 @@ The page SHALL lead with one hero: "Kekayaan bersih" from the server's `net_wort
 - **THEN** exactly one control named "Rincian" SHALL be on the page
 
 ### Requirement: Rekening Groups and Tiles
-Each tile SHALL be one button that opens its detail and SHALL show a 24 px mark in the account's colour, the name, one meta line, the balance and, for a product, its gain. A tile SHALL carry at most one note line, in this order: "Melewati limit", "Perlu dicocokkan", "{n} pindah saldo belum lengkap". A parent and its pockets SHALL be counted once in every total.
+Each tile SHALL open its detail and SHALL show a 24 px mark in the account's colour, the name, one meta line, the balance and, for a product, its gain. A tile SHALL carry at most one note line, in this order: "Melewati limit", "Perlu dicocokkan", "{n} pindah saldo belum lengkap". Outside `Atur urutan` mode, each non-own-balance tile SHALL expose a sibling "…" quick menu of kind-specific actions without nested interactive controls. A parent and its pockets SHALL be counted once in every total.
 
 #### Scenario: Pocket tile
 - **WHEN** the Jago pocket "Makan & Jajan" with Rp 1.489.000 is shown under Per kegunaan
@@ -87,6 +87,14 @@ Each tile SHALL be one button that opens its detail and SHALL show a 24 px mark 
 - **GIVEN** a parent with Rp 100.000 of its own and two pockets of Rp 400.000 and Rp 500.000
 - **WHEN** the groups are shown
 - **THEN** the group totals SHALL include Rp 1.000.000 once, with the own balance as a tile "saldo di luar kantong"
+
+#### Scenario: Quick menu on a liquid tile
+- **WHEN** the owner activates the "…" menu button on the "GoPay" tile outside `Atur urutan` mode
+- **THEN** the menu opens without opening the detail dialog and offers "Cocokkan saldo", "Sesuaikan saldo", "Pindah saldo dari sini", and "Lihat transaksi", with zero nested buttons
+
+#### Scenario: Quick menu hidden in reorder mode
+- **WHEN** `Atur urutan` mode is active
+- **THEN** tile quick-action "…" buttons SHALL NOT be rendered
 
 ### Requirement: Utang Without Obligations
 Rekening & Kantong SHALL NOT show obligation tiles. The Utang group SHALL list credit accounts only, and its total SHALL be what they owe (`credit_owed`). When obligations are active, one whole-row link "Tagihan di Target & Tagihan" SHALL follow with their count and `total_liabilities − credit_owed`, opening `/goals`. Kekayaan bersih SHALL stay the server's figure, still subtracting obligations.

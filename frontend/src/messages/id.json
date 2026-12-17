@@ -117,7 +117,9 @@
     "metadataDescription": "Catatan uang harian: berapa yang keluar, berapa yang aman dipakai, dan apa yang perlu dijawab.",
     "skipToContent": "Lewati ke isi",
     "searchTransactions": "Cari transaksi",
-    "searchPlaceholder": "Cari transaksi…",
+    "searchPlaceholder": "Cari atau lompat ke…",
+    "openCommandPalette": "Buka palet perintah",
+    "commandPalette": "Perintah cepat",
     "add": "Catat",
     "addTransaction": "Catat transaksi",
     "hideBalances": "Sembunyikan saldo",
@@ -189,6 +191,7 @@
       "key": "Tombol",
       "action": "Fungsi",
       "searchTransactions": "Cari transaksi",
+      "commandPalette": "Buka palet perintah",
       "addTransaction": "Catat transaksi",
       "thisHelp": "Bantuan ini",
       "closeTopLayer": "Tutup lapisan teratas",
@@ -642,6 +645,8 @@
     "page": {
       "subtitle": "Semua uang masuk, pengeluaran, dan pindah saldo",
       "more": "Tindakan lain",
+      "bulkStart": "Pilih banyak transaksi",
+      "bulkStop": "Selesai memilih",
       "mergeStart": "Gabungkan dua transaksi",
       "mergeStop": "Batal gabungkan",
       "filter": "Filter transaksi"
@@ -674,6 +679,7 @@
     },
     "toolbar": {
       "search": "Cari nama, catatan, merchant, kategori",
+      "select": "Pilih",
       "filter": "Filter",
       "filterCount": "Filter · {n}",
       "filterCountName": "{count, plural, other {Filter, # aktif}}"
@@ -739,6 +745,42 @@
       "pickPair": "Pilih pasangannya di daftar, lalu Gabungkan jadi pindah saldo.",
       "mismatchTitle": "Nominal tidak sama",
       "mismatchBody": "Nominal keluar (<out></out>) berbeda dengan nominal masuk (<in></in>). Pindah saldo hanya dapat dibuat jika nominalnya sama."
+    },
+    "bulk": {
+      "region": "Tindakan massal transaksi",
+      "count": "{count, plural, other {# dipilih}}",
+      "selectAll": "Pilih semua terlihat",
+      "clearAll": "Kosongkan pilihan",
+      "category": "Ubah kategori",
+      "addTags": "Tambah tag",
+      "removeTags": "Hapus tag",
+      "markReviewed": "Tandai sudah dicek",
+      "done": "Selesai",
+      "limitReached": "Pilihan dibatasi maksimal 200 transaksi.",
+      "categoryTitle": "Ubah kategori massal",
+      "categoryClose": "Tutup ubah kategori",
+      "categoryField": "Kategori baru",
+      "categoryPlaceholder": "Pilih kategori",
+      "pillarField": "Pilar Kakeibo (opsional)",
+      "pillarFollow": "Ikuti kategori",
+      "mixedKindsError": "Pilih transaksi dengan jenis yang sama (semua pengeluaran atau semua masuk) untuk mengubah kategori.",
+      "movementNotAllowed": "Pindah saldo tidak dapat diubah kategori atau tag secara massal. Hapus centang pindah saldo terlebih dahulu.",
+      "addTagsTitle": "Tambah tag massal",
+      "addTagsClose": "Tutup tambah tag",
+      "addTagsField": "Tag yang ditambahkan",
+      "addTagsEmpty": "Pilih atau buat minimal satu tag.",
+      "removeTagsTitle": "Hapus tag massal",
+      "removeTagsClose": "Tutup hapus tag",
+      "removeTagsField": "Tag yang dihapus",
+      "removeTagsEmpty": "Pilih minimal satu tag untuk dihapus.",
+      "apply": "Terapkan",
+      "saving": "Menyimpan…",
+      "cancel": "Batal",
+      "failed": "Tindakan massal gagal diterapkan. Coba lagi.",
+      "toastCategory": "Kategori diperbarui untuk {count, plural, other {# transaksi}}.",
+      "toastTagsAdded": "Tag ditambahkan ke {count, plural, other {# transaksi}}.",
+      "toastTagsRemoved": "Tag dihapus dari {count, plural, other {# transaksi}}.",
+      "toastReviewed": "{count, plural, other {# transaksi}} ditandai sudah dicek."
     },
     "list": {
       "heading": "Daftar transaksi, {count, plural, other {# transaksi}}"
@@ -1906,10 +1948,46 @@
       "updatePrices": "Perbarui harga",
       "updatingPrices": "Memperbarui harga…",
       "addAccount": "Tambah rekening",
+      "batchAdjust": "Sesuaikan banyak saldo",
       "arrange": "Atur urutan",
       "arrangeDone": "Selesai mengatur urutan",
       "plans": "Rencana",
       "moreLabel": "Tindakan lain untuk Rekening & Kantong"
+    },
+    "tileMenu": {
+      "label": "Tindakan untuk {name}",
+      "menuLabel": "Tindakan cepat",
+      "checkBalance": "Cocokkan saldo",
+      "adjustBalance": "Sesuaikan saldo",
+      "moveFromHere": "Pindah saldo dari sini",
+      "payBill": "Bayar tagihan",
+      "revalue": "Perbarui nilai",
+      "viewTransactions": "Lihat transaksi"
+    },
+    "batchAdjust": {
+      "title": "Sesuaikan banyak saldo",
+      "subtitle": "Isi saldo terbaru di bank untuk beberapa kantong sekaligus.",
+      "close": "Tutup penyesuaian massal",
+      "empty": "Belum ada rekening atau kantong yang dapat disesuaikan.",
+      "recorded": "Tercatat",
+      "actualLabel": "Saldo sebenarnya untuk {name}",
+      "actualPlaceholder": "Biarkan kosong jika tidak diubah",
+      "matchButton": "Cocok",
+      "matchLabel": "Isi saldo tercatat untuk {name}",
+      "matched": "Cocok",
+      "diffPlus": "+{amount}",
+      "diffMinus": "−{amount}",
+      "notesLabel": "Catatan bersama (opsional)",
+      "notesPlaceholder": "Misalnya bunga bulanan atau cek akhir bulan",
+      "recordMatch": "Catat juga sebagai titik saldo cocok",
+      "summaryZero": "Isi minimal satu saldo untuk disimpan.",
+      "summaryCount": "{count, plural, other {# rekening akan diperbarui}}",
+      "save": "Simpan perubahan",
+      "saving": "Menyimpan…",
+      "cancel": "Batal",
+      "failed": "Penyesuaian saldo gagal disimpan. Coba lagi.",
+      "toastDone": "{count, plural, other {# rekening diperbarui}}",
+      "toastDoneWithAdj": "{count, plural, other {# rekening diperbarui}} · {adjusted, plural, other {# penyesuaian dicatat}}"
     },
     "hero": {
       "fromAssets": "dari aset <amount></amount>",
@@ -3450,5 +3528,34 @@
       "transfer": "✓ Berhasil dipindahkan",
       "billPaid": "✓ Tagihan dibayar"
     }
+  },
+  "commandPalette": {
+    "title": "Palet perintah",
+    "close": "Tutup palet perintah",
+    "inputLabel": "Cari halaman, rekening, tag, atau tindakan",
+    "placeholder": "Ketik halaman, rekening, tag, atau cari transaksi…",
+    "listLabel": "Hasil perintah",
+    "groups": {
+      "actions": "Tindakan cepat",
+      "pages": "Halaman",
+      "accounts": "Rekening & Kantong",
+      "tags": "Tag",
+      "search": "Cari transaksi"
+    },
+    "actions": {
+      "addTransaction": "Catat transaksi",
+      "moveMoney": "Pindah saldo",
+      "batchBalance": "Sesuaikan banyak saldo",
+      "hideBalances": "Sembunyikan saldo",
+      "showBalances": "Tampilkan saldo",
+      "themeLight": "Tema: Terang",
+      "themeDark": "Tema: Gelap",
+      "themeSystem": "Tema: Ikuti sistem",
+      "help": "Bantuan & pintasan"
+    },
+    "searchFor": "Cari “{query}” di Transaksi",
+    "searchPlain": "Buka daftar Transaksi",
+    "empty": "Tidak ada hasil yang cocok.",
+    "tagMeta": "{count, plural, other {# transaksi}}"
   }
 }

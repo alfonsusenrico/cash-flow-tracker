@@ -113,7 +113,7 @@ describe("shortcut registry", () => {
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Tombol", "Fungsi"]);
     const rows = (within(table).getAllByRole("row").slice(1) as HTMLTableRowElement[]).map((row) => [row.querySelector("kbd")?.textContent, row.cells[1].textContent]);
     expect(rows).toEqual([
-      ["⌘K / Ctrl K", "Cari transaksi"],
+      ["⌘K / Ctrl K", "Buka palet perintah"],
       ["N", "Catat transaksi"],
       ["?", "Bantuan ini"],
       ["Esc", "Tutup lapisan teratas"],

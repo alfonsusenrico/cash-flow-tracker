@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
@@ -28,6 +28,7 @@ import {
 import type { AutoLinkedOccurrence, DueExpectation, RecurringRule } from "@/types/recurring";
 import { DuePlansDialog } from "@/components/recurring/DuePlansDialog";
 import { PlansDialog } from "@/components/recurring/PlansDialog";
+import { CommandPalette } from "@/components/workspace/CommandPalette";
 import { WorkspaceContext, type MovementCaptureDefaults, type PageHeader, type WorkspaceNotification, type WorkspaceValue } from "@/components/workspace/context";
 import { frameWidth } from "@/components/workspace/navigation";
 import { useNotificationSeen } from "@/components/workspace/Notifications";
@@ -228,6 +229,20 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const [duePlansOpen, setDuePlansOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteOpener = useRef<HTMLElement | null>(null);
+
+  const openCommandPalette = useCallback(() => {
+    paletteOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPaletteOpen(true);
+  }, []);
+
+  const closeCommandPalette = useCallback(() => {
+    setPaletteOpen(false);
+    const target = paletteOpener.current;
+    paletteOpener.current = null;
+    if (target) window.setTimeout(() => target.focus(), 0);
+  }, []);
 
   const openCaptureWith = useCallback((request: CaptureRequest) => {
     setCapture((current) => ({ key: (current?.key ?? 0) + 1, request }));
@@ -429,6 +444,7 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
     toggleCollapsed,
     openCapture: openExpenseCapture,
     openMovementCapture,
+    openCommandPalette,
     openHelp,
     logout,
     header,
@@ -499,6 +515,7 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
             }}
           />
           <PlansDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
+          <CommandPalette open={paletteOpen} onClose={closeCommandPalette} />
           {capture && <CaptureDialog key={capture.key} request={capture.request} onClose={() => setCapture(null)} />}
         </ToastProvider>
       </WorkspaceContext.Provider>

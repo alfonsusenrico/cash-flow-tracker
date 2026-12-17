@@ -963,3 +963,134 @@ describe("Custom date range in Filter transaksi (fix-ledger-dates-and-stale-ques
     });
   });
 });
+
+describe("Bulk actions on Transaksi (Batch 3)", () => {
+  const TAG_TRIP = "aaaaaaaa-1111-4111-8111-111111111111";
+
+  beforeEach(() => {
+    const baseGet = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/categories") {
+        return {
+          categories: [
+            { id: "cat-makan", name: "Makan di Luar", kind: "expense", kakeibo_type: "want" },
+            { id: "cat-pokok", name: "Kebutuhan Pokok", kind: "expense", kakeibo_type: "need" },
+            { id: "cat-gaji", name: "Gaji", kind: "income", kakeibo_type: null },
+          ],
+        };
+      }
+      if (path.startsWith("/tags")) {
+        return {
+          ok: true,
+          tags: [{ id: TAG_TRIP, name: "Liburan", archived: false, transaction_count: 2 }],
+        };
+      }
+      return baseGet(path);
+    });
+  });
+
+  it("bulk recategorizes selected expenses via Pilih and supports undo", async () => {
+    vi.mocked(api.post).mockImplementation(async (path: string) => {
+      if (path === "/transactions/bulk") {
+        return {
+          ok: true,
+          action: "set_category",
+          updated_count: 2,
+          undo_token: "u".repeat(43),
+          expires_at: new Date(Date.now() + 600_000).toISOString(),
+        };
+      }
+      if (path === "/review/undo") {
+        return { ok: true, kind: "review_recategorise", already_undone: false, transaction_ids: [KEDAI.id, BAKSO.id], removed_transaction_ids: [], restored: [] };
+      }
+      throw new Error(path);
+    });
+
+    const { user, container } = renderPage();
+    await findRow(/Kedai Awan/);
+
+    await user.click(screen.getByRole("button", { name: "Pilih" }));
+    const bar = screen.getByRole("region", { name: "Tindakan massal transaksi" });
+    expect(bar).toHaveTextContent("0 dipilih");
+
+    await user.click(screen.getByRole("checkbox", { name: /Kedai Awan/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Bakso Mas Joko/ }));
+    expect(bar).toHaveTextContent("2 dipilih");
+    expect((await axe(container)).violations).toHaveLength(0);
+
+    await user.click(within(bar).getByRole("button", { name: "Ubah kategori" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ubah kategori massal" });
+    await user.selectOptions(within(dialog).getByLabelText("Kategori baru"), "cat-pokok");
+    await user.selectOptions(within(dialog).getByLabelText("Pilar Kakeibo (opsional)"), "need");
+    expect((await axe(dialog)).violations).toHaveLength(0);
+
+    await user.click(within(dialog).getByRole("button", { name: "Terapkan" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/transactions/bulk", {
+        action: "set_category",
+        transaction_ids: [KEDAI.id, BAKSO.id],
+        category_id: "cat-pokok",
+        kakeibo_type: "need",
+      }),
+    );
+    expect(await screen.findByText("Kategori diperbarui untuk 2 transaksi.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Urungkan" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/review/undo", { undo_token: "u".repeat(43) }));
+  });
+
+  it("bulk adds and removes tags, marks rows reviewed, and guards against movement legs", async () => {
+    pages = [[KEDAI, { ...TOPUP, local_date: "2026-11-02" }, BAKSO]];
+    withTotals = false;
+    vi.mocked(api.post).mockResolvedValue({
+      ok: true,
+      action: "add_tags",
+      updated_count: 2,
+      undo_token: "m".repeat(43),
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+    });
+
+    const { user } = renderPage();
+    await findRow(/Kedai Awan/);
+
+    await user.click(screen.getByRole("button", { name: "Pilih" }));
+    const bar = screen.getByRole("region", { name: "Tindakan massal transaksi" });
+    await user.click(within(bar).getByRole("button", { name: "Pilih semua terlihat" }));
+    expect(bar).toHaveTextContent("3 dipilih");
+
+    // Selecting a movement row blocks category/tag edit with a clear explanation
+    await user.click(within(bar).getByRole("button", { name: "Tambah tag" }));
+    const blocked = await screen.findByRole("dialog", { name: "Tambah tag massal" });
+    expect(within(blocked).getByRole("alert")).toHaveTextContent(/Pindah saldo tidak dapat diubah/);
+    await user.click(within(blocked).getByRole("button", { name: "Batal" }));
+
+    // Uncheck the movement row, then add an existing tag
+    await user.click(screen.getByRole("checkbox", { name: /Top up Reksa Dana A/ }));
+    expect(bar).toHaveTextContent("2 dipilih");
+    await user.click(within(bar).getByRole("button", { name: "Tambah tag" }));
+    const addDialog = await screen.findByRole("dialog", { name: "Tambah tag massal" });
+    const tagInput = within(addDialog).getByRole("combobox", { name: "Tag yang ditambahkan" });
+    await user.type(tagInput, "Liburan{Enter}");
+    await user.click(within(addDialog).getByRole("button", { name: "Terapkan" }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/transactions/bulk", {
+        action: "add_tags",
+        transaction_ids: [KEDAI.id, BAKSO.id],
+        tag_ids: [TAG_TRIP],
+      }),
+    );
+    expect(await screen.findByText("Tag ditambahkan ke 2 transaksi.")).toBeInTheDocument();
+
+    // Mark reviewed works on visible rows too
+    await user.click(screen.getByRole("button", { name: "Pilih" }));
+    const bar2 = screen.getByRole("region", { name: "Tindakan massal transaksi" });
+    await user.click(screen.getByRole("checkbox", { name: /Kedai Awan/ }));
+    await user.click(within(bar2).getByRole("button", { name: "Tandai sudah dicek" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/transactions/bulk", {
+        action: "mark_reviewed",
+        transaction_ids: [KEDAI.id],
+      }),
+    );
+  });
+});

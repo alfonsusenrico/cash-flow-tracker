@@ -17,6 +17,7 @@ from app.services.account_roles import (
 )
 from app.services.auth import get_current_user
 from app.services.balance_check import check_balance, record_match
+from app.services.batch_reconcile import BatchAccountReconcile, batch_reconcile_accounts
 from app.services.credit_accounts import (
     CREDIT_TYPE, credit_owed, is_credit, over_limit, refuse, validate_credit_fields,
 )
@@ -956,6 +957,25 @@ def ensure_adjustment_category(cur, user_id: str, kind: str) -> str:
     renamed adjustment category is reused.
     """
     return ensure_system_category(cur, user_id, BALANCE_ADJUSTMENT, kind)
+
+
+@router.post("/batch-reconcile")
+def batch_reconcile(
+    payload: BatchAccountReconcile,
+    current_user: dict = Depends(get_current_user),
+):
+    """Atomically reconcile multiple accounts/pockets in one database transaction."""
+    user_id = current_user["id"]
+    with db_conn() as conn:
+        with conn.cursor() as cur:
+            summary = batch_reconcile_accounts(
+                cur,
+                user_id=user_id,
+                language=language_for_user(current_user),
+                payload=payload,
+            )
+            conn.commit()
+    return {"ok": True, **summary}
 
 
 @router.post("/{account_id}/reconcile")

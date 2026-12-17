@@ -56,6 +56,7 @@ export interface WorkspaceValue {
    * (apply-markas-rekening D8: "Bayar tagihan"; phase 9 reuses it for due credit bills).
    */
   openMovementCapture: (defaults: MovementCaptureDefaults) => void;
+  openCommandPalette?: () => void;
   openHelp: () => void;
   logout: () => void;
   header: PageHeader | null;
