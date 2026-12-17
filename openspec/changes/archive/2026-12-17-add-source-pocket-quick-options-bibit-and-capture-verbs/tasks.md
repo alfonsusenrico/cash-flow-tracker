@@ -18,6 +18,6 @@
 ## Phase 4: Full Verification, Review, and Delivery
 - [x] 4.1 Run Flyway `V1`–`V60` on disposable PostgreSQL 16 and execute the full backend `pytest` suite (reporting exact pass/fail/skip counts), `openspec validate --all --strict`, and `git diff --check`, recording results in `verification.md`.
   - Evidence: `openspec/changes/add-source-pocket-quick-options-bibit-and-capture-verbs/verification.md`.
-- [ ] 4.2 Perform change review, present verification proof for owner acceptance, archive the OpenSpec change, and push branch `feat/source-pocket-quick-options-and-bibit-capture` (never approving or merging).
+- [x] 4.2 Perform change review, present verification proof for owner acceptance, archive the OpenSpec change, and push branch `feat/source-pocket-quick-options-and-bibit-capture` (never approving or merging).
   - Evidence: Clean `git status`, archived change under `openspec/changes/archive/`, pushed branch reported to owner.
 - Expected Result: Verified, archived Batch 1A backend branch ready for owner review and merge.
