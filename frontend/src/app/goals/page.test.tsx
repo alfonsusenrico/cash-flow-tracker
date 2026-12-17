@@ -5,6 +5,7 @@ import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { api } from "@/lib/api";
+import { WorkspaceContext, type WorkspaceValue } from "@/components/workspace/context";
 import { renderWithIntl } from "@/lib/i18n/testing";
 import type { Language } from "@/i18n/language";
 import GoalsAndDebtsPage from "./page";
@@ -374,6 +375,34 @@ describe("Tagihan 30 hari ke depan", () => {
     expect(await within(section).findByText("Tagihan kredit belum dapat dimuat.")).toBeInTheDocument();
     expect(section).toHaveTextContent("Kelas Yoga");
     expect(within(section).getByRole("button", { name: "Coba lagi" })).toBeInTheDocument();
+  });
+
+  it("offers a non-nested 1-click Bayar action on credit bills and credit-bill plans", async () => {
+    const user = userEvent.setup();
+    const openMovementCapture = vi.fn();
+    const workspace = { openMovementCapture, actionsSlot: null, setActionsSlot: () => {}, setHeader: () => {} } as unknown as WorkspaceValue;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <WorkspaceContext.Provider value={workspace}>{children}</WorkspaceContext.Provider>
+      </QueryClientProvider>
+    );
+    const { container } = renderWithIntl(<GoalsAndDebtsPage />, { language: "id", wrapper });
+    const section = await loaded("Tagihan 30 hari ke depan");
+    await within(section).findByText("Tagihan Kartu Kredit Contoh");
+
+    // 1-click pay on a standalone unpaid credit bill row.
+    await user.click(within(section).getByRole("button", { name: "Bayar tagihan Kartu Kredit Contoh" }));
+    expect(openMovementCapture).toHaveBeenCalledWith({ targetAccountId: "kartu-cc", amount: 15_000 });
+
+    // 1-click pay on a credit-bill plan row.
+    await user.click(within(section).getByRole("button", { name: "Bayar tagihan Bayar SPayLater" }));
+    expect(openMovementCapture).toHaveBeenCalledWith({ targetAccountId: "spaylater", amount: 434_000 });
+
+    // Row click still opens account detail cleanly, and axe finds zero nested-interactive violations.
+    await user.click(within(section).getByRole("button", { name: /Tagihan Kartu Kredit Contoh/ }));
+    expect(await screen.findByRole("dialog", { name: "Detail kartu-cc" })).toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
   });
 });
 

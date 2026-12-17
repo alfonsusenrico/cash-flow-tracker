@@ -47,6 +47,16 @@ afterEach(() => {
 describe("Catat transaksi (manual view)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const store = new Map<string, string>();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, String(value)); },
+        removeItem: (key: string) => { store.delete(key); },
+        clear: () => { store.clear(); },
+      },
+    });
     vi.mocked(api.get).mockImplementation(async (path) => {
       if (path === "/accounts") return { accounts: [{ id: "account-1", name: "BCA", type: "bank", balance: 100_000 }] };
       if (path === "/categories") {
@@ -112,9 +122,9 @@ describe("Catat transaksi (manual view)", () => {
     await screen.findByRole("option", { name: "Makan" });
     await user.selectOptions(screen.getByRole("combobox", { name: "Kategori" }), "need-category");
     await user.click(screen.getByRole("radio", { name: "Tak Terduga" }));
-    await user.type(amountField(), "250000");
+    await user.type(amountField(), "50000");
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/transactions", expect.objectContaining({ category_id: "need-category", kakeibo_type: "unexpected" })));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/transactions", expect.objectContaining({ category_id: "need-category", kakeibo_type: "unexpected", amount: 50_000 })));
   });
 
   it("submits the selected transaction time with seconds", async () => {
@@ -142,19 +152,26 @@ describe("Catat transaksi (manual view)", () => {
     await user.clear(amountField());
     await user.type(amountField(), "25000+15000");
     expect(screen.getByText("= Rp 40.000")).toBeInTheDocument();
-    expect(amountField()).toHaveAccessibleDescription("= Rp 40.000");
+    expect(amountField()).toHaveAccessibleDescription(/= Rp 40\.000/);
+    expect(amountField()).toHaveAccessibleDescription(/Sisa setelahnya Rp 60\.000/);
     await user.click(submitButton("Simpan transaksi"));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/transactions", expect.objectContaining({ amount: 40_000 })));
   });
 
-  it("adds Tambah cepat amounts and has no Reset chip", async () => {
+  it("adds Tambah cepat amounts capped by liquid balance, includes Semua, and has no Reset chip", async () => {
     const { user } = renderCapture();
     await screen.findByRole("option", { name: "Makan" });
     const chips = screen.getByRole("group", { name: "Tambah cepat" });
-    expect(within(chips).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["+10k", "+20k", "+50k", "+100k", "+500k"]);
+    expect(within(chips).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["+10k", "+20k", "+50k", "+100k", "+500k", "Semua"]);
+    expect(within(chips).getByRole("button", { name: "+500k" })).toBeDisabled();
     await user.click(within(chips).getByRole("button", { name: "+50k" }));
     await user.click(within(chips).getByRole("button", { name: "+10k" }));
     expect(amountField()).toHaveValue("60.000");
+    expect(within(chips).getByRole("button", { name: "+50k" })).toBeDisabled();
+    expect(within(chips).getByRole("button", { name: "+20k" })).toBeEnabled();
+    await user.click(within(chips).getByRole("button", { name: "Semua" }));
+    expect(amountField()).toHaveValue("100.000");
+    expect(within(chips).getByRole("button", { name: "Semua" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
   });
 
@@ -567,6 +584,16 @@ describe("Catat transaksi with credit accounts (H11)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    const store = new Map<string, string>();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, String(value)); },
+        removeItem: (key: string) => { store.delete(key); },
+        clear: () => { store.clear(); },
+      },
+    });
     vi.mocked(api.get).mockImplementation(async (path) => {
       if (path === "/accounts") return { accounts: [bank, pocket, spaylater, kredivo] };
       if (path === "/categories") return { categories: [{ id: "makan", name: "Makan", kind: "expense", kakeibo_type: "need" }, { id: "refund", name: "Refund", kind: "income" }] };
@@ -777,18 +804,20 @@ describe("Catat transaksi with credit accounts (H11)", () => {
     expect(within(account).queryByRole("option", { name: /SPayLater|Kredivo/ })).not.toBeInTheDocument();
   });
 
-  it("Paying the amount left: the bill line, Bayar sisa tagihan and the fee", async () => {
+  it("Paying the amount left: the bill line, Bayar bulan ini, Bayar semua utang, credit placeholder, and the fee", async () => {
     const { user, baseElement } = renderCapture({ mode: "movement" });
     const source = await screen.findByRole("combobox", { name: "Dari rekening" });
     await waitFor(() => expect(source).toHaveValue("jago"));
-    expect(screen.queryByRole("button", { name: /Bayar sisa tagihan/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Bayar bulan ini/ })).not.toBeInTheDocument();
     const target = screen.getByRole("combobox", { name: "Ke rekening" });
     expect(within(target).getByRole("group", { name: "Kredit" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Biaya / bunga (opsional)" })).not.toBeInTheDocument();
     await user.selectOptions(target, "spaylater");
     const dialog = screen.getByRole("dialog", { name: "Catat transaksi" });
     expect(within(dialog).getByText("Tagihan SPayLater Rp 434.000 jatuh tempo hari ini")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Bayar sisa tagihan Rp 434.000" }));
+    expect(screen.getByRole("button", { name: "Bayar semua utang · Rp 1.314.000" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Nama transaksi (opsional)" })).toHaveAttribute("placeholder", "Misalnya bayar tagihan SPayLater");
+    await user.click(screen.getByRole("button", { name: "Bayar bulan ini · Rp 434.000" }));
     expect(amountField()).toHaveValue("434.000");
     expect(createMovement).not.toHaveBeenCalled();
     const fee = screen.getByRole("textbox", { name: "Biaya / bunga (opsional)" });
@@ -796,7 +825,7 @@ describe("Catat transaksi with credit accounts (H11)", () => {
     await user.type(fee, "2500");
     expect(fee).toHaveValue("2.500");
     expect((await axe(baseElement)).violations).toHaveLength(0);
-    await user.click(submitButton("Pindahkan saldo"));
+    await user.click(submitButton("Bayar tagihan"));
     await waitFor(() => expect(createMovement).toHaveBeenCalledWith(expect.objectContaining({
       source_account_id: "jago", target_account_id: "spaylater", amount: 434_000, fee: 2_500,
     })));
@@ -812,13 +841,13 @@ describe("Catat transaksi with credit accounts (H11)", () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
-  it("No open bill: no Bayar sisa tagihan and the dialog says so", async () => {
+  it("No open bill: no bill chips and the dialog says so", async () => {
     const { user } = renderCapture({ mode: "movement" });
     const target = await screen.findByRole("combobox", { name: "Ke rekening" });
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Dari rekening" })).toHaveValue("jago"));
     await user.selectOptions(target, "kredivo");
     expect(screen.getByText("Tidak ada tagihan berjalan untuk Kredivo.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Bayar sisa tagihan/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Bayar bulan ini|Bayar semua utang/ })).not.toBeInTheDocument();
   });
 
   it("sends no fee between cash accounts and refuses a fee above the amount", async () => {
@@ -830,7 +859,7 @@ describe("Catat transaksi with credit accounts (H11)", () => {
     await user.type(amountField(), "5000");
     const fee = screen.getByRole("textbox", { name: "Biaya / bunga (opsional)" });
     await user.type(fee, "9000");
-    await user.click(submitButton("Pindahkan saldo"));
+    await user.click(submitButton("Bayar tagihan"));
     expect(await screen.findByText("Biaya tidak boleh melebihi nominal.")).toBeInTheDocument();
     await waitFor(() => expect(fee).toHaveFocus());
     expect(fee).toHaveAttribute("aria-invalid", "true");
@@ -860,7 +889,7 @@ describe("Catat transaksi with credit accounts (H11)", () => {
     await waitFor(() => expect(source).toHaveValue("jago"));
     await user.selectOptions(screen.getByRole("combobox", { name: "Ke rekening" }), "spaylater");
     await user.type(amountField(), "470000");
-    await user.click(submitButton("Pindahkan saldo"));
+    await user.click(submitButton("Bayar tagihan"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Salah satu sisi pindah saldo harus rekening bank, e-wallet, atau tunai.");
   });
 });
@@ -965,5 +994,151 @@ describe("Catat with tags (transaction-tags D2)", () => {
     expect(await screen.findByText("Nama tag harus 1–40 karakter.")).toHaveAttribute("id", "capture-tags-error");
     expect(tagField()).toHaveAttribute("aria-invalid", "true");
     expect(tagField()).toHaveAccessibleDescription(/Nama tag harus 1–40 karakter/);
+  });
+});
+
+describe("Source-first capture, live balance guard, and credit-bill shortcuts", () => {
+  const zeroCash = { id: "cash-0", name: "Cash", type: "cash", balance: 0 };
+  const smallWallet = { id: "gopay", name: "GoPay", type: "ewallet", balance: 40_000 };
+  const bca = {
+    id: "bca",
+    name: "BCA",
+    type: "bank",
+    balance: 0,
+    default_pocket_id: "bca-utama",
+    children: [
+      { id: "bca-utama", name: "Utama", type: "bank", parent_id: "bca", balance: 300_000 },
+      { id: "bca-harian", name: "Harian", type: "bank", parent_id: "bca", balance: 50_000 },
+    ],
+  };
+  const bayarKredit = { id: "bayar-kredit", name: "Bayar Kredit", type: "bank", balance: 5_000_000 };
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  const spaylater = {
+    id: "spaylater",
+    name: "SPayLater",
+    type: "credit",
+    balance: -4_951_258,
+    credit_owed: 4_951_258,
+    credit_limit: 10_000_000,
+    limit_left: 5_048_742,
+    over_limit: false,
+    statement_day: 1,
+    payment_day: 11,
+    next_due: { due_date: today, amount: 4_401_354, left_to_pay: 4_401_354, status: "due_today" },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const store = new Map<string, string>();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, String(value)); },
+        removeItem: (key: string) => { store.delete(key); },
+        clear: () => { store.clear(); },
+      },
+    });
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path === "/accounts") return { accounts: [zeroCash, smallWallet, bca, ...bca.children, bayarKredit, spaylater] };
+      if (path === "/categories") return { categories: [{ id: "makan", name: "Makan", kind: "expense", kakeibo_type: "need" }, { id: "gaji", name: "Gaji", kind: "income" }] };
+      if (path === "/goals") return { goals: [] };
+      if (path === "/obligations") return { obligations: [] };
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    vi.mocked(api.post).mockResolvedValue({ ok: true, transaction_id: "tx-new" });
+    vi.mocked(createMovement).mockResolvedValue({ ok: true, movement_id: "mv-new", expense_transaction_id: "out", income_transaction_id: "in" });
+  });
+
+  it("places account selection above Nominal in every mode and skips zero-balance accounts", async () => {
+    const { user } = renderCapture();
+    const account = await screen.findByRole("combobox", { name: "Bayar dari" });
+    await waitFor(() => expect(account).toHaveValue("gopay"));
+    const amount = amountField();
+    expect(account.compareDocumentPosition(amount) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(screen.getByRole("radio", { name: "Pemasukan" }));
+    const incomeTo = screen.getByRole("combobox", { name: "Masuk ke" });
+    expect(incomeTo.compareDocumentPosition(amountField()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const incomeChips = screen.getByRole("group", { name: "Tambah cepat" });
+    expect(within(incomeChips).getByRole("button", { name: "+500k" })).toBeEnabled();
+    expect(within(incomeChips).queryByRole("button", { name: "Semua" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Perpindahan" }));
+    const from = screen.getByRole("combobox", { name: "Dari rekening" });
+    expect(from.compareDocumentPosition(amountField()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(from).toHaveValue("gopay");
+  });
+
+  it("blocks over-balance liquid expenses without erasing digits and clears immediately upon switching source", async () => {
+    const { user, baseElement } = renderCapture();
+    const account = await screen.findByRole("combobox", { name: "Bayar dari" });
+    await waitFor(() => expect(account).toHaveValue("gopay"));
+    expect(screen.getByText("Saldo tersedia Rp 40.000")).toBeInTheDocument();
+
+    await user.type(amountField(), "150000");
+    expect(amountField()).toHaveValue("150.000");
+    expect(amountField()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("Melebihi saldo tersedia Rp 40.000 (kurang Rp 110.000).");
+    expect(submitButton("Simpan transaksi")).toBeDisabled();
+    expect((await axe(baseElement)).violations).toHaveLength(0);
+
+    fireEvent.submit(amountField().closest("form")!);
+    expect(api.post).not.toHaveBeenCalled();
+
+    await user.selectOptions(account, "bca");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("Sisa setelahnya Rp 150.000")).toBeInTheDocument();
+    expect(submitButton("Simpan transaksi")).toBeEnabled();
+
+    await user.clear(amountField());
+    await user.type(amountField(), "320000");
+    expect(screen.getByRole("alert")).toHaveTextContent("Melebihi saldo tersedia Rp 300.000 (kurang Rp 20.000).");
+    expect(submitButton("Simpan transaksi")).toBeDisabled();
+  });
+
+  it("offers 25%, 50%, and Semua chips in liquid Perpindahan and remembers last-used source across opens", async () => {
+    const { user, unmount } = renderCapture({ mode: "movement" });
+    const source = await screen.findByRole("combobox", { name: "Dari rekening" });
+    await waitFor(() => expect(source).toHaveValue("gopay"));
+    await user.selectOptions(source, "bca");
+    const chips = screen.getByRole("group", { name: "Pilih cepat" });
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["25%", "50%", "Semua"]);
+    await user.click(within(chips).getByRole("button", { name: "25%" }));
+    expect(amountField()).toHaveValue("75.000");
+    await user.click(within(chips).getByRole("button", { name: "50%" }));
+    expect(amountField()).toHaveValue("150.000");
+    await user.click(within(chips).getByRole("button", { name: "Semua" }));
+    expect(amountField()).toHaveValue("300.000");
+    await user.click(submitButton("Pindahkan saldo"));
+    await waitFor(() => expect(createMovement).toHaveBeenCalled());
+    unmount();
+
+    renderCapture({ mode: "movement" });
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Dari rekening" })).toHaveValue("bca"));
+  });
+
+  it("auto-selects a covering funding source for due credit bills, offers full-balance chip, and supports 1-tap switch from Pengeluaran", async () => {
+    const { user, baseElement } = renderCapture();
+    await screen.findByRole("combobox", { name: "Bayar dari" });
+    await openDetails(user);
+    await user.click(screen.getByRole("button", { name: "Bayar SPayLater (Rp 4.401.354)" }));
+
+    expect(screen.getByRole("radio", { name: "Perpindahan" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("combobox", { name: "Ke rekening" })).toHaveValue("spaylater");
+    expect(screen.getByRole("combobox", { name: "Dari rekening" })).toHaveValue("bayar-kredit");
+    expect(amountField()).toHaveValue("4.401.354");
+    expect(screen.getByText("Sisa setelahnya Rp 598.646")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bayar semua utang · Rp 4.951.258" }));
+    expect(amountField()).toHaveValue("4.951.258");
+    expect(screen.getByText("Sisa setelahnya Rp 48.742")).toBeInTheDocument();
+    expect((await axe(baseElement)).violations).toHaveLength(0);
+    await user.click(submitButton("Bayar tagihan"));
+    await waitFor(() => expect(createMovement).toHaveBeenCalledWith(expect.objectContaining({
+      source_account_id: "bayar-kredit",
+      target_account_id: "spaylater",
+      amount: 4_951_258,
+    })));
   });
 });

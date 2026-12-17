@@ -3121,7 +3121,9 @@
       "creditError": "Credit bills could not be loaded.",
       "error": "Bills could not be loaded.",
       "chargesError": "Detected bills could not be loaded.",
-      "listLabel": "Upcoming bills"
+      "listLabel": "Upcoming bills",
+      "pay": "Pay",
+      "payBillAria": "Pay {account} bill"
     },
     "list": {
       "title": "Savings goals",
@@ -3326,6 +3328,8 @@
       "saving": "Saving…",
       "move": "Move balance",
       "moving": "Moving…",
+      "payBill": "Pay bill",
+      "payingBill": "Paying…",
       "retryUpload": "Try the upload again"
     },
     "modes": {
@@ -3338,6 +3342,9 @@
       "amountTotal": "Total paid (IDR)",
       "equals": "= {amount}",
       "quickAdd": "Quick add",
+      "quickPick": "Quick pick",
+      "quickAll": "All",
+      "quickPercent": "{pct}%",
       "payFrom": "Pay from",
       "incomeTo": "Paid into",
       "whenToPay": "When to pay",
@@ -3356,6 +3363,7 @@
       "goalNone": "Not linked",
       "name": "Transaction name (optional)",
       "namePlaceholder": "For example lunch, coffee",
+      "billNamePlaceholder": "For example {account} bill payment",
       "note": "Note (optional)",
       "notePlaceholder": "For example a community event",
       "receipt": "Receipt (optional)",
@@ -3392,11 +3400,24 @@
       "overLimitToast": "Over the {account} limit",
       "creditAccount": "credit account"
     },
+    "balance": {
+      "available": "Available balance <amount></amount>",
+      "remaining": "Remaining after <amount></amount>",
+      "empty": "Balance is empty. Choose another account first.",
+      "exceeds": "Exceeds available balance <available></available> (short by <shortfall></shortfall>).",
+      "exceedsPlain": "Amount exceeds available balance."
+    },
     "bill": {
       "meta": "{account} bill <amount></amount> due {when}",
       "overdue": "{account} bill <amount></amount> overdue since {date}",
       "none": "No open bill for {account}.",
       "payLeft": "Pay the amount left <amount></amount>",
+      "payMonth": "Pay this month · <amount></amount>",
+      "payAll": "Pay full balance · <amount></amount>",
+      "groupLabel": "Bill payment options",
+      "switchLegend": "Pay a credit bill",
+      "switchHint": "Credit bill payments are recorded as a transfer to the credit account.",
+      "switchAction": "Pay {account} (<amount></amount>)",
       "today": "today",
       "tomorrow": "tomorrow"
     },
@@ -3425,7 +3446,8 @@
     },
     "saved": {
       "transaction": "✓ Saved",
-      "transfer": "✓ Moved"
+      "transfer": "✓ Moved",
+      "billPaid": "✓ Bill paid"
     }
   }
 }

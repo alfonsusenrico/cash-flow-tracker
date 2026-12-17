@@ -29,12 +29,14 @@ export function BillsSection({
   onOpenPlan,
   onOpenDraft,
   onOpenCredit,
+  onPayCredit,
 }: {
   data: GoalData;
   onManage: () => void;
   onOpenPlan: (ruleId: string) => void;
   onOpenDraft: (draft: ExpensePlanDraft) => void;
   onOpenCredit: (accountId: string) => void;
+  onPayCredit?: (accountId: string, amount: number) => void;
 }) {
   const t = useTranslations("goals.bills");
   const tc = useTranslations("common");
@@ -140,8 +142,15 @@ export function BillsSection({
           <ul className="list" aria-label={t("listLabel")}>
             {shown.map((row) => {
               const meta = metaOf(row);
+              const creditPay = onPayCredit && row.shown > 0
+                ? row.kind === "credit"
+                  ? { accountId: row.accountId, label: row.label, amount: row.shown }
+                  : row.kind === "plan" && row.creditAccountId
+                    ? { accountId: row.creditAccountId, label: row.label, amount: row.shown }
+                    : null
+                : null;
               return (
-                <li key={row.key}>
+                <li key={row.key} className={creditPay ? "tg-bill-item" : undefined}>
                   <ListRow
                     onClick={open(row)}
                     rowKey={row.key}
@@ -156,6 +165,16 @@ export function BillsSection({
                     }
                     amount={<KindAmount kind="plain" amount={row.shown} money={format.money} />}
                   />
+                  {creditPay && (
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn-sm tg-bill-pay"
+                      aria-label={t("payBillAria", { account: creditPay.label })}
+                      onClick={() => onPayCredit!(creditPay.accountId, creditPay.amount)}
+                    >
+                      {t("pay")}
+                    </button>
+                  )}
                 </li>
               );
             })}
