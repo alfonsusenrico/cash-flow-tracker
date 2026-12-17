@@ -31,7 +31,8 @@ object FinancialSourceRegistry {
         TargetApp("com.gopay.wallet", "GoPay", "GoPay, varian paket com.gopay.wallet", "gopay", 0xFF00AA13),
         TargetApp("com.shopeepay.id", "ShopeePay", "Dompet digital ShopeePay standalone", "shopeepay", 0xFFEE4D2D),
         TargetApp("com.shopee.id", "Shopee", "ShopeePay di aplikasi utama Shopee", "shopeepay", 0xFFEE4D2D),
-        TargetApp("com.stockbit.android", "Stockbit", "Transaksi saham & RDN Stockbit", "stockbit", 0xFF00C076)
+        TargetApp("com.stockbit.android", "Stockbit", "Transaksi saham & RDN Stockbit", "stockbit", 0xFF00C076),
+        TargetApp("com.bibit.bibitid", "Bibit", "Investasi reksa dana & auto-debit Bibit", "bibit", 0xFF00AB6B)
     )
 
     // Lowercase lookup map for case-insensitive matching

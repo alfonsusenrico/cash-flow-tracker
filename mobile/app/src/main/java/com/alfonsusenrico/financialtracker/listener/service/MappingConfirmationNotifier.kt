@@ -61,10 +61,13 @@ object MappingConfirmationNotifier {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Konfirmasi Rekening", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Meminta konfirmasi rekening yang diusulkan untuk notifikasi bank"
+                    lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
                 }
             )
         }
-        return manager.takeIf { it.areNotificationsEnabled() }
+        return manager.takeIf {
+            it.areNotificationsEnabled() && it.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
     }
 
     private fun openIntent(context: Context, row: RawNotificationEntity, eventId: String): PendingIntent {
@@ -91,6 +94,13 @@ object MappingConfirmationNotifier {
         val open = openIntent(context, row, eventId)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle("Konfirmasi rekening diperlukan")
+                    .build()
+            )
             .setContentTitle(content.title)
             .setContentText(problem ?: content.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(problem?.let { "$it\n${content.text}" } ?: content.text))

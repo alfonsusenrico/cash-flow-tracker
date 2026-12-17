@@ -264,12 +264,18 @@ class NotificationProcessor(private val context: Context) {
             return cleaned.ifBlank { "Refund" }
         }
 
+        private val MOVE_VERB_PATTERN = Regex("""\b(?:moved|memindahkan|dipindahkan)\b""", RegexOption.IGNORE_CASE)
+
+        private fun parseAmount(raw: String): Double? =
+            CaptureClassifier.parseIdrAmount(raw.trim().trimEnd('.', ','))?.toDouble()
+
         private fun sourceAccountForPackage(packageName: String): String = when {
             packageName.contains("shopee", ignoreCase = true) -> "ShopeePay"
             packageName.contains("gopay", ignoreCase = true) || packageName.contains("gojek", ignoreCase = true) -> "GoPay"
             packageName.contains("jago", ignoreCase = true) -> "Bank Jago"
             packageName.contains("bca", ignoreCase = true) -> "BCA"
             packageName.contains("stockbit", ignoreCase = true) -> "Stockbit"
+            packageName.contains("bibit", ignoreCase = true) -> "Bibit"
             else -> "Rekening"
         }
 
@@ -317,7 +323,7 @@ class NotificationProcessor(private val context: Context) {
         )
         val jagoDualMatch = jagoDualPocketRegex.find(text)
         if (jagoDualMatch != null) {
-            val amount = jagoDualMatch.groupValues[1].replace(".", "").replace(",", "").toDoubleOrNull()
+            val amount = parseAmount(jagoDualMatch.groupValues[1])
             val source = jagoDualMatch.groupValues[2].trim()
             val target = jagoDualMatch.groupValues[3].trim()
             return DetectionSummary(
@@ -338,9 +344,9 @@ class NotificationProcessor(private val context: Context) {
             """(?:You(?:'ve|\s+have)\s+moved|Kamu(?:\s+telah)?\s+memindahkan\s+)?(?:Rp|IDR)?\s*([\d\.,]+)(?:\s+has been moved|\s+telah dipindahkan)?\s+(?:out of(?:\s+your)?|keluar dari)\s+(.+?)\s+(?:Pocket|Kantong)""",
             RegexOption.IGNORE_CASE
         )
-        val jagoOutMatch = jagoOutPocketRegex.find(text)
+        val jagoOutMatch = if (MOVE_VERB_PATTERN.containsMatchIn(text)) jagoOutPocketRegex.find(text) else null
         if (jagoOutMatch != null) {
-            val amount = jagoOutMatch.groupValues[1].replace(".", "").replace(",", "").toDoubleOrNull()
+            val amount = parseAmount(jagoOutMatch.groupValues[1])
             val source = jagoOutMatch.groupValues[2].trim()
             return DetectionSummary(
                 isFinancial = true,
@@ -360,9 +366,9 @@ class NotificationProcessor(private val context: Context) {
             """(?:You(?:'ve|\s+have)\s+moved|Kamu(?:\s+telah)?\s+memindahkan\s+)?(?:Rp|IDR)?\s*([\d\.,]+)(?:\s+has been moved|\s+telah dipindahkan)?\s+(?:into(?:\s+your)?|ke dalam|ke)\s+(.+?)\s+(?:Pocket|Kantong)""",
             RegexOption.IGNORE_CASE
         )
-        val jagoInPocketMatch = jagoInPocketRegex.find(text)
+        val jagoInPocketMatch = if (MOVE_VERB_PATTERN.containsMatchIn(text)) jagoInPocketRegex.find(text) else null
         if (jagoInPocketMatch != null) {
-            val amount = jagoInPocketMatch.groupValues[1].replace(".", "").replace(",", "").toDoubleOrNull()
+            val amount = parseAmount(jagoInPocketMatch.groupValues[1])
             val target = jagoInPocketMatch.groupValues[2].trim()
             return DetectionSummary(
                 isFinancial = true,
@@ -377,15 +383,36 @@ class NotificationProcessor(private val context: Context) {
             )
         }
 
-        // 1d. Bank Jago Payment / Card Expense with pocket
+        // 1d. Bank Jago Outbound Transfer & Payment / Card Expense
         if (packageName.contains("jago", ignoreCase = true) && !hasRefundContext) {
+            val jagoTransferOutRegex = Regex(
+                """You(?:'ve|\s+have)\s+transferred\s+(?:Rp|IDR)\s*([\d\.,]+)\s+to\s+(.+?)(?:\.\s|\.$|\s+Need help|$)""",
+                RegexOption.IGNORE_CASE
+            )
+            val jagoTransferMatch = jagoTransferOutRegex.find(text)
+            if (jagoTransferMatch != null) {
+                val amount = parseAmount(jagoTransferMatch.groupValues[1])
+                val recipient = jagoTransferMatch.groupValues[2].trim().trimEnd('.')
+                return DetectionSummary(
+                    isFinancial = true,
+                    eventClass = "expense",
+                    expectedAmount = amount,
+                    expectedDirection = "out",
+                    expectedCounterparty = recipient.ifBlank { "Bank Jago" },
+                    labelNotes = "Transfer Keluar",
+                    sourceAccount = "Bank Jago",
+                    targetAccount = null,
+                    categoryName = "Transfer Keluar"
+                )
+            }
+
             val jagoPayWithPocketRegex = Regex(
                 """(?:You(?:'ve|\s+have)\s+(?:paid|spent)|Kamu(?:\s+telah)?\s+membayar|Payment of|Pembayaran sebesar)\s+(?:Rp|IDR)?\s*([\d\.,]+)\s+(?:to|at|ke)\s+(.+?)\s+(?:using|from|menggunakan|dari)\s+(?:your\s+)?(?:kantong\s+)?(.+?)(?:\s+(?:pocket|kantong))?(?:\s+was\s+successful|\s+berhasil|\.|\s*$)""",
                 RegexOption.IGNORE_CASE
             )
             val jagoPayPocketMatch = jagoPayWithPocketRegex.find(text)
             if (jagoPayPocketMatch != null) {
-                val amount = jagoPayPocketMatch.groupValues[1].replace(".", "").replace(",", "").toDoubleOrNull()
+                val amount = parseAmount(jagoPayPocketMatch.groupValues[1])
                 val merchantRaw = jagoPayPocketMatch.groupValues[2].trim()
                 val pocket = jagoPayPocketMatch.groupValues[3].trim()
                 val cleanMerchant = merchantRaw.replace(Regex("""(?i)\s*(?:Need help\?.*|Contact Tanya Jago.*|was successful|berhasil|\.).*$"""), "").trim()
@@ -409,7 +436,7 @@ class NotificationProcessor(private val context: Context) {
             )
             val jagoPaySimpleMatch = jagoPaySimpleRegex.find(text)
             if (jagoPaySimpleMatch != null) {
-                val amount = jagoPaySimpleMatch.groupValues[1].replace(".", "").replace(",", "").toDoubleOrNull()
+                val amount = parseAmount(jagoPaySimpleMatch.groupValues[1])
                 val merchantRaw = jagoPaySimpleMatch.groupValues[2].trim()
                 val cleanMerchant = merchantRaw.replace(Regex("""(?i)\s*(?:Need help\?.*|Contact Tanya Jago.*|was successful|berhasil|\.).*$"""), "").trim()
                 return DetectionSummary(
@@ -427,11 +454,11 @@ class NotificationProcessor(private val context: Context) {
         }
 
         // 2. Bank Jago incoming transfer: "Raka Purnama has sent Rp500.050 to you."
-        val jagoInboundRegex = Regex("""(.+?)\s+has sent Rp([\d\.]+)\s+to you""", RegexOption.IGNORE_CASE)
+        val jagoInboundRegex = Regex("""(.+?)\s+has sent (?:Rp|IDR)\s*([\d\.,]+)\s+to you""", RegexOption.IGNORE_CASE)
         val jagoInboundMatch = jagoInboundRegex.find(text)
         if (jagoInboundMatch != null) {
             val sender = jagoInboundMatch.groupValues[1].trim()
-            val amount = jagoInboundMatch.groupValues[2].replace(".", "").toDoubleOrNull()
+            val amount = parseAmount(jagoInboundMatch.groupValues[2])
             return DetectionSummary(
                 isFinancial = true,
                 eventClass = "income",
@@ -444,42 +471,69 @@ class NotificationProcessor(private val context: Context) {
             )
         }
 
-        // 3. GoPay outbound transfer: "Rp500.000 udah dikirim ke BCA RAKA PURNAMA."
-        val gopayOutRegex = Regex("""Rp([\d\.]+)\s+udah dikirim ke\s+(\w+)\s+(.+?)\.""", RegexOption.IGNORE_CASE)
-        val gopayOutMatch = gopayOutRegex.find(text)
-        if (gopayOutMatch != null) {
-            val amount = gopayOutMatch.groupValues[1].replace(".", "").toDoubleOrNull()
-            val bank = gopayOutMatch.groupValues[2].trim()
-            val recipient = gopayOutMatch.groupValues[3].trim()
-            return DetectionSummary(
-                isFinancial = true,
-                eventClass = "expense",
-                expectedAmount = amount,
-                expectedDirection = "out",
-                expectedCounterparty = "$bank $recipient",
-                labelNotes = "Transfer Keluar",
-                sourceAccount = "GoPay",
-                categoryName = "Transfer Keluar"
-            )
+        val isGoPayPackage = packageName.contains("gojek", ignoreCase = true) || packageName.contains("gopay", ignoreCase = true)
+        if (isGoPayPackage) {
+            // 3. GoPay outbound transfer: "Rp500.000 udah dikirim ke BCA RAKA PURNAMA."
+            val gopayOutRegex = Regex("""(?:Rp|IDR)\s*([\d\.,]+)\s+udah dikirim ke\s+(\w+)\s+(.+?)\.""", RegexOption.IGNORE_CASE)
+            val gopayOutMatch = gopayOutRegex.find(text)
+            if (gopayOutMatch != null) {
+                val amount = parseAmount(gopayOutMatch.groupValues[1])
+                val bank = gopayOutMatch.groupValues[2].trim()
+                val recipient = gopayOutMatch.groupValues[3].trim()
+                return DetectionSummary(
+                    isFinancial = true,
+                    eventClass = "expense",
+                    expectedAmount = amount,
+                    expectedDirection = "out",
+                    expectedCounterparty = "$bank $recipient",
+                    labelNotes = "Transfer Keluar",
+                    sourceAccount = "GoPay",
+                    categoryName = "Transfer Keluar"
+                )
+            }
+
+            // 4. GoPay inbound: "Anda telah menerima Tabungan by Jago sebanyak Rp500.000."
+            val gopayInRegex = Regex("""menerima\s+(.+?)\s+sebanyak\s+(?:Rp|IDR)\s*([\d\.,]+)""", RegexOption.IGNORE_CASE)
+            val gopayInMatch = gopayInRegex.find(text)
+            if (gopayInMatch != null) {
+                val source = gopayInMatch.groupValues[1].trim()
+                val amount = parseAmount(gopayInMatch.groupValues[2])
+                return DetectionSummary(
+                    isFinancial = true,
+                    eventClass = "income",
+                    expectedAmount = amount,
+                    expectedDirection = "in",
+                    expectedCounterparty = source,
+                    labelNotes = "Transfer Masuk",
+                    sourceAccount = "GoPay",
+                    targetAccount = null,
+                    categoryName = "Transfer Masuk"
+                )
+            }
         }
 
-        // 4. GoPay inbound: "Anda telah menerima Tabungan by Jago sebanyak Rp500.000."
-        val gopayInRegex = Regex("""menerima\s+(.+?)\s+sebanyak\s+Rp([\d\.]+)""", RegexOption.IGNORE_CASE)
-        val gopayInMatch = gopayInRegex.find(text)
-        if (gopayInMatch != null) {
-            val source = gopayInMatch.groupValues[1].trim()
-            val amount = gopayInMatch.groupValues[2].replace(".", "").toDoubleOrNull()
-            return DetectionSummary(
-                isFinancial = true,
-                eventClass = "income",
-                expectedAmount = amount,
-                expectedDirection = "in",
-                expectedCounterparty = source,
-                labelNotes = "Internal Movement",
-                sourceAccount = "GoPay",
-                targetAccount = null,
-                categoryName = "Internal Movement"
+        // 4b. myBCA RDN movements: "RDN earning of IDR 225,180.00 at Account Transfer category."
+        if (packageName.contains("bca", ignoreCase = true)) {
+            val bcaRdnRegex = Regex(
+                """\bRDN\s+(earning|spending)\s+of\s+(?:IDR|Rp)\s*([\d\.,]+)\s+at\s+(.+?)\s+category""",
+                RegexOption.IGNORE_CASE
             )
+            val bcaRdnMatch = bcaRdnRegex.find(text)
+            if (bcaRdnMatch != null) {
+                val isEarning = bcaRdnMatch.groupValues[1].equals("earning", ignoreCase = true)
+                val amount = parseAmount(bcaRdnMatch.groupValues[2])
+                val cat = bcaRdnMatch.groupValues[3].trim()
+                return DetectionSummary(
+                    isFinancial = true,
+                    eventClass = if (isEarning) "income" else "expense",
+                    expectedAmount = amount,
+                    expectedDirection = if (isEarning) "in" else "out",
+                    expectedCounterparty = "RDN BCA",
+                    labelNotes = cat,
+                    sourceAccount = "RDN BCA",
+                    categoryName = if (isEarning) "Transfer Masuk" else "Transfer Keluar"
+                )
+            }
         }
 
         // 5. BCA Mobile / myBCA Inbound
@@ -489,9 +543,7 @@ class NotificationProcessor(private val context: Context) {
         )
         val bcaInMatch = bcaInRegex.find(text)
         if (bcaInMatch != null) {
-            val amountRaw = bcaInMatch.groupValues[1].trim()
-            val noCents = amountRaw.replace(Regex("""[\.,]00$"""), "")
-            val amount = noCents.replace(".", "").replace(",", "").toDoubleOrNull()
+            val amount = parseAmount(bcaInMatch.groupValues[1])
             val sender = bcaInMatch.groupValues[2].trim().ifBlank { "BCA" }
             val cat = bcaInMatch.groupValues[3].trim()
             return DetectionSummary(
@@ -513,9 +565,7 @@ class NotificationProcessor(private val context: Context) {
         )
         val bcaOutMatch = bcaOutRegex.find(text)
         if (bcaOutMatch != null) {
-            val amountRaw = bcaOutMatch.groupValues[1].trim()
-            val noCents = amountRaw.replace(Regex("""[\.,]00$"""), "")
-            val amount = noCents.replace(".", "").replace(",", "").toDoubleOrNull()
+            val amount = parseAmount(bcaOutMatch.groupValues[1])
             val cat = bcaOutMatch.groupValues[2].trim()
             return DetectionSummary(
                 isFinancial = true,
@@ -530,11 +580,11 @@ class NotificationProcessor(private val context: Context) {
         }
 
         // 7. ShopeePay Inbound
-        val shopeeInRegex = Regex("""(.+?)\s+mengirimkan dana sebesar Rp([\d\.]+)\s+ke ShopeePay-mu""", RegexOption.IGNORE_CASE)
+        val shopeeInRegex = Regex("""(.+?)\s+mengirimkan dana sebesar (?:Rp|IDR)\s*([\d\.,]+)\s+ke ShopeePay-mu""", RegexOption.IGNORE_CASE)
         val shopeeInMatch = shopeeInRegex.find(text)
         if (shopeeInMatch != null) {
             val sender = shopeeInMatch.groupValues[1].trim()
-            val amount = shopeeInMatch.groupValues[2].replace(".", "").replace(",", "").toDoubleOrNull()
+            val amount = parseAmount(shopeeInMatch.groupValues[2])
             return DetectionSummary(
                 isFinancial = true,
                 eventClass = "income",
@@ -556,7 +606,7 @@ class NotificationProcessor(private val context: Context) {
         )
         val shopeeTopUpMatch = shopeeTopUpRegex.find(text)
         if (shopeeTopUpMatch != null) {
-            val amount = shopeeTopUpMatch.groupValues[1].replace(".", "").replace(",", "").toDoubleOrNull()
+            val amount = parseAmount(shopeeTopUpMatch.groupValues[1])
             return DetectionSummary(
                 isFinancial = true,
                 eventClass = "income",
@@ -569,6 +619,27 @@ class NotificationProcessor(private val context: Context) {
             )
         }
 
+        // 8a. Stockbit RDN deposit confirmation: "Dana kamu senilai Rp225,180 sudah dapat digunakan"
+        if (packageName.contains("stockbit", ignoreCase = true)) {
+            val stockbitDepositRegex = Regex(
+                """Dana kamu senilai\s+(?:Rp|IDR)\s*([\d\.,]+)\s+sudah dapat digunakan""",
+                RegexOption.IGNORE_CASE
+            )
+            val stockbitDepositMatch = stockbitDepositRegex.find(text) ?: stockbitDepositRegex.find(fullText)
+            if (stockbitDepositMatch != null) {
+                val amount = parseAmount(stockbitDepositMatch.groupValues[1])
+                return DetectionSummary(
+                    isFinancial = true,
+                    eventClass = "income",
+                    expectedAmount = amount,
+                    expectedDirection = "in",
+                    expectedCounterparty = "Stockbit RDN",
+                    labelNotes = "Transfer Masuk",
+                    sourceAccount = "RDN BCA",
+                    categoryName = "Transfer Masuk"
+                )
+            }
+        }
 
         // 8. Stockbit Stock Order Match (Buying / Selling)
         val stockbitRegex = Regex(
@@ -578,12 +649,9 @@ class NotificationProcessor(private val context: Context) {
         val stockbitMatch = stockbitRegex.find(text)
         if (stockbitMatch != null) {
             val action = stockbitMatch.groupValues[1].lowercase()
-            val lotsStr = stockbitMatch.groupValues[2].replace(".", "").replace(",", "")
             val symbol = stockbitMatch.groupValues[3].uppercase()
-            val priceStr = stockbitMatch.groupValues[4].replace(".", "").replace(",", "")
-
-            val lots = lotsStr.toDoubleOrNull() ?: 0.0
-            val price = priceStr.toDoubleOrNull() ?: 0.0
+            val lots = parseAmount(stockbitMatch.groupValues[2]) ?: 0.0
+            val price = parseAmount(stockbitMatch.groupValues[4]) ?: 0.0
             val totalAmount = lots * 100.0 * price
 
             val isBuy = action.startsWith("pembelian") || action.startsWith("beli")
@@ -604,11 +672,11 @@ class NotificationProcessor(private val context: Context) {
         }
 
         // 9. GoPay QRIS / Merchant Payment: "Kamu telah membayar Rp25.000 ke Kopi Kenangan" or "Pembayaran sebesar Rp25.000 ke ... berhasil"
-        if ((packageName.contains("gojek", ignoreCase = true) || packageName.contains("gopay", ignoreCase = true)) && !hasRefundContext) {
-            val gopayPayRegex = Regex("""(?:membayar|Pembayaran sebesar)\s+Rp([\d\.]+)\s+ke\s+(.+?)(?:\s+berhasil|\.|$)""", RegexOption.IGNORE_CASE)
+        if (isGoPayPackage && !hasRefundContext) {
+            val gopayPayRegex = Regex("""(?:membayar|Pembayaran sebesar)\s+(?:Rp|IDR)\s*([\d\.,]+)\s+ke\s+(.+?)(?:\s+berhasil|\.|$)""", RegexOption.IGNORE_CASE)
             val gopayPayMatch = gopayPayRegex.find(text)
             if (gopayPayMatch != null) {
-                val amount = gopayPayMatch.groupValues[1].replace(".", "").toDoubleOrNull()
+                val amount = parseAmount(gopayPayMatch.groupValues[1])
                 val merchant = gopayPayMatch.groupValues[2].trim()
                 return DetectionSummary(
                     isFinancial = true,

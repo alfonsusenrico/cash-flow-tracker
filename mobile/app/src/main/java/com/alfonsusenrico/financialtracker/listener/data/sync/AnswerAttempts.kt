@@ -19,6 +19,7 @@ object AnswerAttempts {
     const val SENDER = "sender"
     const val PURPOSE = "purpose"
     const val ACCOUNT = "account"
+    const val SOURCE_POCKET = "source_pocket"
 
     const val RECEIVED = "received"
     const val QUEUED = "queued"

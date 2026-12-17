@@ -14,7 +14,9 @@ import com.alfonsusenrico.financialtracker.listener.MainActivity
 import com.alfonsusenrico.financialtracker.listener.R
 import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEntity
 import com.alfonsusenrico.financialtracker.listener.data.network.model.IngestResultItem
+import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
 import com.alfonsusenrico.financialtracker.listener.data.sync.SourcePocketQuestions
+import com.alfonsusenrico.financialtracker.listener.receiver.SourcePocketAnswerReceiver
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -45,7 +47,7 @@ object SourcePocketConfirmationNotifier {
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun builder(context: Context, event: String, row: Long, question: String? = null) =
+    private fun builder(context: Context, event: String, row: Long, question: String? = null, silent: Boolean = ForegroundState.isForeground()) =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -53,22 +55,44 @@ object SourcePocketConfirmationNotifier {
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle("Konfirmasi sumber dana diperlukan").build())
             .setContentIntent(open(context, event, question, row))
             .setOnlyAlertOnce(true)
-            .setSilent(ForegroundState.isForeground())
+            .setSilent(silent)
             .setAutoCancel(false)
 
-    fun post(context: Context, row: RawNotificationEntity, item: IngestResultItem): Boolean {
+    fun post(context: Context, row: RawNotificationEntity, item: IngestResultItem, problem: String? = null): Boolean {
         if (!SourcePocketQuestions.valid(item)) return false
         val manager = manager(context) ?: return false
         val question = item.confirmation!!
         val event = item.eventId!!
         val amount = NumberFormat.getIntegerInstance(Locale("id", "ID")).format(question.amount)
         val text = "Rp $amount" + question.destinationLabel?.let { " ke $it" }.orEmpty()
-        val action = NotificationCompat.Action.Builder(0, "Pilih sumber dana", open(context, event, question.questionId, row.id))
-        if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+        val notification = builder(context, event, row.id, question.questionId, silent = problem != null || ForegroundState.isForeground())
+            .setContentTitle("Pilih sumber dana")
+            .setContentText(problem ?: text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(problem?.let { "$it\n$text" } ?: text))
+        val quick = SourcePocketQuestions.quickOptions(item)
+        val pairing = row.pairingContext ?: AppPreferences(context).pairingContext.takeIf { it.isNotBlank() }
+        if (quick.isNotEmpty() && pairing != null) {
+            for (choice in quick) {
+                val answerIntent = SourcePocketAnswerReceiver.intent(
+                    context, row.id, event, question.questionId!!, pairing, choice.id!!
+                )
+                val pending = PendingIntent.getBroadcast(
+                    context, 0, answerIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val action = NotificationCompat.Action.Builder(0, PurposeQuestionNotifier.actionLabel(choice.label!!), pending)
+                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+                notification.addAction(action.build())
+            }
+            val other = NotificationCompat.Action.Builder(0, "Pilih lain", open(context, event, question.questionId, row.id))
+            if (Build.VERSION.SDK_INT >= 31) other.setAuthenticationRequired(true)
+            notification.addAction(other.build())
+        } else {
+            val action = NotificationCompat.Action.Builder(0, "Pilih sumber dana", open(context, event, question.questionId, row.id))
+            if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+            notification.addAction(action.build())
+        }
         return try {
-            manager.notify(tag(event), id(event), builder(context, event, row.id, question.questionId)
-                .setContentTitle("Pilih sumber dana").setContentText(text)
-                .addAction(action.build()).build())
+            manager.notify(tag(event), id(event), notification.build())
             true
         } catch (_: RuntimeException) {
             false

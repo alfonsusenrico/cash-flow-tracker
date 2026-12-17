@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -25,7 +26,8 @@ object DirectSync {
     // Result checks after a submission, in seconds; about 2 minutes 15 seconds in total.
     val POLL_DELAYS_SECONDS = listOf(5L, 10L, 20L, 40L, 60L)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val job = SupervisorJob()
+    private val scope = CoroutineScope(job + Dispatchers.IO)
     private val running = AtomicBoolean(false)
     private val requestedAgain = AtomicBoolean(false)
 
@@ -38,10 +40,20 @@ object DirectSync {
                 while (requestedAgain.getAndSet(false)) {
                     runOnce(appContext)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Direct sync deferred: ${error.javaClass.simpleName}")
             } finally {
                 running.set(false)
             }
         }
+    }
+
+    internal fun cancelActive() {
+        requestedAgain.set(false)
+        job.cancelChildren()
+        running.set(false)
     }
 
     private suspend fun runOnce(context: Context) {

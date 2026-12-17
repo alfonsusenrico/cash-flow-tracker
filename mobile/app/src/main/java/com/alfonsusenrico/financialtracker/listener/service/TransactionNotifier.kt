@@ -73,6 +73,7 @@ object TransactionNotifier {
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
                     description = "Menampilkan konfirmasi saat transaksi baru tercatat"
+                    lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
                 }
                 manager.createNotificationChannel(channel)
             }
@@ -103,6 +104,13 @@ object TransactionNotifier {
 
             val appIconBitmap = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(
+                    NotificationCompat.Builder(context, CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle("Transaksi baru tercatat")
+                        .build()
+                )
                 .setContentTitle(title)
                 .setContentText(body)
                 .setSmallIcon(R.drawable.ic_notification)

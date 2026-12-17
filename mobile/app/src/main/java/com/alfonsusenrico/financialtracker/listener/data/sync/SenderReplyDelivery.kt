@@ -1,6 +1,7 @@
 package com.alfonsusenrico.financialtracker.listener.data.sync
 
 import android.content.Context
+import android.util.Log
 import com.alfonsusenrico.financialtracker.listener.data.db.AppDatabase
 import com.alfonsusenrico.financialtracker.listener.data.network.ApiClient
 import com.alfonsusenrico.financialtracker.listener.data.network.model.SenderConfirmRequest
@@ -12,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,7 +36,9 @@ class SenderReplyDelivery(
     private val pollDirect: () -> Unit = { DirectSync.trigger(context) }
 ) {
     companion object {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private const val TAG = "SenderReplyDelivery"
+        private val job = SupervisorJob()
+        private val scope = CoroutineScope(job + Dispatchers.IO)
         private val locks = ConcurrentHashMap<String, Mutex>()
 
         private fun lockFor(replyId: String): Mutex = locks.computeIfAbsent(replyId) { Mutex() }
@@ -43,8 +47,19 @@ class SenderReplyDelivery(
         fun trigger(context: Context, replyId: String) {
             val app = context.applicationContext
             scope.launch {
-                SenderReplyDelivery(app).deliver(replyId)
+                try {
+                    SenderReplyDelivery(app).deliver(replyId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // WorkManager remains the durable fallback; never leak uncaught IO exceptions.
+                    Log.w(TAG, "In-process reply delivery deferred: ${error.javaClass.simpleName}")
+                }
             }
+        }
+
+        internal fun cancelActive() {
+            job.cancelChildren()
         }
     }
 

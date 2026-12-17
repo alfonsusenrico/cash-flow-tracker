@@ -14,7 +14,8 @@ enum class ActivityFilter(val label: String, val byApp: Boolean = false) {
     BANK_JAGO("Bank Jago", byApp = true),
     GOPAY("GoPay", byApp = true),
     SHOPEEPAY("ShopeePay", byApp = true),
-    STOCKBIT("Stockbit", byApp = true);
+    STOCKBIT("Stockbit", byApp = true),
+    BIBIT("Bibit", byApp = true);
 
     /**
      * The rows of this filter. [visible] are the send rows that are neither ignored nor dismissed, as the
@@ -37,6 +38,7 @@ enum class ActivityFilter(val label: String, val byApp: Boolean = false) {
         GOPAY -> visible.filter { it.packageName.contains("gopay", ignoreCase = true) || it.packageName == "com.gojek.app" }
         SHOPEEPAY -> visible.filter { it.packageName.contains("shopee", ignoreCase = true) }
         STOCKBIT -> visible.filter { it.packageName.contains("stockbit", ignoreCase = true) }
+        BIBIT -> visible.filter { it.packageName.contains("bibit", ignoreCase = true) }
     }
 
     /**
