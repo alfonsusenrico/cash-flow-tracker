@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Credit Bills Beside Plans
-"Tagihan 30 hari" SHALL list unpaid credit bills from `GET /api/credit/bills` as "Tagihan {account}" with the due date and what is left. It SHALL mark them "sudah dihitung di Pengeluaran" ("already counted in Spending") and SHALL NOT add them to Terjadwal. A credit-bill plan SHALL show its full amount and the part counted elsewhere. Each unpaid credit-bill row SHALL offer a separate 1-click "Bayar" action that opens Perpindahan prefilled for that credit account and amount without nesting interactive elements.
+"Tagihan 30 hari" SHALL list unpaid credit bills from `GET /api/credit/bills` as "Tagihan {account}" with due date and amount left, marked "sudah dihitung di Pengeluaran" ("already counted in Spending") and excluded from Terjadwal. A credit-bill plan SHALL show its full amount and the part counted elsewhere. Each unpaid credit-bill row SHALL offer a separate sibling "Bayar" button opening Perpindahan prefilled for that account and amount.
 
 #### Scenario: Unpaid SPayLater bill
 - **GIVEN** `GET /api/credit/bills?from={today}&to={window_end}&status=open,upcoming,due_today,overdue` returns a bill with `account_name` "SPayLater", `due_date` 11 December and `left_to_pay` 434000, and no plan pays it
