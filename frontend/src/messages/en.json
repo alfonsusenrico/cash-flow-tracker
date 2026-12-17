@@ -1650,6 +1650,7 @@
     "auto_post_retired": "Plans no longer record transactions automatically.",
     "balance_check_not_liquid": "Only a bank account, an e-wallet or cash can be checked against its balance.",
     "balance_mismatch": "The recorded balance differs from the actual balance.",
+    "bibit_topup_review_required": "Bibit notification saved for review. Record it as an investment top-up so it is not counted as spending.",
     "broker_funding_missing": "The stock notification does not match a position or funding account. Check the investment account settings.",
     "broker_position_missing": "The stock notification does not match a position or funding account. Check the investment account settings.",
     "capture_answer_conflict": "This question already has another answer.",

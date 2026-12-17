@@ -27,6 +27,7 @@ SUPPORTED_PACKAGES = {
     "com.shopeepay.id": "shopeepay",
     "com.shopee.id": "shopeepay",
     "com.stockbit.android": "stockbit",
+    "com.bibit.bibitid": "bibit",
 }
 TEXT_FIELDS = ("title", "body_text", "big_text", "sub_text", "summary_text")
 MONEY_PATTERN = re.compile(r"\b(?:Rp\.?|IDR)\s*(-?\d[\d.,]*\d|-?\d)\b", re.I)
@@ -285,7 +286,7 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
         ignore_reason = "promotional_or_market"
     elif not recognised and idr_mentions and len(HEADLINE_AMOUNT_PATTERN.findall(text)) >= idr_mentions:
         ignore_reason = "headline_figures"
-    elif institution == "stockbit" and not recognised and not settled:
+    elif institution in {"stockbit", "bibit"} and not recognised and not settled:
         ignore_reason = "promotional_or_market"
     elif not recognised and not idr_mentions and not FOREIGN_CURRENCY_PATTERN.search(text):
         ignore_reason = "no_amount"
@@ -307,6 +308,10 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
     ):
         # Promotions and amount-less confirmations of an earlier transfer carry no ledger fact.
         status, error, ignore_reason = "ignored", None, "no_amount"
+    if status != "ignored" and institution == "bibit" and error is None:
+        # Hold settled Bibit alerts in Tinjau until real auto-topup wording is verified,
+        # so mutual-fund top-ups are never booked as ordinary spending.
+        error = "bibit_topup_review_required"
     needs_reading = False
     reading = None
     if status != "ignored" and (error == "settlement_unproven" or (error is None and not direction)):

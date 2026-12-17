@@ -45,6 +45,7 @@ class ErrorCode(StrEnum):
     AUTO_POST_RETIRED = "auto_post_retired"
     BALANCE_CHECK_NOT_LIQUID = "balance_check_not_liquid"
     BALANCE_MISMATCH = "balance_mismatch"
+    BIBIT_TOPUP_REVIEW_REQUIRED = "bibit_topup_review_required"
     BROKER_FUNDING_MISSING = "broker_funding_missing"
     BROKER_POSITION_MISSING = "broker_position_missing"
     CAPTURE_ANSWER_CONFLICT = "capture_answer_conflict"

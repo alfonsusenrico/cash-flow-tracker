@@ -45,8 +45,12 @@ MOVEMENT_FORMS = (
     ("top_up", re.compile(r"\btop ?up\b(?=.*\bke\b)")),
     ("transfer", re.compile(r"\bpindah(?:kan)?\b(?=.*\bke\b)")),
 )
+# Verbs that mean an own-account transfer only when the target after "ke" names an owned account.
+SOFT_TRANSFER_PATTERN = re.compile(r"\b(?:transfer(?!\s+masuk\b)|tf|geser)\b(?=.*\bke\b)")
+CREDIT_PAYMENT_VERBS = frozenset({"bayar", "byr", "lunasi"})
+PAYMENT_METHOD_MARKERS = frozenset({"pakai", "pake", "via", "dari"})
 # Words of a movement form, removed from the merchant phrase.
-MOVEMENT_WORDS = frozenset({"tarik", "setor", "isi", "saldo", "top", "up", "topup", "pindah", "pindahkan"})
+MOVEMENT_WORDS = frozenset({"tarik", "setor", "isi", "saldo", "top", "up", "topup", "pindah", "pindahkan", "transfer", "tf", "geser"})
 CASH_WORDS = frozenset({"tunai", "cash", "dompet"})
 INSTITUTION_WORDS = {"bca": "bca", "jago": "jago", "gopay": "gopay", "shopeepay": "shopeepay"}
 ROLE_MARKERS = {"dari": "source", "ke": "target"}
@@ -210,6 +214,9 @@ def account_phrases(accounts: dict[str, dict], aliases: list[dict]) -> list[tupl
         parent = accounts.get(str(account.get("parent_id") or ""))
         if parent:
             names.append(f"{parent['name']} {account['name']}")
+            parent_short = re.sub(r"^\s*bank\s+", "", parent["name"], flags=re.IGNORECASE).strip()
+            if parent_short and parent_short.casefold() != parent["name"].casefold():
+                names.append(f"{parent_short} {account['name']}")
         for name in names:
             words = tuple(word.casefold() for word in WORD_PATTERN.findall(normalize_text(name)))
             if words:
@@ -253,13 +260,14 @@ def find_mentions(
 
 def assign_roles(
     mentions: list[tuple[int, int, tuple[str, ...], str]], folded: list[str], kind: str | None, form: str | None,
-    accounts: dict[str, dict],
+    accounts: dict[str, dict], *, forced_target_index: int | None = None,
 ) -> tuple[AccountMention, ...]:
     """Roles of the mentions: "dari"/"ke" mark source and target; a movement form fills the rest."""
     marked = []
-    for first, _, candidates, word in mentions:
+    for index, (first, _, candidates, word) in enumerate(mentions):
         marker = folded[first - 1] if first > 0 else None
-        marked.append([ROLE_MARKERS.get(marker), candidates, word])
+        role = "target" if index == forced_target_index else ROLE_MARKERS.get(marker)
+        marked.append([role, candidates, word])
     if kind != "movement":
         return tuple(AccountMention(role or None, candidates, word) for role, candidates, word in marked)
     cash = cash_accounts(accounts)
@@ -303,8 +311,24 @@ def parse_capture(
                 used |= {index, index + 1}
     by_id = {str(row["id"]): row for row in accounts}
     mentions = find_mentions(words, used, by_id, aliases)
+    forced_target_index: int | None = None
+    if kind != "income" and form is None:
+        for index, (first, _, candidates, _) in enumerate(mentions):
+            if not candidates or not all(by_id.get(cid, {}).get("type") == "credit" for cid in candidates):
+                continue
+            prev1 = folded[first - 1] if first > 0 else None
+            prev2 = folded[first - 2] if first > 1 else None
+            if prev1 in PAYMENT_METHOD_MARKERS:
+                continue
+            if prev1 in CREDIT_PAYMENT_VERBS or (prev1 == "tagihan" and prev2 in CREDIT_PAYMENT_VERBS):
+                kind, kind_guess, form = "movement", "movement", "credit_payment"
+                forced_target_index = index
+                break
+    if kind != "income" and form is None and SOFT_TRANSFER_PATTERN.search(" ".join(folded_text.split())):
+        if any(first > 0 and folded[first - 1] == "ke" and candidates for first, _, candidates, _ in mentions):
+            kind, kind_guess, form = "movement", "movement", "transfer"
     mention_words = {index for first, last, _, _ in mentions for index in range(first, last + 1)}
-    roles = assign_roles(mentions, folded, kind or kind_guess, form, by_id)
+    roles = assign_roles(mentions, folded, kind or kind_guess, form, by_id, forced_target_index=forced_target_index)
     kept = [index for index in range(len(words)) if index not in used and index not in mention_words
             and folded[index] not in CONNECTORS]
     description = " ".join(words[index][0] for index in kept if not (form and folded[index] in MOVEMENT_WORDS))
