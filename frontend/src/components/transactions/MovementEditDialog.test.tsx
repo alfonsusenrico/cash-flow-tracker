@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import type { Language } from "@/i18n/language";
 import { renderWithIntl } from "@/lib/i18n/testing";
 import { configureApiMessages } from "@/lib/i18n/runtime";
@@ -140,6 +141,29 @@ describe("Ubah pindah saldo (D16)", () => {
     fireEvent.change(within(dialog).getByLabelText("Date and time"), { target: { value: "" } });
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Choose the time of the transfer");
+    expect(requests.some((request) => request.method === "PATCH")).toBe(false);
+  });
+
+  it("blocks over-balance edits beyond available plus already-taken funds while preserving typed digits", async () => {
+    accounts = [
+      { id: "bayar-kredit", name: "Bayar Kredit", type: "bank", balance: 30_000 },
+      { id: "spaylater", name: "SPayLater", type: "credit", balance: 0, credit_owed: 0 },
+    ];
+    const user = show(row({ id: "payment-1", movement_id: "payment-1", account_id: "bayar-kredit", transfer_target_account_id: "spaylater", amount: 470_000 }));
+    const dialog = await screen.findByRole("dialog", { name: "Ubah pindah saldo" });
+    const amountInput = within(dialog).getByRole("textbox", { name: "Nominal (IDR)" });
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Dari rekening" })).toHaveValue("bayar-kredit"));
+    // 30k remaining + 470k already taken = 500k available, so 470k leaves 30k and stays savable.
+    expect(within(dialog).getByText("Sisa setelahnya Rp 30.000")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeEnabled();
+
+    await user.clear(amountInput);
+    await user.type(amountInput, "550000");
+    expect(amountInput).toHaveValue("550.000");
+    expect(amountInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Melebihi saldo tersedia Rp 500.000 (kurang Rp 50.000).");
+    expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeDisabled();
+    expect((await axe(dialog)).violations).toEqual([]);
     expect(requests.some((request) => request.method === "PATCH")).toBe(false);
   });
 });

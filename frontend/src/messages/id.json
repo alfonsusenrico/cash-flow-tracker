@@ -3122,7 +3122,9 @@
       "creditError": "Tagihan kredit belum dapat dimuat.",
       "error": "Tagihan belum dapat dimuat.",
       "chargesError": "Tagihan yang terdeteksi belum dapat dimuat.",
-      "listLabel": "Tagihan berikutnya"
+      "listLabel": "Tagihan berikutnya",
+      "pay": "Bayar",
+      "payBillAria": "Bayar tagihan {account}"
     },
     "list": {
       "title": "Target tabungan",
@@ -3327,6 +3329,8 @@
       "saving": "Menyimpan…",
       "move": "Pindahkan saldo",
       "moving": "Memindahkan…",
+      "payBill": "Bayar tagihan",
+      "payingBill": "Membayar…",
       "retryUpload": "Coba unggah lagi"
     },
     "modes": {
@@ -3339,6 +3343,9 @@
       "amountTotal": "Total bayar (IDR)",
       "equals": "= {amount}",
       "quickAdd": "Tambah cepat",
+      "quickPick": "Pilih cepat",
+      "quickAll": "Semua",
+      "quickPercent": "{pct}%",
       "payFrom": "Bayar dari",
       "incomeTo": "Masuk ke",
       "whenToPay": "Kapan bayar",
@@ -3357,6 +3364,7 @@
       "goalNone": "Tidak dikaitkan",
       "name": "Nama transaksi (opsional)",
       "namePlaceholder": "Misalnya makan siang, kopi",
+      "billNamePlaceholder": "Misalnya bayar tagihan {account}",
       "note": "Catatan (opsional)",
       "notePlaceholder": "Misalnya acara komunitas",
       "receipt": "Bukti transaksi (opsional)",
@@ -3393,11 +3401,24 @@
       "overLimitToast": "Melewati limit {account}",
       "creditAccount": "rekening kredit"
     },
+    "balance": {
+      "available": "Saldo tersedia <amount></amount>",
+      "remaining": "Sisa setelahnya <amount></amount>",
+      "empty": "Saldo kosong. Pilih rekening lain atau isi saldo terlebih dahulu.",
+      "exceeds": "Melebihi saldo tersedia <available></available> (kurang <shortfall></shortfall>).",
+      "exceedsPlain": "Nominal melebihi saldo tersedia."
+    },
     "bill": {
       "meta": "Tagihan {account} <amount></amount> jatuh tempo {when}",
       "overdue": "Tagihan {account} <amount></amount> terlewat {date}",
       "none": "Tidak ada tagihan berjalan untuk {account}.",
       "payLeft": "Bayar sisa tagihan <amount></amount>",
+      "payMonth": "Bayar bulan ini · <amount></amount>",
+      "payAll": "Bayar semua utang · <amount></amount>",
+      "groupLabel": "Pilihan pembayaran tagihan",
+      "switchLegend": "Bayar tagihan kredit",
+      "switchHint": "Pembayaran tagihan kredit dicatat sebagai pindah saldo ke rekening kredit.",
+      "switchAction": "Bayar {account} (<amount></amount>)",
       "today": "hari ini",
       "tomorrow": "besok"
     },
@@ -3426,7 +3447,8 @@
     },
     "saved": {
       "transaction": "✓ Tersimpan!",
-      "transfer": "✓ Berhasil dipindahkan"
+      "transfer": "✓ Berhasil dipindahkan",
+      "billPaid": "✓ Tagihan dibayar"
     }
   }
 }

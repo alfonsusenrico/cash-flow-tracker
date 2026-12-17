@@ -12,7 +12,15 @@ import { useMoney } from "@/components/workspace/money";
 import { useToast } from "@/components/workspace/overlays";
 import { RadioSegments } from "@/components/workspace/primitives";
 import { api, ApiError, createMovement, uploadTransactionReceipt, type CreateMovementPayload } from "@/lib/api";
+import { liquidBalanceState } from "@/lib/accountBalance";
 import { defaultMovementTargetId, listCreditAccountChoices, listLiquidAccountChoices } from "@/lib/accountOptions";
+import {
+  pickDefaultExpenseAccount,
+  pickDefaultIncomeAccount,
+  pickDefaultMovementSource,
+  readCaptureAccountMemory,
+  rememberCaptureAccount,
+} from "@/lib/captureDefaults";
 import { useFormat } from "@/lib/format";
 import { KAKEIBO_PILLARS, type KakeiboPillar, pillarOrNeed } from "@/lib/kakeibo";
 import { movementFormSchema, type MovementIssueCode } from "@/lib/movementFormSchema";
@@ -22,6 +30,8 @@ import { NO_LINKS, ReimbursementLinksField, linksRequest } from "@/components/tr
 import { TagPicker } from "@/components/transactions/TagPicker";
 import { tagRequest, type TagChoice } from "@/lib/tags";
 import { formatNumberWithDots, localDatetimeToISO, stripGrouping, toDatetimeLocal } from "@/lib/utils";
+import { AmountQuickChips } from "./AmountQuickChips";
+import { BalanceStatusLine } from "./BalanceStatusLine";
 import { isExpression, parseAmountExpression } from "./amount";
 import { jakartaDate, jakartaToday } from "./creditTerms";
 import {
@@ -34,7 +44,6 @@ type FieldKey =
 type FieldErrors = Partial<Record<FieldKey, string>>;
 type Submission = { kind: "movement"; payload: CreateMovementPayload } | { kind: "transaction" };
 
-const QUICK_ADD = [10_000, 20_000, 50_000, 100_000, 500_000];
 const PILLAR_HELP = {
   need: "kakeibo.needHelp",
   want: "kakeibo.wantHelp",
@@ -74,15 +83,19 @@ function accountId(account: { id?: unknown; account_id?: unknown }): string {
   return String(account.id ?? account.account_id ?? "");
 }
 
+function creditOwedOf(account: any): number {
+  if (!account) return 0;
+  return typeof account.credit_owed === "number" ? account.credit_owed : Math.max(0, -(account.balance ?? 0));
+}
+
 function apiCode(failure: unknown): string | undefined {
   if (failure instanceof ApiError && typeof failure.detail === "object") return failure.detail.code;
   return undefined;
 }
 
 /**
- * "Catat transaksi" (apply-markas-catat D6 to D12): Pengeluaran, Pemasukan and Perpindahan with the 56 px amount,
- * "Tambah cepat", each mode's fields, the credit block under "Bayar dari" and the credit bill parts of Perpindahan.
- * Every request equals the former form's for the same input; an expense on a credit account adds `credit_terms`.
+ * "Catat transaksi": source-first Pengeluaran, Pemasukan, and Perpindahan with smart funded defaults,
+ * live inline liquid balance validation, balance-aware quick chips, and credit-bill repayment flow.
  */
 export function ManualView({
   active,
@@ -117,6 +130,8 @@ export function ManualView({
   const { showToast } = useToast();
   // The success pause outlives a fast unmount (navigation, tests); clearing it keeps setState off an unmounted form.
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userPickedAccountRef = useRef(false);
+  const userPickedSourceRef = useRef(Boolean(initialSourceAccountId));
   useEffect(() => () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
   }, []);
@@ -180,22 +195,53 @@ export function ManualView({
     () => (type === "movement" ? [] : categories.filter((category: any) => category.kind === type && !category.is_archived)),
     [categories, type],
   );
+  const owedCreditAccounts = useMemo(
+    () => creditAccounts.filter((account: any) => creditOwedOf(account) > 0),
+    [creditAccounts],
+  );
 
-  // The first account the form offers when none is chosen yet, as the former form did.
+  // Pick smart default account for expense/income when none is valid yet (remembered + skip Rp 0 on expense).
   useEffect(() => {
-    if (accountChoices.length > 0 && !accountChoices.some((account) => accountId(account) === selectedAccount)) {
-      setSelectedAccount(accountId(accountChoices[0]));
-    }
-  }, [accountChoices, selectedAccount]);
+    if (accountChoices.length === 0) return;
+    const valid = accountChoices.some((account) => accountId(account) === selectedAccount);
+    if (valid && (userPickedAccountRef.current || selectedAccount !== "")) return;
+    const memory = readCaptureAccountMemory();
+    const next = type === "income"
+      ? pickDefaultIncomeAccount(liquidAccounts, memory.income)
+      : pickDefaultExpenseAccount(liquidAccounts, activeAccounts, memory.expense);
+    setSelectedAccount(next || accountId(accountChoices[0]));
+  }, [accountChoices, activeAccounts, liquidAccounts, selectedAccount, type]);
 
+  // Pick smart default movement source (funded liquid account, or funding account covering a credit bill).
   useEffect(() => {
     if (liquidAccountIds.length === 0) return;
+    const effectiveTarget = targetId || initialTargetAccountId || "";
+    const effectiveTargetIsCredit = creditAccountIds.includes(effectiveTarget);
+    const targetAcc = effectiveTargetIsCredit ? activeAccounts.find((account: any) => accountId(account) === effectiveTarget) : null;
+    const creditNeeded = effectiveTargetIsCredit
+      ? (initialAmount && initialAmount > 0
+        ? initialAmount
+        : targetAcc?.next_due?.left_to_pay > 0
+          ? targetAcc.next_due.left_to_pay
+          : creditOwedOf(targetAcc) || null)
+      : initialAmount;
+    const memory = readCaptureAccountMemory();
     setSourceId((current) => {
-      if (movementAccountIds.includes(current)) return current;
-      if (initialSourceAccountId && movementAccountIds.includes(initialSourceAccountId)) return initialSourceAccountId;
-      return liquidAccountIds[0];
+      if (userPickedSourceRef.current && movementAccountIds.includes(current)) return current;
+      if (movementAccountIds.includes(current) && !effectiveTargetIsCredit) return current;
+      if (movementAccountIds.includes(current) && effectiveTargetIsCredit && current === memory.creditPaymentSource) return current;
+      return pickDefaultMovementSource({
+        liquidAccounts,
+        allAccounts: activeAccounts,
+        movementAccountIds,
+        initialSourceId: initialSourceAccountId,
+        targetId: effectiveTarget,
+        targetIsCredit: effectiveTargetIsCredit,
+        amount: creditNeeded,
+        memory,
+      });
     });
-  }, [initialSourceAccountId, liquidAccountIds, movementAccountIds]);
+  }, [activeAccounts, creditAccountIds, initialAmount, initialSourceAccountId, initialTargetAccountId, liquidAccountIds, liquidAccounts, movementAccountIds, targetId]);
 
   useEffect(() => {
     if (liquidAccountIds.length === 0) return;
@@ -220,7 +266,21 @@ export function ManualView({
   const creditAccount = accountIsCredit ? activeAccounts.find((account: any) => accountId(account) === selectedAccount) : null;
   const targetAccount = type === "movement" && targetIsCredit ? activeAccounts.find((account: any) => accountId(account) === targetId) : null;
   const nextBill = targetAccount?.next_due ?? null;
+  const targetCreditOwed = targetAccount ? creditOwedOf(targetAccount) : null;
   const showsAmountHint = isExpression(amountStr) && parsedAmount > 0;
+
+  const activeLiquidSourceId =
+    type === "movement"
+      ? (!sourceIsCredit ? sourceId : "")
+      : type === "expense" && !accountIsCredit
+        ? selectedAccount
+        : "";
+  const balanceState = useMemo(
+    () => (activeLiquidSourceId ? liquidBalanceState({ accountId: activeLiquidSourceId, accounts: activeAccounts, amount: parsedAmount }) : null),
+    [activeAccounts, activeLiquidSourceId, parsedAmount],
+  );
+  const hasBalanceError = Boolean(balanceState?.overBalance);
+  const showsBalanceLine = Boolean(balanceState?.isLiquid && balanceState.available !== null);
 
   const clearError = (field: FieldKey) => setFieldErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
 
@@ -251,7 +311,43 @@ export function ManualView({
       setSelectedGoalId("");
       setDebtRows([]);
     }
+    if (!userPickedAccountRef.current && nextType !== "movement") {
+      const memory = readCaptureAccountMemory();
+      const preferred = nextType === "income"
+        ? pickDefaultIncomeAccount(liquidAccounts, memory.income)
+        : pickDefaultExpenseAccount(liquidAccounts, activeAccounts, memory.expense);
+      if (preferred) setSelectedAccount(preferred);
+    }
     setKakeiboType("need");
+  };
+
+  const switchToCreditBillPayment = (creditAccountId: string, suggestedAmount: number) => {
+    setType("movement");
+    setSelectedCategory(null);
+    setOffsetCategoryId("");
+    setLinks(NO_LINKS);
+    setHasKakeiboOverride(false);
+    setSelectedGoalId("");
+    setDebtRows([]);
+    setFeeStr("");
+    setErr("");
+    setFieldErrors({});
+    setDetailsOpen(false);
+    setTargetId(creditAccountId);
+    if (suggestedAmount > 0) setAmountStr(formatNumberWithDots(String(suggestedAmount)));
+    if (!userPickedSourceRef.current) {
+      const chosenSource = pickDefaultMovementSource({
+        liquidAccounts,
+        allAccounts: activeAccounts,
+        movementAccountIds,
+        targetId: creditAccountId,
+        targetIsCredit: true,
+        amount: suggestedAmount,
+        memory: readCaptureAccountMemory(),
+      });
+      if (chosenSource) setSourceId(chosenSource);
+    }
+    window.setTimeout(() => document.getElementById(FIELD_ID.source)?.focus(), 0);
   };
 
   const mutation = useMutation({
@@ -305,6 +401,12 @@ export function ManualView({
       return { kind: "transaction" as const, transaction: created, receiptWarning: undefined };
     },
     onSuccess: (result) => {
+      if (result.kind === "movement" && sourceId && !sourceIsCredit) {
+        rememberCaptureAccount(targetIsCredit ? "creditPaymentSource" : "movementSource", sourceId);
+      } else if (result.kind === "transaction" && selectedAccount) {
+        if (type === "expense" && !accountIsCredit) rememberCaptureAccount("expense", selectedAccount);
+        else if (type === "income") rememberCaptureAccount("income", selectedAccount);
+      }
       setIsSuccess(true);
       for (const key of [queryKeys.pulse, queryKeys.accounts, queryKeys.insights, queryKeys.transactions.all, queryKeys.dashboard.all, queryKeys.goals, queryKeys.obligations]) {
         qc.invalidateQueries({ queryKey: key });
@@ -313,8 +415,8 @@ export function ManualView({
       if (result.kind === "transaction" && tags.length > 0) qc.invalidateQueries({ queryKey: queryKeys.tags.all });
       if (result.kind === "transaction" && result.transaction.over_limit) {
         // A purchase over the limit is saved; the owner is only told (add-credit-accounts D5).
-        const name = creditAccounts.find((account: any) => accountId(account) === selectedAccount)?.name;
-        showToast(t("credit.overLimitToast", { account: name ?? t("credit.creditAccount") }));
+        const accountName = creditAccounts.find((account: any) => accountId(account) === selectedAccount)?.name;
+        showToast(t("credit.overLimitToast", { account: accountName ?? t("credit.creditAccount") }));
       }
       if (result.kind === "transaction" && result.receiptWarning) {
         setIsSuccess(false);
@@ -350,6 +452,10 @@ export function ManualView({
     if (!movementAccountIds.includes(validation.data.sourceAccountId)) return fail("source", t("errors.sourceInactive"));
     if (!movementAccountIds.includes(validation.data.targetAccountId)) return fail("target", t("errors.targetInactive"));
     if (sourceIsCredit && targetIsCredit) return fail("target", t("errors.bothCredit"));
+    if (hasBalanceError) {
+      window.setTimeout(() => document.getElementById(FIELD_ID.amount)?.focus(), 0);
+      return;
+    }
     const fee = targetIsCredit && parsedFee > 0 ? parsedFee : null;
     if (fee !== null && fee > validation.data.amount) return fail("fee", t("errors.feeOverAmount"));
     mutation.mutate({
@@ -369,6 +475,10 @@ export function ManualView({
     if (!(savedTransactionId && receipt)) {
       if (parsedAmount <= 0) return fail("amount", amountStr.trim() ? t("errors.amountInvalid") : t("errors.amountRequired"));
       if (!selectedAccount) return fail("account", t("errors.accountRequired"));
+      if (hasBalanceError) {
+        window.setTimeout(() => document.getElementById(FIELD_ID.amount)?.focus(), 0);
+        return;
+      }
       if (!txDate) return fail("time", t("errors.timeRequired"));
       if (name.trim().length > 500) return fail("name", t("errors.noteTooLong"));
       if (note.trim().length > 500) return fail("note", t("errors.noteTooLong"));
@@ -400,11 +510,11 @@ export function ManualView({
     else submitTransaction();
   };
 
-  let label = type === "movement" ? t("manual.move") : t("manual.save");
-  if (isSuccess) label = type === "movement" ? t("saved.transfer") : t("saved.transaction");
-  else if (mutation.isPending) label = type === "movement" ? t("manual.moving") : t("manual.saving");
+  let label = type === "movement" ? (targetIsCredit ? t("manual.payBill") : t("manual.move")) : t("manual.save");
+  if (isSuccess) label = type === "movement" ? (targetIsCredit ? t("saved.billPaid") : t("saved.transfer")) : t("saved.transaction");
+  else if (mutation.isPending) label = type === "movement" ? (targetIsCredit ? t("manual.payingBill") : t("manual.moving")) : t("manual.saving");
   else if (savedTransactionId && receipt) label = t("manual.retryUpload");
-  const disabled = parsedAmount <= 0 || isSuccess || mutation.isPending;
+  const disabled = parsedAmount <= 0 || hasBalanceError || isSuccess || mutation.isPending;
   useEffect(() => {
     if (active) onFooter({ label, disabled });
   }, [active, disabled, label, onFooter]);
@@ -457,8 +567,8 @@ export function ManualView({
         placeholder="0"
         value={amountStr}
         readOnly={hasSelectedDebt}
-        aria-invalid={errorOf("amount") ? true : undefined}
-        aria-describedby={described("amount", showsAmountHint && "capture-amount-hint")}
+        aria-invalid={errorOf("amount") || hasBalanceError ? true : undefined}
+        aria-describedby={described("amount", showsAmountHint && "capture-amount-hint", showsBalanceLine && "capture-amount-balance")}
         onChange={(event) => {
           clearError("amount");
           const value = event.target.value;
@@ -468,6 +578,9 @@ export function ManualView({
       />
       {errorLine("amount")}
       {showsAmountHint && <p id="capture-amount-hint" className="hint tabular-nums">{t("fields.equals", { amount: format.money(parsedAmount) })}</p>}
+      {showsBalanceLine && (
+        <BalanceStatusLine id="capture-amount-balance" amount={parsedAmount} liquid={balanceState} money={money} />
+      )}
     </div>
   );
 
@@ -481,10 +594,15 @@ export function ManualView({
     </div>
   );
 
+  const namePlaceholder =
+    type === "movement" && targetIsCredit && billAccount
+      ? t("fields.billNamePlaceholder", { account: billAccount })
+      : t("fields.namePlaceholder");
+
   const nameField = (
     <div className="field">
       <label htmlFor={FIELD_ID.name}>{t("fields.name")}</label>
-      <input id={FIELD_ID.name} name="name" type="text" maxLength={500} autoComplete="off" placeholder={t("fields.namePlaceholder")} value={name}
+      <input id={FIELD_ID.name} name="name" type="text" maxLength={500} autoComplete="off" placeholder={namePlaceholder} value={name}
         aria-invalid={errorOf("name") ? true : undefined} aria-describedby={described("name")}
         onChange={(event) => { setName(event.target.value); clearError("name"); }} className="field-control" />
       {errorLine("name")}
@@ -518,8 +636,11 @@ export function ManualView({
   // "Bayar nanti" is not stored: it is on exactly when the chosen account is a credit account (ease-credit-entry D2).
   const offersPayLater = type === "expense" && creditAccounts.length > 0 && liquidAccounts.length > 0;
   const choosePayment = (later: boolean) => {
-    const next = later ? creditAccountIds[0] : liquidAccountIds[0];
+    const next = later
+      ? creditAccountIds[0]
+      : pickDefaultExpenseAccount(liquidAccounts, activeAccounts, readCaptureAccountMemory().expense);
     if (!next || later === accountIsCredit) return;
+    userPickedAccountRef.current = true;
     setSelectedAccount(next);
     clearError("account");
     // A debt is paid from cash; a credit purchase keeps no debt link (add-credit-accounts D7).
@@ -539,6 +660,7 @@ export function ManualView({
       <label htmlFor={FIELD_ID.account}>{type === "expense" ? t("fields.payFrom") : t("fields.incomeTo")}</label>
       <select id={FIELD_ID.account} name="account_id" value={selectedAccount} aria-invalid={errorOf("account") ? true : undefined} aria-describedby={described("account")}
         onChange={(event) => {
+          userPickedAccountRef.current = true;
           setSelectedAccount(event.target.value);
           clearError("account");
           if (isCreditId(event.target.value)) setDebtRows([]);
@@ -547,6 +669,39 @@ export function ManualView({
       </select>
       {errorLine("account")}
     </div>
+  );
+
+  const directionField = (
+    <fieldset className="field capture-direction">
+      <legend className="flabel">{t("fields.direction")}</legend>
+      <div className="capture-direction-row">
+        <select id={FIELD_ID.source} name="source_account_id" aria-label={t("fields.from")} value={sourceId}
+          aria-invalid={errorOf("source") ? true : undefined} aria-describedby={described("source")}
+          onChange={(event) => {
+            userPickedSourceRef.current = true;
+            setSourceId(event.target.value);
+            clearError("source");
+          }} className="field-control">
+          <option value="">{t("fields.chooseAccount")}</option>
+          <AccountSelectOptions labels={accountLabels} accounts={activeAccounts} formatBalance={formatBalance} allowParentSelection liquidOnly includeCredit />
+        </select>
+        <span className="capture-direction-arrow" aria-hidden="true">
+          <Icon name="arrowRight" className="h-4 w-4" />
+        </span>
+        <select id={FIELD_ID.target} name="target_account_id" aria-label={t("fields.to")} value={targetId}
+          aria-invalid={errorOf("target") ? true : undefined} aria-describedby={described("target")}
+          onChange={(event) => { setTargetId(event.target.value); clearError("target"); }} className="field-control">
+          <option value="">{t("fields.chooseAccount")}</option>
+          <AccountSelectOptions labels={accountLabels} accounts={activeAccounts} formatBalance={formatBalance} allowParentSelection
+            excludeAccountId={sourceId} liquidOnly includeCredit={!sourceIsCredit} />
+        </select>
+      </div>
+      {errorLine("source")}
+      {errorLine("target")}
+      {(liquidAccountIds.length === 0 || movementAccountIds.length < 2) && !errorOf("target") && (
+        <p className="hint">{t("hints.needAnotherAccount")}</p>
+      )}
+    </fieldset>
   );
 
   return (
@@ -562,27 +717,6 @@ export function ManualView({
         value={type}
         onChange={handleTypeChange}
       />
-
-      {amountField}
-
-      {type === "movement" && nextBill && nextBill.left_to_pay > 0 && (
-        <div className="quick-chips">
-          <button type="button" className="ws-btn" onClick={() => { setAmountStr(formatNumberWithDots(String(nextBill.left_to_pay))); clearError("amount"); }}>
-            {t.rich("bill.payLeft", { amount: maskedTag(money(nextBill.left_to_pay)) })}
-          </button>
-        </div>
-      )}
-
-      {!hasSelectedDebt && (
-        <div className="quick-chips" role="group" aria-label={t("fields.quickAdd")}>
-          {QUICK_ADD.map((increment) => (
-            <button key={increment} type="button" className="ws-btn tabular-nums"
-              onClick={() => { setAmountStr(formatNumberWithDots(String((parsedAmount || 0) + increment))); clearError("amount"); }}>
-              +{increment / 1_000}k
-            </button>
-          ))}
-        </div>
-      )}
 
       {type === "expense" && (
         <>
@@ -602,6 +736,33 @@ export function ManualView({
             </div>
           )}
           {accountField}
+        </>
+      )}
+      {type === "income" && accountField}
+      {type === "movement" && directionField}
+
+      {amountField}
+
+      {!hasSelectedDebt && (
+        <AmountQuickChips
+          mode={type}
+          parsedAmount={parsedAmount}
+          isLiquidSource={Boolean(balanceState?.isLiquid)}
+          spendableBalance={balanceState?.spendable ?? 0}
+          hasLiquidCap={showsBalanceLine}
+          disabled={mutation.isPending || isSuccess}
+          nextBillLeft={nextBill && nextBill.left_to_pay > 0 ? nextBill.left_to_pay : null}
+          totalCreditOwed={targetCreditOwed}
+          money={money}
+          onSetAmount={(next) => {
+            setAmountStr(formatNumberWithDots(String(next)));
+            clearError("amount");
+          }}
+        />
+      )}
+
+      {type === "expense" && (
+        <>
           {creditAccount && (
             <CreditTermsFields
               account={creditAccountFacts(creditAccount)}
@@ -677,6 +838,28 @@ export function ManualView({
                     }} />
                 </div>
               )}
+              {!accountIsCredit && owedCreditAccounts.length > 0 && (
+                <fieldset className="capture-credit-switch">
+                  <legend>{t("bill.switchLegend")}</legend>
+                  <p className="hint">{t("bill.switchHint")}</p>
+                  <div className="quick-chips">
+                    {owedCreditAccounts.map((creditAcc: any) => {
+                      const cid = accountId(creditAcc);
+                      const dueAmount = creditAcc.next_due?.left_to_pay > 0 ? creditAcc.next_due.left_to_pay : creditOwedOf(creditAcc);
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          className="ws-btn tabular-nums"
+                          onClick={() => switchToCreditBillPayment(cid, dueAmount)}
+                        >
+                          {t.rich("bill.switchAction", { account: String(creditAcc.name ?? ""), amount: maskedTag(money(dueAmount)) })}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
               {nameField}
               {noteField}
               {tagField}
@@ -688,7 +871,6 @@ export function ManualView({
 
       {type === "income" && (
         <>
-          {accountField}
           <div className="field">
             <label htmlFor="capture-category">{t("fields.incomeCategory")}</label>
             <select id="capture-category" name="category_id" value={selectedCategory || ""} onChange={(event) => handleCategoryChange(event.target.value || null)} className="field-control">
@@ -721,32 +903,6 @@ export function ManualView({
 
       {type === "movement" && (
         <>
-          <fieldset className="field capture-direction">
-            <legend className="flabel">{t("fields.direction")}</legend>
-            <div className="capture-direction-row">
-              <select id={FIELD_ID.source} name="source_account_id" aria-label={t("fields.from")} value={sourceId}
-                aria-invalid={errorOf("source") ? true : undefined} aria-describedby={described("source")}
-                onChange={(event) => { setSourceId(event.target.value); clearError("source"); }} className="field-control">
-                <option value="">{t("fields.chooseAccount")}</option>
-                <AccountSelectOptions labels={accountLabels} accounts={activeAccounts} formatBalance={formatBalance} allowParentSelection liquidOnly includeCredit />
-              </select>
-              <span className="capture-direction-arrow" aria-hidden="true">
-                <Icon name="arrowRight" className="h-4 w-4" />
-              </span>
-              <select id={FIELD_ID.target} name="target_account_id" aria-label={t("fields.to")} value={targetId}
-                aria-invalid={errorOf("target") ? true : undefined} aria-describedby={described("target")}
-                onChange={(event) => { setTargetId(event.target.value); clearError("target"); }} className="field-control">
-                <option value="">{t("fields.chooseAccount")}</option>
-                <AccountSelectOptions labels={accountLabels} accounts={activeAccounts} formatBalance={formatBalance} allowParentSelection
-                  excludeAccountId={sourceId} liquidOnly includeCredit={!sourceIsCredit} />
-              </select>
-            </div>
-            {errorLine("source")}
-            {errorLine("target")}
-            {(liquidAccountIds.length === 0 || movementAccountIds.length < 2) && !errorOf("target") && (
-              <p className="hint">{t("hints.needAnotherAccount")}</p>
-            )}
-          </fieldset>
           {targetIsCredit && (
             <div className="field">
               <label htmlFor={FIELD_ID.fee}>{t("fields.fee")}</label>

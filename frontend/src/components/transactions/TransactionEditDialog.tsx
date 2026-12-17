@@ -4,11 +4,13 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { AccountSelectOptions } from "@/components/ui/AccountSelectOptions";
+import { BalanceStatusLine } from "@/components/capture/BalanceStatusLine";
 import { DebtAllocationEditor, allocationIssue, totalDebtPayments, type DebtAllocationValue } from "@/components/ui/DebtAllocationEditor";
 import { useMoney } from "@/components/workspace/money";
 import { RadioSegments } from "@/components/workspace/primitives";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { api, uploadTransactionReceipt } from "@/lib/api";
+import { creditLimitState, liquidBalanceState, resolveEffectiveAccount } from "@/lib/accountBalance";
 import { isCreditAccountChoice } from "@/lib/accountOptions";
 import { useFormat } from "@/lib/format";
 import { canConvertExpenseToTopup } from "@/lib/investmentTopups";
@@ -134,6 +136,24 @@ export function TransactionEditDialog({
   const convertible = canConvertExpenseToTopup(tx, accounts);
   const creditPurchase = kind === "expense" && onCredit;
   const chosenCount = plan === "1" ? 1 : plan === "other" ? Number(otherCount) : Number(plan);
+  const parsedAmount = Number(stripGrouping(amount)) || 0;
+  const originalEffective = resolveEffectiveAccount(tx.account_id, accounts);
+  const currentEffective = resolveEffectiveAccount(accountId, accounts);
+  const sameDebitAccount =
+    tx.type === "expense" &&
+    Boolean(originalEffective && currentEffective && String(originalEffective.id ?? originalEffective.account_id) === String(currentEffective.id ?? currentEffective.account_id));
+  const alreadyTaken = sameDebitAccount ? tx.amount : 0;
+  const balanceState =
+    kind === "expense" && !onCredit
+      ? liquidBalanceState({ accountId, accounts, amount: parsedAmount, alreadyTaken })
+      : null;
+  const selectedCreditAccount = creditPurchase ? accounts.find((account) => String(account.id) === accountId) : null;
+  const limitState = creditPurchase ? creditLimitState({ account: selectedCreditAccount, amount: parsedAmount, alreadyTaken }) : null;
+  const hasBalanceError = Boolean(balanceState?.overBalance);
+  const showsBalanceLine = Boolean(
+    (balanceState?.isLiquid && balanceState.available !== null) ||
+    (limitState?.hasLimit && limitState.limitLeft !== null),
+  );
 
   const fail = (message: string, fieldId?: string) => {
     setError(message);
@@ -242,6 +262,10 @@ export function TransactionEditDialog({
         return;
       }
     }
+    if (hasBalanceError) {
+      window.setTimeout(() => document.getElementById("tx-edit-amount")?.focus(), 0);
+      return;
+    }
     if (creditPurchase && plan === "other" && (!Number.isInteger(chosenCount) || chosenCount < MIN_INSTALLMENTS || chosenCount > MAX_INSTALLMENTS)) {
       fail(t("errors.creditCountRange"), "tx-edit-credit-count");
       return;
@@ -279,7 +303,7 @@ export function TransactionEditDialog({
   const footer = (
     <>
       <button type="button" className="ws-btn" onClick={onClose}>{terms("common.cancel")}</button>
-      <button type="submit" form={FORM_ID} className="ws-btn ws-btn-ink" disabled={save.isPending}>
+      <button type="submit" form={FORM_ID} className="ws-btn ws-btn-ink" disabled={save.isPending || hasBalanceError}>
         {save.isPending ? t("saving") : t("save")}
       </button>
     </>
@@ -296,15 +320,6 @@ export function TransactionEditDialog({
         </div>
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="tx-edit-amount">{debtLinked ? t("total") : t("amount")}</label>
-            <input id="tx-edit-amount" type="text" inputMode="numeric" required value={amount} readOnly={debtLinked}
-              onChange={(event) => setAmount(formatNumberWithDots(event.target.value))} className="field-control tabular-nums" />
-          </div>
-          <div className="field">
-            <label htmlFor="tx-edit-date">{t("date")}</label>
-            <input id="tx-edit-date" type="datetime-local" step={1} required value={date} onChange={(event) => setDate(event.target.value)} className="field-control" />
-          </div>
-          <div className="field">
             <label htmlFor="tx-edit-account">{kind === "expense" ? t("payFrom") : t("paidInto")}</label>
             <select id="tx-edit-account" required value={accountId} className="field-control" onChange={(event) => {
               setAccountId(event.target.value);
@@ -316,6 +331,34 @@ export function TransactionEditDialog({
             }}>
               <AccountSelectOptions labels={accountLabels} accounts={accounts} formatBalance={money} allowParentSelection={true} liquidOnly includeCredit={offerCredit} />
             </select>
+          </div>
+          <div className="field">
+            <label htmlFor="tx-edit-amount">{debtLinked ? t("total") : t("amount")}</label>
+            <input
+              id="tx-edit-amount"
+              type="text"
+              inputMode="numeric"
+              required
+              value={amount}
+              readOnly={debtLinked}
+              aria-invalid={hasBalanceError ? true : undefined}
+              aria-describedby={showsBalanceLine ? "tx-edit-amount-balance" : undefined}
+              onChange={(event) => setAmount(formatNumberWithDots(event.target.value))}
+              className="field-control tabular-nums"
+            />
+            {showsBalanceLine && (
+              <BalanceStatusLine
+                id="tx-edit-amount-balance"
+                amount={parsedAmount}
+                liquid={balanceState}
+                credit={limitState}
+                money={money}
+              />
+            )}
+          </div>
+          <div className="field">
+            <label htmlFor="tx-edit-date">{t("date")}</label>
+            <input id="tx-edit-date" type="datetime-local" step={1} required value={date} onChange={(event) => setDate(event.target.value)} className="field-control" />
           </div>
           <div className="field">
             <label htmlFor="tx-edit-category">{t("category")}</label>

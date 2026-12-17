@@ -86,6 +86,15 @@ export default function CaptureDialog({ request, onClose }: { request: CaptureRe
     </>
   );
 
+  const initialManualFocus =
+    request.view === "manual" &&
+    request.mode === "movement" &&
+    request.targetAccountId &&
+    request.amount &&
+    !request.sourceAccountId
+      ? "#capture-source"
+      : "#capture-amount";
+
   return (
     <ShellDialog
       open
@@ -97,7 +106,7 @@ export default function CaptureDialog({ request, onClose }: { request: CaptureRe
       className="capture-dialog"
       footer={footer}
       focusTitle={phone}
-      initialFocus={request.view === "sentence" ? "[data-capture-field]" : "#capture-amount"}
+      initialFocus={request.view === "sentence" ? "[data-capture-field]" : initialManualFocus}
     >
       {sentenceVisited && (
         <SentenceView active={view === "sentence"} formId={sentenceFormId} onFooter={setSentenceFooter} onReading={onReading} onRecorded={onClose} />

@@ -29,6 +29,8 @@ export type BillRow =
       counted: number;
       /** The part of a credit-bill plan already in Pengeluaran; 0 for every other plan. */
       countedElsewhere: number;
+      /** Linked credit account when this plan pays a credit bill, else null. */
+      creditAccountId: string | null;
       status: BillStatus;
     }
   | {
@@ -71,6 +73,7 @@ export function billRows(lines: PlanLine[], charges: DetectedCharge[], today: st
     shown: line.plan_amount ?? line.amount,
     counted: line.amount,
     countedElsewhere: line.counted_elsewhere ?? 0,
+    creditAccountId: line.credit_account_id ?? null,
     status: statusOf(line.due_date, line.overdue, today),
   }));
   const detected: BillRow[] = charges

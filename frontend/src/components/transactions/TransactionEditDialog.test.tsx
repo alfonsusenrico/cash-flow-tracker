@@ -348,4 +348,43 @@ describe("Ubah transaksi with tags (transaction-tags D2)", () => {
     await waitFor(() => expect(field).toHaveAccessibleDescription(/Satu transaksi paling banyak 10 tag/));
     expect(field).toHaveAttribute("aria-invalid", "true");
   });
+
+  it("enforces live liquid balance parity (alreadyTaken) and keeps credit over-limit warning non-blocking", async () => {
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path === "/accounts") {
+        return {
+          accounts: [
+            { id: "jago", name: "Jago", type: "bank", balance: -20_000 },
+            { id: "spaylater", name: "SPayLater", type: "credit", balance: -900_000, credit_owed: 900_000, credit_limit: 1_000_000, limit_left: 100_000 },
+          ],
+        };
+      }
+      if (path === "/categories" || path === "/goals" || path === "/obligations") return { categories: [], goals: [], obligations: [] };
+      if (path === "/tags?include_archived=0") return { ok: true, tags: [] };
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    const user = userEvent.setup();
+    renderDialog(row({ account_id: "jago", amount: 120_000 }));
+    const dialog = await screen.findByRole("dialog", { name: "Ubah transaksi" });
+    const amountInput = within(dialog).getByRole("textbox", { name: "Nominal (IDR)" });
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Bayar dari" })).toHaveValue("jago"));
+    // Negative post-notification account (-20k + 120k alreadyTaken = 100k): unchanged 120k stays allowed.
+    expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeEnabled();
+
+    // Raising the debit above alreadyTaken (120k) when available is 100k is blocked inline.
+    await user.clear(amountInput);
+    await user.type(amountInput, "130000");
+    expect(amountInput).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Melebihi saldo tersedia Rp 100.000 (kurang Rp 30.000).");
+    expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeDisabled();
+    expect((await axe(dialog)).violations).toEqual([]);
+    expect(api.patch).not.toHaveBeenCalled();
+
+    // Switching to credit shows non-blocking over-limit warning and re-enables saving.
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Bayar dari" }), "spaylater");
+    expect(within(dialog).getByText("Melewati limit Rp 30.000")).toHaveClass("c-warning");
+    expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeEnabled();
+    await user.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/transactions/tx-1", expect.objectContaining({ account_id: "spaylater", amount: 130_000 })));
+  });
 });

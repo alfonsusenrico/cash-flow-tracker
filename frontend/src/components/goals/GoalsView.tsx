@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AccountDetailDialog } from "@/components/accounts/AccountDetailDialog";
 import { Icon } from "@/components/ui/Icon";
-import { PageActions, type PageMoreAction } from "@/components/workspace/context";
+import { PageActions, WorkspaceContext, type PageMoreAction } from "@/components/workspace/context";
 import { replaceSearch } from "@/lib/urlState";
 import type { ExpensePlanDraft } from "@/types/recurring";
 import { BillsSection } from "./BillsSection";
@@ -40,6 +40,7 @@ export function GoalsView() {
   const t = useTranslations("goals");
   const pathname = usePathname();
   const search = useSearchParams();
+  const openMovementCapture = useContext(WorkspaceContext)?.openMovementCapture;
   const data = useGoalData();
   const [plans, setPlans] = useState<PlansState | null>(null);
   const [newGoal, setNewGoal] = useState<{ emergency: boolean } | null>(null);
@@ -158,6 +159,7 @@ export function GoalsView() {
             onOpenPlan={(planId) => showPlans({ planId })}
             onOpenDraft={(expenseDraft) => showPlans({ expenseDraft })}
             onOpenCredit={showCredit}
+            onPayCredit={openMovementCapture ? (accountId, amount) => openMovementCapture({ targetAccountId: accountId, amount }) : undefined}
           />
           <GoalsSection data={data} onOpen={showGoal} onAdd={() => addGoal()} />
         </div>
