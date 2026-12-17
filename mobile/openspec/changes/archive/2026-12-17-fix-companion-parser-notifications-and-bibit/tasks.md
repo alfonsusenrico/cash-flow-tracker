@@ -19,6 +19,6 @@
   - Evidence: Root cause documented in `verification.md`; repeated `./gradlew --no-daemon testDebugUnitTest --tests "*.PurposeQuestionUiTest"` passes consistently.
 - [x] 3.2 Run full `./gradlew --no-daemon testDebugUnitTest`, `./gradlew --no-daemon lintDebug`, `./gradlew --no-daemon assembleDebug`, `openspec validate --all --strict` (in `mobile/`), and `git diff --check`, recording results in `verification.md`.
   - Evidence: `mobile/openspec/changes/fix-companion-parser-notifications-and-bibit/verification.md`.
-- [ ] 3.3 Perform change review, present verification proof for owner acceptance, archive the OpenSpec change, and push branch `fix/companion-parser-and-notifications` (never approving or merging).
+- [x] 3.3 Perform change review, present verification proof for owner acceptance, archive the OpenSpec change, and push branch `fix/companion-parser-and-notifications` (never approving or merging).
   - Evidence: Clean `git status`, archived change under `mobile/openspec/changes/archive/`, pushed branch reported to owner.
 - Expected Result: Verified, archived Batch 1B mobile branch ready for owner review, merge, and signed `android-v2.4.9` release.
