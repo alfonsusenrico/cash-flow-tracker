@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import settings
+from app.core.log_setup import configure_logging
 from app.db.pool import close_db_pool, db_conn, open_db_pool
 from app.errors import ErrorCode, error_detail
 from app.i18n import current_language
@@ -181,6 +182,7 @@ async def _movement_repair_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configure_logging()
     open_db_pool()
     try:
         reclassify_review_noise()

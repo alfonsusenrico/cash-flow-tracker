@@ -300,3 +300,11 @@ def test_v49_runs_twice_on_a_database_with_events(client, notification_owner):
         row = conn.execute("SELECT test_session_id, test_case FROM notification_events WHERE user_id = %s",
                            (notification_owner["user_id"],)).fetchone()
     assert (row["test_session_id"], row["test_case"]) == (None, None)
+
+
+def test_a_one_time_code_is_not_stored_during_a_session(client, notification_owner):
+    add_session(notification_owner)
+    response = ingest(client, event("Kode OTP 123456 untuk transaksi Rp50.000. Jangan berikan ke siapa pun", MYBCA, 0))
+    [result] = response["results"]
+    assert (result["status"], result["error_code"], response["inserted"]) == ("ignored", "test_session", 0)
+    assert tagged_events(notification_owner) == []

@@ -210,6 +210,7 @@
     "unsupported_seen_twice": "This notification cannot be recorded separately.",
     "event_not_found": "Notification event not found",
     "event_not_retryable": "Only unresolved notifications can be retried",
+    "event_not_dismissable": "Only unresolved notifications can be dismissed",
     "event_not_recordable": "Only unresolved notifications can be recorded manually",
     "ai_unavailable": "AI processing unavailable",
     "alias_not_found": "Alias not found",

@@ -1,19 +1,19 @@
 import type { SuggestionGroup, SuggestionList } from "@/lib/historySuggestions";
-import type { AmbiguousItem, AwaitingItem, PurposeQuestionEntry, ReviewGroup, ReviewQueue, SeenTwiceItem } from "@/lib/review";
+import type { AmbiguousItem, AwaitingItem, HeldNotification, PurposeQuestionEntry, ReviewGroup, ReviewQueue, SeenTwiceItem } from "@/lib/review";
 
 /**
  * Tinjau's folders and items, derived from the existing queue and suggestion responses
- * (redesign-review-triage D1, D2, D6, D7). Counts are rows, so the three needed folders add up to the
+ * (redesign-review-triage D1, D2, D6, D7). Counts are rows, so the needed folders add up to the
  * badge's `attention`; positions count items. Labels come from the `review` catalogue (apply-markas-tinjau D18).
  */
 
-export type NeededFolder = "apa" | "jawab" | "pindah";
-export type OptionalFolder = "saran" | "otomatis" | "dua" | "lewat";
+export type NeededFolder = "apa" | "jawab" | "pindah" | "catat";
+export type OptionalFolder = "saran" | "otomatis" | "dua" | "lewat" | "tunggu";
 export type FolderKey = "semua" | NeededFolder | OptionalFolder;
 
-export const NEEDED_FOLDERS: readonly NeededFolder[] = ["apa", "jawab", "pindah"];
-export const OPTIONAL_FOLDERS: readonly OptionalFolder[] = ["otomatis", "saran", "dua", "lewat"];
-export const FOLDER_PARAMS: readonly FolderKey[] = ["apa", "jawab", "pindah", "saran", "otomatis", "dua", "lewat"];
+export const NEEDED_FOLDERS: readonly NeededFolder[] = ["apa", "jawab", "pindah", "catat"];
+export const OPTIONAL_FOLDERS: readonly OptionalFolder[] = ["otomatis", "saran", "dua", "lewat", "tunggu"];
+export const FOLDER_PARAMS: readonly FolderKey[] = ["apa", "jawab", "pindah", "catat", "saran", "otomatis", "dua", "lewat", "tunggu"];
 
 export function isOptionalFolder(folder: FolderKey): folder is OptionalFolder {
   return (OPTIONAL_FOLDERS as readonly string[]).includes(folder);
@@ -21,7 +21,7 @@ export function isOptionalFolder(folder: FolderKey): folder is OptionalFolder {
 
 /**
  * The Transaksi drawer for a row of Tinjau; closing it returns to the same item (redesign-transactions-workspace
- * D14). Only the five folder parameters travel, never "semua".
+ * D14). Only the folder parameters travel, never "semua".
  */
 export function transaksiHref(transactionId: string, folder?: FolderKey | null): string {
   const back = folder && FOLDER_PARAMS.includes(folder) ? `&folder=${folder}` : "";
@@ -34,11 +34,13 @@ export type TriageItem =
   | { kind: "awaiting"; id: string; folder: "pindah"; transactionIds: string[]; item: AwaitingItem }
   | { kind: "ambiguous"; id: string; folder: "pindah"; transactionIds: string[]; item: AmbiguousItem }
   | { kind: "suggestion"; id: string; folder: "saran"; transactionIds: string[]; group: SuggestionGroup }
-  | { kind: "seen_twice"; id: string; folder: "dua" | "lewat"; transactionIds: string[]; item: SeenTwiceItem };
+  | { kind: "seen_twice"; id: string; folder: "dua" | "lewat"; transactionIds: string[]; item: SeenTwiceItem }
+  /** A held notification has no transaction, so no transaction link can name it. */
+  | { kind: "held"; id: string; folder: "catat" | "tunggu"; transactionIds: string[]; item: HeldNotification };
 
 export interface Triage {
   folders: Record<NeededFolder | OptionalFolder, TriageItem[]>;
-  /** Rows per folder: the needed three add up to `attention` when nothing is truncated. */
+  /** Rows per folder: the needed ones add up to `attention` when nothing is truncated. */
   counts: Record<NeededFolder | OptionalFolder, number>;
   /** Automatic rows that sit in mixed "Perlu jawaban" groups (D1). */
   autoInMixedGroups: number;
@@ -74,17 +76,25 @@ export function buildTriage(queue: ReviewQueue, suggestions?: SuggestionList | n
     kind: "seen_twice", id: `l:${item.event_id}`, folder: "lewat",
     transactionIds: item.kept ? [item.kept.transaction_id] : [], item,
   }));
+  const heldItem = (item: HeldNotification): TriageItem => ({
+    kind: "held", id: `h:${item.event_id}`, folder: item.retrying ? "tunggu" : "catat", transactionIds: [], item,
+  });
+  const held = queue.held ?? [];
+  const catat = held.filter((item) => !item.retrying).map(heldItem);
+  const tunggu = held.filter((item) => item.retrying).map(heldItem);
   const neededGroups = jawab.map((item) => (item as Extract<TriageItem, { kind: "group" }>).group);
   return {
-    folders: { apa, jawab, pindah, saran, otomatis, dua, lewat },
+    folders: { apa, jawab, pindah, catat, saran, otomatis, dua, lewat, tunggu },
     counts: {
       apa: apa.length,
       jawab: neededGroups.reduce((sum, group) => sum + group.needs_review_count, 0),
       pindah: pindah.length,
+      catat: queue.counts.held ?? catat.length,
       saran: suggestions?.pending ?? saran.reduce((sum, item) => sum + item.transactionIds.length, 0),
       otomatis: otomatis.reduce((sum, item) => sum + (item as Extract<TriageItem, { kind: "group" }>).group.auto_count, 0),
       dua: dua.length,
       lewat: lewat.length,
+      tunggu: queue.counts.retrying ?? tunggu.length,
     },
     autoInMixedGroups: neededGroups.reduce((sum, group) => sum + group.auto_count, 0),
     attention: queue.counts.attention,
@@ -93,7 +103,7 @@ export function buildTriage(queue: ReviewQueue, suggestions?: SuggestionList | n
   };
 }
 
-/** Items of a folder; "Semua" is the three needed folders in order. */
+/** Items of a folder; "Semua" is the needed folders in order. */
 export function folderItems(triage: Triage, folder: FolderKey): TriageItem[] {
   if (folder === "semua") return NEEDED_FOLDERS.flatMap((key) => triage.folders[key]);
   return triage.folders[folder];
@@ -146,7 +156,7 @@ export function resolveDeepLink(triage: Triage, transactionId: string | null, fo
     if (found) return { folder, itemId: found.id, resolved: false };
     return { folder: triage.folders[folder].length ? folder : "semua", itemId: null, resolved: transactionId !== null };
   }
-  for (const key of [...NEEDED_FOLDERS, "saran", "otomatis", "dua", "lewat"] as const) {
+  for (const key of [...NEEDED_FOLDERS, "saran", "otomatis", "dua", "lewat", "tunggu"] as const) {
     const found = triage.folders[key].find(holds);
     if (found) return { folder: (NEEDED_FOLDERS as readonly string[]).includes(key) ? "semua" : key, itemId: found.id, resolved: false };
   }

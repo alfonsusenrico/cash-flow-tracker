@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useFormat, type Format } from "@/lib/format";
 import type { Translate, Words } from "@/lib/i18n/types";
-import type { ReviewGroup } from "@/lib/review";
+import type { HeldNotification, ReviewGroup } from "@/lib/review";
 import type { FolderKey, TriageItem } from "@/lib/triage";
 
 /**
@@ -33,6 +33,11 @@ export function groupLabel(t: Translate, group: ReviewGroup): string {
   return group.label;
 }
 
+/** The direction the server proved for a held notification's amount. */
+export function heldDirection(item: HeldNotification): "expense" | "income" | "unknown" {
+  return item.direction === "expense" || item.direction === "income" ? item.direction : "unknown";
+}
+
 /** Short title of an item for the list, the toast and announcements. */
 export function itemTitle(t: Translate, item: TriageItem): string {
   switch (item.kind) {
@@ -49,6 +54,8 @@ export function itemTitle(t: Translate, item: TriageItem): string {
       return item.item.type === "expense"
         ? t("review.list.title.outOf", { account: item.item.account_name })
         : t("review.list.title.into", { account: item.item.account_name });
+    case "held":
+      return t("review.list.title.held", { app: item.item.app });
     case "seen_twice":
       return item.item.kind === "skipped"
         ? t("review.list.title.skipped", { app: item.item.app })
@@ -64,6 +71,8 @@ export function itemDate(item: TriageItem): string | null {
     case "group":
     case "suggestion":
       return item.group.last_date;
+    case "held":
+      return item.item.at;
     default:
       return item.item.date;
   }

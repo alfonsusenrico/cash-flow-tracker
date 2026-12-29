@@ -12,7 +12,7 @@ import { api } from "@/lib/api";
 import { RegionProvider } from "@/lib/format";
 import type { SuggestionList } from "@/lib/historySuggestions";
 import { renderWithIntl } from "@/lib/i18n/testing";
-import type { AwaitingItem, ReviewItem, ReviewQueue, SeenTwiceItem } from "@/lib/review";
+import type { AwaitingItem, HeldNotification, ReviewItem, ReviewQueue, SeenTwiceItem } from "@/lib/review";
 import ReviewPage from "./page";
 
 vi.mock("@/lib/api", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn() } }));
@@ -145,6 +145,20 @@ const seenTwice = (): SeenTwiceItem => ({
     movement: { source: "BCA Harian", target: "GoPay" },
   },
 });
+
+const heldNotification = (overrides: Partial<HeldNotification> = {}): HeldNotification => ({
+  event_id: "event-held", state: "needs_review", retrying: false, app: "GoPay", at: "2026-10-31T11:39:18Z",
+  text: "Rp45.000 untuk Kedai Contoh", amount: 45_000, direction: null, reason: "settlement_unproven", confirmation: null,
+  mapping_proposal: null, actions: ["retry", "record", "dismiss"], ...overrides,
+});
+/** A queue with held notifications only; `retrying` ones do not count. */
+function heldQueue(...held: HeldNotification[]): ReviewQueue {
+  const waiting = held.filter((entry) => !entry.retrying).length;
+  return {
+    ...queue(), questions: [], groups: [], awaiting: [], ambiguous: [], held,
+    counts: { ...queue().counts, attention: waiting, unreviewed: 0, held: waiting, retrying: held.length - waiting },
+  };
+}
 
 let currentQueue: ReviewQueue;
 let currentSuggestions: SuggestionList;
@@ -1234,6 +1248,240 @@ describe("Tinjau", () => {
       } finally {
         frame.mockRestore();
       }
+    });
+  });
+
+  // --- Held notifications --------------------------------------------------------------------------------
+
+  describe("held notifications", () => {
+    const HELD_PATH = "/ingest/notifications/event-held";
+    /** The held item leaves the queue with the request, as after the server saved it. */
+    const heldLeavesOnPost = () =>
+      vi.mocked(api.post).mockImplementation(async () => {
+        currentQueue = heldQueue();
+        return { ok: true };
+      });
+
+    it("shows the reason, the captured text and the accepted actions, counted in Semua", async () => {
+      const base = queue();
+      currentQueue = { ...base, held: [heldNotification()], counts: { ...base.counts, attention: 6, held: 1, retrying: 0 } };
+      const { container, user } = renderPage();
+      await loaded();
+      expect(railItem(/^Semua/).querySelector(".count")).toHaveTextContent("6");
+      await user.click(railItem(/^Belum dicatat/));
+      expect(itemHeading()).toHaveTextContent("Notifikasi GoPay ini perlu dicatat?");
+      expect(pane().querySelector(".tj-meta")).toHaveTextContent("GoPay · Rp 45.000 · 31 Okt 18.39");
+      expect(pane()).toHaveTextContent("Notifikasi belum menyatakan transaksi berhasil.");
+      expect(pane().querySelector(".raw")).toHaveTextContent("Teks notifikasi: Rp45.000 untuk Kedai Contoh");
+      expect(answerLabels()).toEqual(["Proses ulang", "Catat manual", "Abaikan"]);
+      expect((await axe(container)).violations).toHaveLength(0);
+    });
+
+    it("offers only what the server accepts, and explains a processing failure and an unknown reason", async () => {
+      currentQueue = heldQueue(
+        heldNotification({ state: "failed", reason: "provider_timeout", actions: ["dismiss"] }),
+        heldNotification({ event_id: "event-b", reason: "a_code_from_later" }),
+      );
+      const { user } = renderPage();
+      await loaded();
+      expect(answerLabels()).toEqual(["Abaikan"]);
+      expect(pane()).toHaveTextContent("Pemrosesan otomatis gagal.");
+      act(() => itemHeading().focus());
+      await user.keyboard("j");
+      expect(pane()).toHaveTextContent("Notifikasi ini tidak dapat dicatat otomatis.");
+      expect(pane()).not.toHaveTextContent("a_code_from_later");
+    });
+
+    it("dismisses only after a second confirmation", async () => {
+      currentQueue = heldQueue(heldNotification());
+      heldLeavesOnPost();
+      const { user } = renderPage();
+      await loaded();
+      await user.click(answer(/^Abaikan/));
+      expect(api.post).not.toHaveBeenCalled();
+      expect(pane()).toHaveTextContent("Tidak ada yang dicatat, dan ini tidak dapat diurungkan.");
+      await user.click(answer(/^Biarkan/));
+      expect(screen.queryByText("Abaikan notifikasi ini?")).not.toBeInTheDocument();
+      expect(api.post).not.toHaveBeenCalled();
+      act(() => itemHeading().focus());
+      await user.keyboard("3");
+      await user.keyboard("1");
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${HELD_PATH}/dismiss`, undefined));
+      expect(api.post).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText("Semua sudah ditinjau")).toBeInTheDocument();
+      expect(status()).toContain("notifikasi diabaikan, tidak ada yang dicatat");
+    });
+
+    it("processes a notification again", async () => {
+      currentQueue = heldQueue(heldNotification());
+      heldLeavesOnPost();
+      const { user } = renderPage();
+      await loaded();
+      await user.click(answer(/^Proses ulang/));
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${HELD_PATH}/retry`, undefined));
+    });
+
+    it("records by hand without asking for a known amount", async () => {
+      currentQueue = heldQueue(heldNotification());
+      heldLeavesOnPost();
+      const { user } = renderPage();
+      await loaded();
+      await user.click(answer(/^Catat manual/));
+      const dialog = await screen.findByRole("dialog", { name: "Catat manual" });
+      expect(dialog).toHaveTextContent("Catat hanya jika uangnya memang berpindah");
+      expect(within(dialog).queryByLabelText("Jumlah (Rp)")).not.toBeInTheDocument();
+      expect((await axe(dialog)).violations).toHaveLength(0);
+      await user.click(within(dialog).getByRole("button", { name: "Catat" }));
+      expect(within(dialog).getByLabelText("Rekening atau kantong")).toHaveAccessibleDescription("Pilih rekening atau kantong.");
+      expect(within(dialog).getByLabelText("Rekening atau kantong")).toHaveFocus();
+      expect(api.post).not.toHaveBeenCalled();
+      const category = within(dialog).getByLabelText("Kategori");
+      expect(within(category).queryByRole("option", { name: "Gaji" })).not.toBeInTheDocument();
+      expect(within(category).queryByRole("option", { name: "Transfer" })).not.toBeInTheDocument();
+      await user.selectOptions(within(dialog).getByLabelText("Rekening atau kantong"), "account-gopay");
+      await user.selectOptions(category, "category-snack");
+      await user.click(within(dialog).getByRole("button", { name: "Catat" }));
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith(`${HELD_PATH}/resolve`, { type: "expense", account_id: "account-gopay", category_id: "category-snack" }),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Catat manual" })).not.toBeInTheDocument());
+    });
+
+    it("asks for an unknown amount, and keeps a refused answer in the dialog", async () => {
+      currentQueue = heldQueue(heldNotification({ amount: null, reason: "ambiguous_amount", direction: "income" }));
+      vi.mocked(api.post).mockRejectedValue(new Error("Sudah dicatat dari ponsel."));
+      const { user } = renderPage();
+      await loaded();
+      expect(pane().querySelector(".tj-meta")).toHaveTextContent("Nominal tidak terbaca");
+      await user.click(answer(/^Catat manual/));
+      const dialog = await screen.findByRole("dialog", { name: "Catat manual" });
+      expect(within(dialog).getByRole("button", { name: "Masuk" })).toHaveAttribute("aria-pressed", "true");
+      expect(within(dialog).queryByRole("group", { name: "Pilar Kakeibo" })).not.toBeInTheDocument();
+      await user.selectOptions(within(dialog).getByLabelText("Rekening atau kantong"), "account-bca");
+      await user.selectOptions(within(dialog).getByLabelText("Kategori"), "category-salary");
+      await user.click(within(dialog).getByRole("button", { name: "Catat" }));
+      expect(within(dialog).getByLabelText("Jumlah (Rp)")).toHaveFocus();
+      expect(api.post).not.toHaveBeenCalled();
+      await user.type(within(dialog).getByLabelText("Jumlah (Rp)"), "47500");
+      await user.click(within(dialog).getByRole("button", { name: "Catat" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Sudah dicatat dari ponsel.");
+      expect(api.post).toHaveBeenCalledWith(`${HELD_PATH}/resolve`, {
+        type: "income", account_id: "account-bca", category_id: "category-salary", amount: 47_500,
+      });
+    });
+
+    it("confirms the proposed account by E with the question's id, or another account", async () => {
+      currentQueue = heldQueue(heldNotification({
+        state: "needs_confirmation", confirmation: { type: "account", question_id: "question-9" },
+        mapping_proposal: { name: "Kantong Harian", proposed: { id: "account-bca", label: "BCA Harian" }, alternatives: [{ id: "account-gopay", label: "GoPay" }] },
+      }));
+      const { user } = renderPage();
+      await loaded();
+      expect(itemHeading()).toHaveTextContent('"Kantong Harian" itu rekening yang mana?');
+      expect(answerLabels()).toEqual(["BCA Harian", "GoPay", "Rekening lain", "Proses ulang", "Catat manual", "Abaikan"]);
+      act(() => itemHeading().focus());
+      await user.keyboard("e");
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith(`${HELD_PATH}/confirm-mapping`, { account_id: "account-bca", question_id: "question-9" }),
+      );
+      await user.click(answer(/^Rekening lain/));
+      const select = within(pane()).getByLabelText("Rekening lain");
+      expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Pilih rekening atau kantong", "RDN Contoh"]);
+      await user.selectOptions(select, "account-rdn");
+      await user.click(within(pane()).getByRole("button", { name: "Pakai rekening ini" }));
+      await waitFor(() =>
+        expect(api.post).toHaveBeenLastCalledWith(`${HELD_PATH}/confirm-mapping`, { account_id: "account-rdn", question_id: "question-9" }),
+      );
+    });
+
+    it("answers a source pocket question from the quick options or the server's full list", async () => {
+      currentQueue = heldQueue(heldNotification({
+        app: "Bank Jago", state: "needs_confirmation", actions: ["retry", "dismiss"],
+        confirmation: {
+          type: "source_pocket", question_id: "question-7", destination_label: "Kedai Awan", suggested_account_id: "pocket-main",
+          quick_options: [{ id: "pocket-main", label: "Kantong Utama" }],
+        },
+      }));
+      const getImpl = vi.mocked(api.get).getMockImplementation()!;
+      vi.mocked(api.get).mockImplementation(async (path, signal) =>
+        path === `${HELD_PATH}/source-pockets`
+          ? { ok: true, result: { question_id: "question-7", options: [{ id: "pocket-main", label: "Kantong Utama" }, { id: "pocket-bills", label: "Kantong Tagihan" }] } }
+          : getImpl(path, signal),
+      );
+      const { user } = renderPage();
+      await loaded();
+      expect(itemHeading()).toHaveTextContent("Kantong mana yang dipakai untuk Kedai Awan?");
+      expect(answerLabels()).toEqual(["Kantong Utama", "Kantong lain", "Proses ulang", "Abaikan"]);
+      await user.click(answer(/^Kantong Utama/));
+      const reply = { question_id: "question-7", reply_id: expect.stringMatching(/^[0-9a-f-]{36}$/) };
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${HELD_PATH}/confirm-source-pocket`, { ...reply, account_id: "pocket-main" }));
+      await user.click(answer(/^Kantong lain/));
+      await user.selectOptions(await within(pane()).findByLabelText("Kantong lain"), "pocket-bills");
+      await user.click(within(pane()).getByRole("button", { name: "Pakai rekening ini" }));
+      await waitFor(() => expect(api.post).toHaveBeenLastCalledWith(`${HELD_PATH}/confirm-source-pocket`, { ...reply, account_id: "pocket-bills" }));
+    });
+
+    it("names a sender or records it as unknown", async () => {
+      currentQueue = heldQueue(heldNotification({
+        app: "BCA", state: "needs_confirmation", confirmation: { type: "sender", question_id: "question-5", masked_sender: "***KA **NTOH" },
+      }));
+      const { user } = renderPage();
+      await loaded();
+      expect(itemHeading()).toHaveTextContent("Siapa ***KA **NTOH?");
+      await user.click(answer(/^Isi namanya/));
+      const dialog = await screen.findByRole("dialog", { name: "Jawab sendiri" });
+      await user.type(within(dialog).getByLabelText("Jawaban"), "Raka Contoh");
+      await user.click(within(dialog).getByRole("button", { name: "Simpan jawaban" }));
+      const reply = { question_id: "question-5", reply_id: expect.any(String) };
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${HELD_PATH}/confirm-sender`, { ...reply, action: "name", name: "Raka Contoh" }));
+      await user.click(answer(/^Tidak dikenal/));
+      await waitFor(() => expect(api.post).toHaveBeenLastCalledWith(`${HELD_PATH}/confirm-sender`, { ...reply, action: "unknown" }));
+    });
+
+    it("keeps automatic retries below the rule and out of the count", async () => {
+      currentQueue = heldQueue(heldNotification({ state: "failed", retrying: true, reason: "provider_timeout" }));
+      const { user } = renderPage();
+      expect(await screen.findByText("Semua sudah ditinjau")).toBeInTheDocument();
+      expect(within(screen.getByRole("region", { name: "Perlu ditinjau" })).getByText("0")).toBeInTheDocument();
+      await user.click(railItem(/^Diulang otomatis 1 item/));
+      expect(itemHeading()).toHaveTextContent("Notifikasi GoPay ini sedang dicoba lagi.");
+      expect(screen.getByText(/Tidak dihitung sebagai yang perlu dijawab/)).toBeInTheDocument();
+    });
+
+    it("hides the amount and the captured text with the balances", async () => {
+      ctx.hidden = true;
+      currentQueue = heldQueue(heldNotification());
+      renderPage();
+      await loaded();
+      expect(document.body).not.toHaveTextContent("45.000");
+      expect(pane()).toHaveTextContent("Disembunyikan bersama saldo.");
+    });
+
+    it("opens from Beranda's link, and in the sheet on a phone", async () => {
+      viewport = 390;
+      currentQueue = heldQueue(heldNotification());
+      heldLeavesOnPost();
+      const { user } = renderPage("/review?folder=catat");
+      await screen.findByRole("list", { name: "Daftar Belum dicatat" });
+      await user.click(row("GoPay: belum dicatat"));
+      const sheet = await screen.findByRole("dialog", { name: "Belum dicatat" });
+      await waitFor(() => expect(itemHeading()).toHaveFocus());
+      expect((await axe(sheet)).violations).toHaveLength(0);
+      await user.keyboard("3");
+      await user.keyboard("1");
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${HELD_PATH}/dismiss`, undefined));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Belum dicatat" })).not.toBeInTheDocument());
+    });
+
+    it("English interface", async () => {
+      currentQueue = heldQueue(heldNotification());
+      const { container } = renderPage("/review", "en");
+      await loaded();
+      expect(railItem(/^Not recorded 1 item/)).toBeInTheDocument();
+      expect(itemHeading()).toHaveTextContent("Should this GoPay notification be recorded?");
+      expect(pane()).toHaveTextContent("The notification does not say the transaction succeeded.");
+      expect(answerLabels()).toEqual(["Process again", "Record manually", "Dismiss"]);
+      expect((await axe(container)).violations).toHaveLength(0);
     });
   });
 

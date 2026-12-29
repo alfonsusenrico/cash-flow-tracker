@@ -7,12 +7,18 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from app.services.notification_parser import (
-    ParsedNotification,
-    REFUND_CONTEXT_PATTERN,
-    REFUND_SETTLED_PATTERN,
-    REFUND_UNSETTLED_PATTERN,
-    parse_notification,
+from app.services.notification_parser import ParsedNotification, parse_notification
+from app.services.notification_wording import (
+    delivers_code,
+    denies_success,
+    has_refund_context,
+    is_failure_notice,
+    is_settled_refund,
+    is_unsettled_refund,
+    proves_completion,
+    refund_statement,
+    without_negated_settlement,
+    without_security_reminders,
 )
 
 
@@ -38,11 +44,10 @@ BALANCE_PATTERN = re.compile(
     r"\s*:?\s*(?:Rp\.?|IDR)?\s*[\d\.,]+",
     re.I,
 )
-# Wording that never describes a completed transaction: codes, failures, work in progress,
-# authorisation requests awaiting a decision, and instructions with a deadline.
+# Wording that describes no completed transaction unless the text proves one anyway: failures, work in
+# progress, authorisation requests awaiting a decision, and instructions with a deadline.
 HARD_NOISE_PATTERN = re.compile(
-    r"\b(?:OTP|one.time password|kode (?:verifikasi|akses)|"
-    r"failed|gagal|pending|tertunda|sedang diproses|lagi memproses|akan (?:dikirim|ditransfer)|"
+    r"\b(?:failed|gagal|pending|tertunda|sedang diproses|lagi memproses|akan (?:dikirim|ditransfer)|"
     r"is requesting|confirm or reject|menunggu pembayaran|segera (?:bayar|transfer)|"
     r"monitoring transactions|notification listener (?:active|running))\b"
     r"|\bsebelum \d{1,2} [A-Za-z]{3,9}\b",
@@ -258,21 +263,28 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
             amounts.setdefault(amount, []).append(match.group(0))
         except EvidenceError as exc:
             error = exc.code
+    judged = without_security_reminders(text)
+    settled_refund = is_settled_refund(judged)
     if not direction:
-        if REFUND_SETTLED_PATTERN.search(text) and not REFUND_UNSETTLED_PATTERN.search(text):
+        if settled_refund:
             direction = "income"
-        elif REFUND_CONTEXT_PATTERN.search(text):
+        elif has_refund_context(judged):
             # Refund wording mentioning "Pembayaran"/"paid" must never be forced to expense.
             direction = None
         else:
-            outgoing = bool(OUT_PATTERN.search(text))
-            incoming = bool(IN_PATTERN.search(text))
+            outgoing = bool(OUT_PATTERN.search(judged))
+            incoming = bool(IN_PATTERN.search(judged))
             if outgoing != incoming:
                 direction = "expense" if outgoing else "income"
-    settled = bool(
-        (SETTLED_PATTERN.search(text) and not (REFUND_CONTEXT_PATTERN.search(text) and REFUND_UNSETTLED_PATTERN.search(text)))
-        or (REFUND_SETTLED_PATTERN.search(text) and not REFUND_UNSETTLED_PATTERN.search(text))
+    settled = settled_refund or bool(
+        SETTLED_PATTERN.search(without_negated_settlement(judged)) and not is_unsettled_refund(judged)
     )
+    names_amount = bool(idr_mentions or FOREIGN_CURRENCY_PATTERN.search(text))
+    # A settled refund may name the failed order as its reason.
+    statement = refund_statement(judged) if settled_refund else judged
+    noisy = bool(HARD_NOISE_PATTERN.search(statement)) or denies_success(statement)
+    # A noise word or a separate failure beside proof of completion is a contradiction to read, not noise.
+    contradictory = noisy and names_amount and (settled_refund or proves_completion(judged))
     recognised = (parsed.is_financial and parsed.amount is not None) or (
         len(amounts) == 1 and settled and direction is not None
     )
@@ -280,7 +292,7 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
     ignore_reason = None
     if not institution or not text:
         ignore_reason = "unsupported_source"
-    elif HARD_NOISE_PATTERN.search(text):
+    elif delivers_code(text) or is_failure_notice(judged) or (noisy and not contradictory):
         ignore_reason = "hard_noise"
     elif not recognised and (PROMOTIONAL_PATTERN.search(text) or MARKET_INFO_PATTERN.search(text)):
         ignore_reason = "promotional_or_market"
@@ -288,7 +300,7 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
         ignore_reason = "headline_figures"
     elif institution in {"stockbit", "bibit"} and not recognised and not settled:
         ignore_reason = "promotional_or_market"
-    elif not recognised and not idr_mentions and not FOREIGN_CURRENCY_PATTERN.search(text):
+    elif not recognised and not names_amount:
         ignore_reason = "no_amount"
     if ignore_reason:
         status = "ignored"
@@ -312,6 +324,8 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
         # Hold settled Bibit alerts in Tinjau until real auto-topup wording is verified,
         # so mutual-fund top-ups are never booked as ordinary spending.
         error = "bibit_topup_review_required"
+    if status != "ignored" and contradictory and error is None:
+        error = "settlement_unproven"
     needs_reading = False
     reading = None
     if status != "ignored" and (error == "settlement_unproven" or (error is None and not direction)):

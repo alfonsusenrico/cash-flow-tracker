@@ -8,7 +8,7 @@ import { Rail, RailItem, RailRule } from "@/components/workspace/rail";
 import type { Words } from "@/lib/i18n/types";
 import { isOptionalFolder, NEEDED_FOLDERS, OPTIONAL_FOLDERS, type FolderKey, type Triage, type TriageItem } from "@/lib/triage";
 import { SignedAmount } from "./ItemBody";
-import { dateTime, folderName, itemDate, itemTitle } from "./copy";
+import { dateTime, folderName, heldDirection, itemDate, itemTitle } from "./copy";
 
 /**
  * The folder rail (apply-markas-tinjau D4, D5): "Semua" and the needed folders with their row counts, the rule, then
@@ -23,7 +23,7 @@ export function TriageRail({ triage, folder, onFolder, words }: {
 }) {
   const { t, format } = words;
   const count = (key: FolderKey) =>
-    key === "semua" ? triage.counts.apa + triage.counts.jawab + triage.counts.pindah : triage.counts[key];
+    key === "semua" ? NEEDED_FOLDERS.reduce((sum, needed) => sum + triage.counts[needed], 0) : triage.counts[key];
   const shown = (key: FolderKey) => key === "semua" || key === folder || triage.folders[key].length > 0;
   const item = (key: FolderKey) => (
     <RailItem
@@ -49,6 +49,7 @@ function rowIcon(item: TriageItem): IconName {
   if (item.kind === "question") return "help";
   if (item.folder === "lewat") return "archive";
   if (item.folder === "otomatis") return "check";
+  if (item.folder === "tunggu") return "clock";
   return "alert";
 }
 
@@ -62,6 +63,8 @@ function rowAmount(item: TriageItem): ReactNode {
     case "awaiting":
     case "ambiguous":
       return <SignedAmount amount={item.item.amount} direction="transfer" />;
+    case "held":
+      return item.item.amount === null ? undefined : <SignedAmount amount={item.item.amount} direction={heldDirection(item.item)} />;
     case "seen_twice": {
       const { amount, type } = item.item;
       if (amount === null) return undefined;

@@ -239,6 +239,8 @@
     "transferNotComplete": "Transfer not complete · {accounts}",
     "uncertainPairs": "{count, plural, one {# transfer pair is uncertain} other {# transfer pairs are uncertain}}",
     "choosePair": "Choose the right pair",
+    "heldNotifications": "{count, plural, one {# notification is not recorded} other {# notifications are not recorded}}",
+    "notRecordedYet": "See the reason and choose what to do",
     "needsAnswerCount": "Needs an answer · {count, plural, one {# transaction} other {# transactions}}",
     "needsAnswerCountWhen": "Needs an answer · {count, plural, one {# transaction} other {# transactions}} · {when}",
     "plansAutoLinked": "{count, plural, one {# plan linked automatically} other {# plans linked automatically}}",
@@ -325,8 +327,10 @@
       "apa": "Not recognized",
       "jawab": "Needs an answer",
       "pindah": "Transfer not complete",
+      "catat": "Not recorded",
       "otomatis": "Recorded automatically",
       "saran": "Suggestions",
+      "tunggu": "Retrying automatically",
       "dua": "Seen twice",
       "lewat": "Skipped automatically",
       "countName": "{count, plural, one {# item} other {# items}}",
@@ -334,6 +338,7 @@
         "otomatis": "Recorded by a rule or AI. Checking is optional.",
         "mixed": "{count, plural, one {# more is} other {# more are}} in groups under Needs an answer.",
         "saran": "Proposals for older transactions. Not counted as needing an answer.",
+        "tunggu": "Processing failed and is tried again automatically. Not counted as needing an answer.",
         "dua": "One transaction was reported by two apps and recorded once.",
         "lewat": "Account reports also sent by another app, already recorded once. Last 30 days."
       }
@@ -345,6 +350,8 @@
         "apa": "Not recognized",
         "jawab": "Needs an answer",
         "pindah": "Transfer incomplete",
+        "catat": "Not recorded",
+        "tunggu": "Retrying",
         "otomatis": "Recorded automatically",
         "saran": "Suggestion",
         "dua": "Seen twice",
@@ -355,6 +362,7 @@
         "noStore": "Payment without a store name",
         "outOf": "Out of {account}",
         "into": "Into {account}",
+        "held": "{app}: not recorded",
         "secondReport": "{app}: second report",
         "skipped": "{app}: skipped"
       }
@@ -363,6 +371,8 @@
       "apa": "Not recognized",
       "jawab": "Needs an answer",
       "pindah": "Transfer not complete",
+      "catat": "Not recorded",
+      "tunggu": "Retrying automatically",
       "otomatis": "Recorded automatically",
       "saran": "Suggestions from history",
       "dua": "Seen twice",
@@ -412,6 +422,42 @@
       "suggestion": "{label}: change {count, plural, one {# older transaction} other {# older transactions}} to {category}?",
       "seenTwice": "{app} reported money that is already recorded. Is it the same transaction?",
       "skipped": "The {app} report was skipped because it is already recorded."
+    },
+    "held": {
+      "question": {
+        "record": "Should this {app} notification be recorded?",
+        "retrying": "This {app} notification is being retried.",
+        "account": "Which account is \"{name}\"?",
+        "sender": "Who is {sender}?",
+        "pocket": "Which pocket was used?",
+        "pocketFor": "Which pocket paid {destination}?"
+      },
+      "waitsForAnswer": "Nothing is recorded until this is answered.",
+      "retrying": "Automatic processing failed. It is tried again automatically.",
+      "processingFailed": "Automatic processing failed. Retry it, or record it manually if the money moved.",
+      "unclear": "The notification could not be recorded automatically. Record it manually only if the money moved.",
+      "textHidden": "Hidden together with the balances.",
+      "suggested": "Suggestion",
+      "otherAccount": "Another account",
+      "otherPocket": "Another pocket",
+      "useAccount": "Use this account",
+      "needAccount": "Choose an account or pocket.",
+      "pocketsLoading": "Loading pockets…",
+      "pocketsError": "The pockets could not be loaded.",
+      "nameSender": "Enter the name",
+      "nameSenderDetail": "Remembered for this sender",
+      "unknownSender": "Not known",
+      "unknownSenderDetail": "Recorded without a name",
+      "retry": "Process again",
+      "retryDetail": "After the account or pocket is fixed, or the failure has passed",
+      "record": "Record manually",
+      "recordDetail": "Type, account and category",
+      "dismiss": "Dismiss",
+      "dismissDetail": "Not a transaction, or already recorded",
+      "dismissTitle": "Dismiss this notification?",
+      "dismissNote": "Nothing is recorded, and this cannot be undone.",
+      "dismissConfirm": "Yes, dismiss",
+      "dismissCancel": "Keep it"
     },
     "reasons": {
       "uncertain_category": "Category not certain",
@@ -537,6 +583,20 @@
         "needName": "Fill in a store name or notes.",
         "loadError": "The category list could not be loaded."
       },
+      "held": {
+        "title": "Record manually",
+        "hint": "Record it only if the money moved and it is not in Transactions yet.",
+        "type": "Type",
+        "amount": "Amount (Rp)",
+        "account": "Account or pocket",
+        "name": "Name (optional)",
+        "save": "Record",
+        "need": {
+          "amount": "Enter the amount.",
+          "account": "Choose an account or pocket.",
+          "category": "Choose a category."
+        }
+      },
       "answer": {
         "title": "Type an answer",
         "field": "Answer",
@@ -592,6 +652,14 @@
     },
     "toast": {
       "saved": "Saved: {message}.",
+      "held": {
+        "retry": "notification is processed again",
+        "resolve": "notification recorded",
+        "dismiss": "notification dismissed, nothing recorded",
+        "confirm-mapping": "account saved, notification is processed again",
+        "confirm-sender": "sender saved, notification is processed again",
+        "confirm-source-pocket": "pocket saved, notification is processed again"
+      },
       "savedNext": "Saved: {message}. Next: {title}.",
       "savedAllDone": "Saved: {message}. All reviewed.",
       "groupAccepted": "{label}: {count, plural, one {# transaction} other {# transactions}} marked as reviewed",
@@ -1742,6 +1810,7 @@
     "distinct_accounts_required": "Funding and investment accounts must be different.",
     "duplicate_debt_allocation": "Each bill can be chosen only once.",
     "event_not_found": "Notification not found.",
+    "event_not_dismissable": "Only unresolved notifications can be dismissed.",
     "event_not_recordable": "Only unresolved notifications can be recorded manually.",
     "event_not_retryable": "Only unresolved notifications can be retried.",
     "execution_failed": "The occurrence was not recorded. Check the account, balance and product.",

@@ -393,11 +393,11 @@ After a successful financial form mutation, every active view whose displayed da
 - **THEN** the response SHALL be 422
 
 ### Requirement: Ledger Type and Waiting Filters
-`GET /api/transactions` SHALL accept `type=movement` (internal movements and excluded categories outside top-ups), `type=investment` (top-up legs and Investasi rows), `type=saving` (rows that change "Ditabung & investasi", plus the `investment` rows), `type=credit` (rows on a credit account and cash legs of movements with one) and `waiting=true` (Tinjau's attention set). With `type=saving` and no other row filter, the summary SHALL carry `saving_net`. `type=transfer` SHALL keep its meaning.
+`GET /api/transactions` SHALL accept `type=movement` (internal movements and excluded categories outside top-ups), `type=investment` (top-up legs and Investasi rows), `type=saving` (rows that change "Ditabung & investasi", plus the `investment` rows), `type=credit` (rows on a credit account and cash legs of movements with one) and `waiting=true` (Tinjau's attention rows). With `type=saving` and no other row filter, the summary SHALL carry `saving_net`. `type=transfer` SHALL keep its meaning.
 
 #### Scenario: Waiting filter matches the badge
 - **WHEN** the ledger is requested with `waiting=true` and no other filter
-- **THEN** `total` SHALL equal the badge's `attention` count
+- **THEN** `total` SHALL equal the badge's `attention` count without its `held` notifications, which have no ledger row
 
 #### Scenario: Investment tab
 - **WHEN** the API is asked for `type=investment` after an RDN Contoh debit was converted into a top-up of Bibit Contoh · Reksa Dana A

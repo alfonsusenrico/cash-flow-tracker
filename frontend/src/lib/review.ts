@@ -129,6 +129,10 @@ export interface ReviewQueue {
     seen_twice?: number;
     /** Reports the owner's account links skipped; never counted as work. */
     skipped?: number;
+    /** Notifications without a transaction that need the owner; part of `attention`. */
+    held?: number;
+    /** Failed notifications the server still tries again by itself; not part of `attention`. */
+    retrying?: number;
   };
   questions: PurposeQuestionEntry[];
   groups: ReviewGroup[];
@@ -138,6 +142,51 @@ export interface ReviewQueue {
   seen_twice?: SeenTwiceItem[];
   /** Reports skipped by an owner's account link in the last 30 days (reconcile-linked-account-reports D6). */
   skipped?: SeenTwiceItem[];
+  /** Notifications held without a transaction (fix-notification-trust D10). */
+  held?: HeldNotification[];
+}
+
+export interface AccountChoiceLabel {
+  id: string;
+  label: string | null;
+}
+
+/** The open question of a held notification, as the companion receives it. */
+export type HeldConfirmation =
+  | { type: "account"; question_id: string }
+  | { type: "sender"; question_id: string; masked_sender: string }
+  | {
+      type: "source_pocket";
+      question_id: string;
+      destination_label?: string | null;
+      suggested_account_id?: string;
+      quick_options?: { id: string; label: string }[];
+    };
+
+export type HeldAction = "retry" | "record" | "dismiss";
+
+/** A notification that became no transaction: it waits for an answer, or the server tries it again (`retrying`). */
+export interface HeldNotification {
+  event_id: string;
+  state: "needs_review" | "needs_confirmation" | "failed";
+  retrying: boolean;
+  app: string;
+  at: string;
+  text: string;
+  amount: number | null;
+  direction: "expense" | "income" | "internal_movement" | null;
+  /** The server's reason code; its text comes from the catalogue. */
+  reason: string | null;
+  confirmation: HeldConfirmation | null;
+  mapping_proposal: { name: string; proposed: AccountChoiceLabel; alternatives: AccountChoiceLabel[] } | null;
+  /** What the server accepts for this notification. */
+  actions: HeldAction[];
+}
+
+/** The pockets `GET …/source-pockets` offers for one question. */
+export interface SourcePocketOptions {
+  question_id: string;
+  options: { id: string; label: string }[];
 }
 
 /** The leg a second report repeats; `movement` is its route when the leg is part of a movement. */

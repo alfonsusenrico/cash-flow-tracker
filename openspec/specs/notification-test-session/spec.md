@@ -23,7 +23,7 @@ An owner SHALL be able to start a test session with a duration of 15 minutes to 
 - **THEN** it SHALL be processed normally
 
 ### Requirement: Capture-Only Ingest
-A notification whose `post_time` falls inside one of its owner's session windows SHALL be stored with its raw fields, tagged with the session and set to `ignored` with `error_code` `test_session`. It SHALL NOT be interpreted, booked, paired, asked about or learned from, now or later, and the database SHALL reject any transaction or movement on a tagged event.
+A notification whose `post_time` falls inside one of its owner's session windows SHALL be stored with its raw fields, tagged with the session and set to `ignored` with `error_code` `test_session`. It SHALL NOT be interpreted, booked, paired, asked about or learned from, now or later, and the database SHALL reject any transaction or movement on a tagged event. A message that delivers a one-time code SHALL get the same answer but SHALL NOT be stored.
 
 #### Scenario: Movement during a session
 - **GIVEN** an open session
@@ -43,6 +43,10 @@ A notification whose `post_time` falls inside one of its owner's session windows
 #### Scenario: Normal capture resumes
 - **WHEN** a notification posted after the session's end arrives
 - **THEN** it SHALL follow normal processing
+
+#### Scenario: One-time code during a session
+- **WHEN** a message that delivers a one-time code arrives during a session
+- **THEN** the response SHALL be `ignored` with `test_session`, and no event SHALL be stored
 
 ### Requirement: Companion Contract During a Session
 The ingest response for a capture-only notification SHALL be a valid result with status `ignored`, `error_code` `test_session` and its event id, so the companion settles the row without polling, retrying or alerting, and no companion release is needed.

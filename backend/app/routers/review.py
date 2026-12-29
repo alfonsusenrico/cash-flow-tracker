@@ -14,6 +14,7 @@ from app.errors import api_error
 from app.i18n import language_for_user, region_for_user, t
 from app.routers.transactions import classification_change
 from app.services.auth import get_current_user
+from app.services.held_notifications import held_counts, held_items
 from app.services.kakeibo import PILLAR_PATTERN, effective_pillar
 from app.services.merchant_memory import (
     MATCH_KEY_MAX_LENGTH,
@@ -201,7 +202,9 @@ def review_summary(current_user: dict = Depends(get_current_user)):
     with db_conn() as conn:
         with conn.cursor() as cur:
             counts = review_counts(cur, current_user["id"])
-    return {"ok": True, **counts}
+            held = held_counts(cur, current_user["id"])["held"]
+    # Reports count ledger rows only, so held notifications join the badge here (fix-notification-trust D13).
+    return {"ok": True, **counts, "attention": counts["attention"] + held, "held": held}
 
 
 @router.get("/queue")
@@ -240,13 +243,15 @@ def review_queue(current_user: dict = Depends(get_current_user)):
             totals = review_counts(cur, user_id)
             seen_twice = seen_twice_items(cur, user_id)
             skipped = skipped_items(cur, user_id)
+            held = held_items(cur, user_id)
+            held_totals = held_counts(cur, user_id)
     groups = build_groups(grouped, language)
     return {
         "ok": True,
         "truncated": truncated,
         "counts": {
             # The badge's numbers, so the page header and the navigation always agree.
-            "attention": totals["attention"],
+            "attention": totals["attention"] + held_totals["held"],
             "unreviewed": totals["unreviewed"],
             "questions": len(questions),
             "needs_review": sum(group["needs_review_count"] for group in groups),
@@ -257,6 +262,8 @@ def review_queue(current_user: dict = Depends(get_current_user)):
             "seen_twice": len(seen_twice),
             # Reports the owner's account links skipped: shown for undo, never counted as work (OD125).
             "skipped": len(skipped),
+            # Notifications without a ledger row: `held` needs the owner, `retrying` is still tried again.
+            **held_totals,
         },
         "questions": questions,
         "groups": groups,
@@ -264,6 +271,7 @@ def review_queue(current_user: dict = Depends(get_current_user)):
         "ambiguous": ambiguous,
         "seen_twice": seen_twice,
         "skipped": skipped,
+        "held": held,
     }
 
 

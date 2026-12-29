@@ -210,6 +210,7 @@
     "unsupported_seen_twice": "Notifikasi ini tidak dapat dicatat terpisah.",
     "event_not_found": "Notifikasi tidak ditemukan.",
     "event_not_retryable": "Hanya notifikasi yang belum selesai yang dapat diproses ulang.",
+    "event_not_dismissable": "Hanya notifikasi yang belum selesai yang dapat diabaikan.",
     "event_not_recordable": "Hanya notifikasi yang belum selesai yang dapat dicatat manual.",
     "ai_unavailable": "Pemrosesan AI tidak tersedia.",
     "alias_not_found": "Nama lain tidak ditemukan.",
