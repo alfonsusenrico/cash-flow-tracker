@@ -259,7 +259,7 @@ def owner_identity(cur, user_id: str) -> list[str]:
 
 
 def transaction_event_key(cur, user_id: str, transaction_id: str) -> dict:
-    """Event id and match key of the notification that recorded a row, if any."""
+    """Event id and match key of the notification that recorded a row, else the key of the phrase the owner typed."""
     cur.execute(
         """SELECT * FROM notification_events WHERE user_id = %s AND transaction_id = %s
            ORDER BY post_time, id LIMIT 1""",
@@ -267,7 +267,7 @@ def transaction_event_key(cur, user_id: str, transaction_id: str) -> dict:
     )
     event = cur.fetchone()
     if not event:
-        return {}
+        return typed_phrase_key(cur, user_id, transaction_id)
     stored = event.get("interpretation") or {}
     if stored.get("match_key"):
         key = {"match_key": stored["match_key"], "text_signature": stored.get("text_signature"),
@@ -278,6 +278,19 @@ def transaction_event_key(cur, user_id: str, transaction_id: str) -> dict:
             "institution": SUPPORTED_PACKAGES.get(str(event["package_name"]).strip().lower()),
         }
     return {**key, "event_id": str(event["id"]), "event": event}
+
+
+def typed_phrase_key(cur, user_id: str, transaction_id: str) -> dict:
+    """The phrase key of the typed capture that recorded a row (follow-owner-pillar D1); transfers have none."""
+    cur.execute(
+        """SELECT match_key FROM text_captures
+           WHERE user_id = %s AND transaction_id = %s AND status = 'recorded' AND movement_id IS NULL
+             AND match_key IS NOT NULL
+           ORDER BY recorded_at, id LIMIT 1""",
+        (user_id, transaction_id),
+    )
+    row = cur.fetchone()
+    return {"match_key": row["match_key"]} if row else {}
 
 
 def insert_feedback(
