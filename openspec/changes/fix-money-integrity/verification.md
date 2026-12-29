@@ -21,8 +21,15 @@
 6. **`openspec validate --all --strict`:** PASS, 87 passed, 0 failed.
 7. **`git diff --check`:** PASS.
 
+## Browser Check
+Production web build of this branch merged with the three other fix branches, a local API on a database migrated to `V61`, synthetic data, Brave headless at 1440 and 390 px. 20 checks passed, 0 failed:
+- A purchase whose replies were lost was saved once. The browser itself resent it (8 requests at 1440 px, 2 at 390 px), and saving again used the same identifier.
+- Deleting that purchase restored the units, the average price and the cash balance.
+- A valued holding has no "Sesuaikan saldo" in its menu and is not listed in the batch dialog.
+- axe found no violation in the trade and batch dialogs, with no horizontal overflow and no console error.
+
 ## Not Run and Why
-- The interface in a real browser: covered by component tests only.
+- In a real browser, only the flow under "Browser Check" was run. Top-up, debt payment, movement and manual entry retries are covered by component tests.
 - `V61` on real data, and how many existing links or trades it affects: production is out of scope for this branch.
 - The CI jobs for Compose and backup scripts: no file they cover was changed.
 - Companion build: unchanged. It has no own wording for `broker_units_exceeded` and falls back to its general text.
