@@ -109,6 +109,7 @@ class ErrorCode(StrEnum):
     DISTINCT_ACCOUNTS_REQUIRED = "distinct_accounts_required"
     DUPLICATE_DEBT_ALLOCATION = "duplicate_debt_allocation"
     EVENT_NOT_FOUND = "event_not_found"
+    EVENT_NOT_DISMISSABLE = "event_not_dismissable"
     EVENT_NOT_RECORDABLE = "event_not_recordable"
     EVENT_NOT_RETRYABLE = "event_not_retryable"
     EXECUTION_FAILED = "execution_failed"

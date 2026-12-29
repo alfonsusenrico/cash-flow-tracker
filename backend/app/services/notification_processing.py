@@ -56,6 +56,17 @@ RETRYABLE_FAILURE_CODES = frozenset({
     "provider_request_rejected", "ai_disabled", "processor_configuration_invalid",
     "worker_attempts_exhausted",
 })
+# States that wait for the owner or for a later attempt, without a ledger row.
+HELD_STATES = ("needs_review", "needs_confirmation", "failed")
+DISMISSED_CODE = "owner_dismissed"
+
+
+def retry_mode(event: dict) -> str | None:
+    """How a retry of this event would be processed, or None while that needs a model that is unavailable."""
+    mode = event.get("processing_mode")
+    if mode not in {"ai", "deterministic"}:
+        mode = "deterministic" if event["package_name"].lower() == "com.stockbit.android" else "ai"
+    return None if mode == "ai" and configuration_error(settings) else mode
 
 
 def failed_retry_delay(attempt_count: int) -> int:
@@ -600,7 +611,7 @@ def resolve_event(event_id: str, user_id: str, resolution: dict) -> dict:
             if current["status"] == "recorded" and (event.get("interpretation") or {}).get("source") == "manual":
                 conn.commit()
                 return current
-            if current["status"] not in {"needs_review", "failed", "needs_confirmation"}:
+            if current["status"] not in HELD_STATES:
                 raise api_error(409, ErrorCode.EVENT_NOT_RECORDABLE)
             facts = collect_facts(source_event(event))
             if source_pocket_gate(cur, event, facts):
@@ -639,6 +650,33 @@ def resolve_event(event_id: str, user_id: str, resolution: dict) -> dict:
         conn.commit()
     request_plan_linking(user_id)
     return result
+
+
+def dismiss_event(event_id: str, user_id: str) -> dict:
+    """Close a held event at the owner's request; nothing is recorded or learned (fix-notification-trust D11)."""
+    with db_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"notification:{user_id}",))
+            cur.execute("SELECT * FROM notification_events WHERE user_id = %s AND id = %s FOR UPDATE", (user_id, event_id))
+            event = cur.fetchone()
+            if not event:
+                raise api_error(404, ErrorCode.EVENT_NOT_FOUND)
+            current = compact_result(cur, event)
+            dismissed = current["status"] == "ignored" and event["error_code"] == DISMISSED_CODE
+            if not dismissed:
+                if current["status"] not in HELD_STATES or event.get("transaction_id"):
+                    raise api_error(409, ErrorCode.EVENT_NOT_DISMISSABLE)
+                # The new generation makes a processing attempt that is still running discard its outcome.
+                cur.execute(
+                    """UPDATE notification_events SET processing_state = 'ignored', error_code = %s,
+                           active_question = NULL, next_attempt_at = NULL, lease_token = NULL, lease_expires_at = NULL,
+                           processing_generation = processing_generation + 1, updated_at = NOW()
+                       WHERE user_id = %s AND id = %s RETURNING *""",
+                    (DISMISSED_CODE, user_id, event_id),
+                )
+                current = compact_result(cur, cur.fetchone())
+        conn.commit()
+    return current
 
 
 def confirm_mapping(event_id: str, user_id: str, account_id: str, question_id: str | None = None) -> dict:

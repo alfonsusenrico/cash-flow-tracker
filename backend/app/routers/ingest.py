@@ -171,7 +171,6 @@ def notification_result(event_id: UUID, current_user: dict = Depends(get_current
 def retry_notification(event_id: UUID, request: Request, current_user: dict = Depends(get_current_user)):
     from app.services import notification_processing
     from app.services.notification_mapping import newer_companion_version
-    from app.services.openai_notification_provider import configuration_error
 
     with db_conn() as conn:
         with conn.cursor() as cur:
@@ -180,12 +179,10 @@ def retry_notification(event_id: UUID, request: Request, current_user: dict = De
             if not event:
                 raise api_error(404, ErrorCode.EVENT_NOT_FOUND)
             result = notification_processing.compact_result(cur, event)
-            if result["status"] not in {"needs_review", "failed", "needs_confirmation"}:
+            if result["status"] not in notification_processing.HELD_STATES:
                 raise api_error(409, ErrorCode.EVENT_NOT_RETRYABLE)
-            mode = event["processing_mode"]
-            if mode not in {"ai", "deterministic"}:
-                mode = "deterministic" if event["package_name"].lower() == "com.stockbit.android" else "ai"
-            if mode == "ai" and configuration_error(notification_processing.settings):
+            mode = notification_processing.retry_mode(event)
+            if mode is None:
                 raise api_error(409, ErrorCode.AI_UNAVAILABLE)
             # An event captured by an older app build can use features of the build that retries it.
             companion = newer_companion_version(event.get("source_version"), request.headers.get("X-Companion-Version"))
@@ -212,6 +209,13 @@ def resolve_notification(
     if resolution["name"] is not None:
         resolution["name"] = resolution["name"].strip() or None
     return {"ok": True, "result": resolve_event(str(event_id), str(current_user["id"]), resolution)}
+
+
+@router.post("/notifications/{event_id}/dismiss")
+def dismiss_notification(event_id: UUID, current_user: dict = Depends(get_current_user)):
+    from app.services.notification_processing import dismiss_event
+
+    return {"ok": True, "result": dismiss_event(str(event_id), str(current_user["id"]))}
 
 
 @router.post("/notifications/{event_id}/confirm-mapping")
