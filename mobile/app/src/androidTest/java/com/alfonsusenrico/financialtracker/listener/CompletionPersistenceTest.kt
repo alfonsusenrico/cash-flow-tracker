@@ -197,11 +197,11 @@ class CompletionPersistenceTest {
         assertTrue(results.consume(dao.getById(id)!!, item("undo-queued", "00000000-0000-4000-8000-000000000009"), "pair"))
         val before = dao.getById(id)!!
         assertEquals(1, dao.dismiss(id))
-        assertEquals(1, dao.restoreDismissed(id, before.processingStatus, before.nextCheckAt))
+        assertTrue(dao.restoreDismissed(before))
         val restored = dao.getById(id)!!
         assertEquals("queued", restored.processingStatus)
         assertEquals(before.nextCheckAt, restored.nextCheckAt)
         assertEquals(1, dao.getDueCompletion("pair", Long.MAX_VALUE).size)
-        assertEquals(0, dao.restoreDismissed(id, "ignored", null))
+        assertFalse(dao.restoreDismissed(before))
     }
 }

@@ -131,7 +131,7 @@ class PurposeAnswers(
         val prefs = AppPreferences(context)
         suspend fun settle(state: String, error: String?) {
             replies.defer(reply.replyId, state, reply.attempt, 0, error)
-            showState(row, purposeReplyMessage(state, error))
+            if (!rows.isDeleted(row.id)) showState(row, purposeReplyMessage(state, error))
         }
         suspend fun retry(error: String) {
             val delay = senderRetryDelay(reply.attempt)

@@ -37,6 +37,7 @@ import com.alfonsusenrico.financialtracker.listener.data.sync.SourcePocketReplie
 import com.alfonsusenrico.financialtracker.listener.data.sync.SyncScheduler
 import com.alfonsusenrico.financialtracker.listener.data.sync.validUuid
 import com.alfonsusenrico.financialtracker.listener.data.textcapture.TextCaptures
+import com.alfonsusenrico.financialtracker.listener.service.CaptureOutcome
 import com.alfonsusenrico.financialtracker.listener.service.MappingConfirmationNotifier
 import com.alfonsusenrico.financialtracker.listener.service.PurposeQuestionNotifier
 import com.alfonsusenrico.financialtracker.listener.service.SenderConfirmationNotifier
@@ -248,8 +249,22 @@ class CompanionViewModel @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Brings the row back as it was, then asks the tracker what became of it: replies that arrived while the
+     * row was deleted were not stored. Sending an unsent row again is safe, because the server answers a
+     * payload hash it already knows with the stored result.
+     */
     fun undoDelete(previous: RawNotificationEntity) {
-        viewModelScope.launch { dao.restoreDismissed(previous.id, previous.processingStatus, previous.nextCheckAt) }
+        viewModelScope.launch {
+            if (!dao.restoreDismissed(previous)) return@launch
+            val eventId = previous.backendEventId
+            if (eventId != null) {
+                SyncScheduler.enqueueCompletion(getApplication(), eventId, 0, refresh = true)
+            } else if (!previous.isSynced && previous.captureOutcome == CaptureOutcome.SEND.code) {
+                SyncScheduler.enqueueImmediateSync(getApplication(), replace = true)
+                DirectSync.trigger(getApplication())
+            }
+        }
     }
 
     fun clearIgnored(onComplete: (Int) -> Unit) {

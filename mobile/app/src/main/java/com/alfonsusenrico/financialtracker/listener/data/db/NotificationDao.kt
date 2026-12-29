@@ -4,6 +4,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
 import com.alfonsusenrico.financialtracker.listener.data.model.AlertReceiptEntity
 import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEntity
 import kotlinx.coroutines.flow.Flow
@@ -86,7 +88,12 @@ interface NotificationDao {
     """)
     suspend fun sendLocal(id: Long): Int
 
-    @Query("DELETE FROM raw_notifications WHERE capture_outcome IN ('keep_local', 'drop') AND post_time < :beforeTimestamp")
+    /** Rows the owner deleted are left to [forgetDeletedBefore]. */
+    @Query("""
+        DELETE FROM raw_notifications
+        WHERE capture_outcome IN ('keep_local', 'drop') AND post_time < :beforeTimestamp
+          AND (processing_status IS NULL OR processing_status != 'dismissed')
+    """)
     suspend fun pruneLocalOnlyBefore(beforeTimestamp: Long): Int
 
     @Query("""
@@ -125,8 +132,9 @@ interface NotificationDao {
     suspend fun resubmitIgnored(id: Long): Int
 
     /**
-     * Hides a row on the phone only. The row stays as a tombstone (pruned with ignored rows) so the
-     * listener's drawer rescan cannot capture the same notification again; server records are untouched.
+     * Hides a row on the phone only. The row stays as a tombstone, without its content after a while
+     * ([eraseDeletedBefore], [forgetDeletedBefore]), so the listener's drawer rescan cannot capture the
+     * same notification again; server records are untouched.
      */
     @Query("""
         UPDATE raw_notifications SET processing_status = 'dismissed', next_check_at = NULL
@@ -134,17 +142,25 @@ interface NotificationDao {
     """)
     suspend fun dismiss(id: Long): Int
 
-    @Query("""
-        UPDATE raw_notifications SET processing_status = :status, next_check_at = :nextCheckAt
-        WHERE id = :id AND processing_status = 'dismissed'
-    """)
-    suspend fun restoreDismissed(id: Long, status: String?, nextCheckAt: Long?): Int
+    @Update
+    suspend fun update(row: RawNotificationEntity): Int
+
+    /**
+     * Undoes [dismiss] with the row as it was before. No server result is stored on a deleted row, so nothing
+     * is lost, and content the clean-up erased in between comes back.
+     */
+    @Transaction
+    suspend fun restoreDismissed(previous: RawNotificationEntity): Boolean =
+        getById(previous.id)?.processingStatus == DELETED_STATUS && update(previous) == 1
 
     @Query("UPDATE raw_notifications SET processing_status = 'dismissed' WHERE processing_status = 'ignored'")
     suspend fun dismissAllIgnored(): Int
 
     @Query("SELECT * FROM raw_notifications WHERE id = :id")
     suspend fun getById(id: Long): RawNotificationEntity?
+
+    @Query("SELECT EXISTS (SELECT 1 FROM raw_notifications WHERE id = :id AND processing_status = 'dismissed')")
+    suspend fun isDeleted(id: Long): Boolean
 
     @Query("SELECT * FROM raw_notifications WHERE id = :id")
     fun observeById(id: Long): Flow<RawNotificationEntity?>
@@ -270,6 +286,7 @@ interface NotificationDao {
         UPDATE raw_notifications SET processing_status = :status, processing_error = :errorCode,
           next_check_at = :nextCheckAt, check_attempt = :attempt
         WHERE id = :id AND pairing_context = :pairingContext
+          AND (processing_status IS NULL OR processing_status != 'dismissed')
     """)
     suspend fun updateCheckFailure(
         id: Long, pairingContext: String, status: String,
@@ -333,8 +350,12 @@ interface NotificationDao {
 
     @Query("""
         DELETE FROM raw_notifications
-        WHERE processing_status IN ('recorded', 'ignored', 'dismissed')
-          AND id NOT IN (SELECT id FROM raw_notifications ORDER BY post_time DESC LIMIT :keepCount)
+        WHERE processing_status IN ('recorded', 'ignored')
+          AND id NOT IN (
+              SELECT id FROM raw_notifications
+              WHERE processing_status IS NULL OR processing_status != 'dismissed'
+              ORDER BY post_time DESC LIMIT :keepCount
+          )
           AND purpose_question_id IS NULL
           AND NOT EXISTS (
               SELECT 1 FROM sender_replies r WHERE r.row_id = raw_notifications.id AND r.state != 'accepted'
@@ -349,8 +370,39 @@ interface NotificationDao {
     """)
     suspend fun pruneResolvedKeepLatest(keepCount: Int = 1000)
 
-    @Query("""DELETE FROM raw_notifications WHERE processing_status IN ('ignored', 'dismissed') AND post_time < :beforeTimestamp
+    @Query("""DELETE FROM raw_notifications WHERE processing_status = 'ignored' AND post_time < :beforeTimestamp
         AND (result_json IS NULL OR result_json NOT LIKE '%needs_confirmation%')
         AND NOT EXISTS (SELECT 1 FROM sender_replies r WHERE r.row_id = raw_notifications.id AND r.state != 'accepted')""")
     suspend fun pruneIgnoredBefore(beforeTimestamp: Long): Int
+
+    /**
+     * Erases what a deleted notification said. Its hashes, key, package and times stay: they are all a
+     * capture is compared with, so the same posting is still recognised.
+     */
+    @Query("""
+        UPDATE raw_notifications SET title = NULL, body_text = NULL, big_text = NULL, sub_text = NULL,
+          summary_text = NULL, raw_extras_json = NULL, expected_amount = NULL, expected_counterparty = NULL,
+          label_notes = NULL, result_json = NULL, source_pocket_options_json = NULL
+        WHERE processing_status = 'dismissed' AND post_time < :beforeTimestamp
+          AND NOT EXISTS (
+              SELECT 1 FROM sender_replies r
+              WHERE r.row_id = raw_notifications.id AND r.state IN ('queued', 'waiting_auth', 'waiting_pairing')
+          )
+    """)
+    suspend fun eraseDeletedBefore(beforeTimestamp: Long): Int
+
+    /** Removes deleted rows for good; a posting older than this can be captured again. */
+    @Query("""
+        DELETE FROM raw_notifications WHERE processing_status = 'dismissed' AND post_time < :beforeTimestamp
+          AND NOT EXISTS (
+              SELECT 1 FROM sender_replies r
+              WHERE r.row_id = raw_notifications.id AND r.state IN ('queued', 'waiting_auth', 'waiting_pairing')
+          )
+    """)
+    suspend fun forgetDeletedBefore(beforeTimestamp: Long): Int
+
+    companion object {
+        /** The status of a row the owner deleted on the phone; the queries above spell it out. */
+        const val DELETED_STATUS = "dismissed"
+    }
 }
