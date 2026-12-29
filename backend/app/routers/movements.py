@@ -21,11 +21,13 @@ from app.services.auth import get_current_user
 from app.services.credit_accounts import book_credit_fee, is_credit
 from app.services.entity_names import resolve_account_name
 from app.services.investment_topups import reject_topup_movement
+from app.services.investment_trades import is_trade_movement
 from app.services.merchant_memory import record_owner_corrections, snapshot_rows
 from app.services.movement_pairing import complete_movement, undo_movement_fee
 from app.services.notification_application import account_label, committed_snapshot
 from app.services.provenance import OWNER_EDIT_ASSIGNMENTS, system_provenance
 from app.services.review_undo import ActionRecorder
+from app.services.submission_identity import ensure_same_request, leg_keys, lock_submission, request_fingerprint
 
 router = APIRouter(prefix="/movements", tags=["Movements"])
 
@@ -77,6 +79,29 @@ from app.services.movement_linkage import (
 )
 
 
+def recorded_movement(cur, user_id: str, payload: MovementCreate, fingerprint: str) -> dict[str, Any] | None:
+    """The movement an earlier request with this key recorded, or None when the key is new."""
+    out_key, in_key = leg_keys(payload.idempotency_key)
+    cur.execute(
+        "SELECT id, movement_id, amount, request_fingerprint FROM transactions WHERE user_id = %s AND idempotency_key = %s",
+        (user_id, out_key),
+    )
+    outbound = cur.fetchone()
+    if not outbound:
+        return None
+    ensure_same_request(outbound, fingerprint, matches_without_fingerprint=outbound["amount"] == payload.amount)
+    cur.execute("SELECT id FROM transactions WHERE user_id = %s AND idempotency_key = %s", (user_id, in_key))
+    inbound = cur.fetchone()
+    return {
+        "ok": True,
+        "movement_id": str(outbound["movement_id"]) if outbound["movement_id"] else None,
+        "expense_transaction_id": str(outbound["id"]),
+        "income_transaction_id": str(inbound["id"]) if inbound else None,
+        "idempotent": True,
+        "message": notice("movement_duplicate"),
+    }
+
+
 @router.post("")
 def create_movement(payload: MovementCreate, current_user: dict = Depends(get_current_user)):
     user_id = current_user["id"]
@@ -89,8 +114,15 @@ def create_movement(payload: MovementCreate, current_user: dict = Depends(get_cu
     # A movement's `notes` field is stored as its legs' name.
     leg_name = payload.notes.strip() if payload.notes else t(language_for_user(current_user), "notes.movement_default")
 
+    fingerprint = request_fingerprint(payload) if payload.idempotency_key else None
+
     with db_conn() as conn:
         with conn.cursor() as cur:
+            if fingerprint:
+                lock_submission(cur, user_id, payload.idempotency_key)
+                if recorded := recorded_movement(cur, user_id, payload, fingerprint):
+                    return recorded
+
             # Fetch all user accounts
             cur.execute(
                 "SELECT id, parent_id, name, type, instrument_type, instrument_symbol, default_funding_account_id, default_pocket_id FROM accounts WHERE user_id = %s AND is_archived = FALSE",
@@ -141,36 +173,6 @@ def create_movement(payload: MovementCreate, current_user: dict = Depends(get_cu
             # 3. Get/seed internal movement categories
             expense_cat_id, income_cat_id = _ensure_internal_movement_categories(cur, user_id)
 
-            # 3. Idempotency keys if specified.
-            if payload.idempotency_key:
-                base_key = payload.idempotency_key[:58]
-                out_key = f"{base_key}:out"
-                in_key = f"{base_key}:in"
-            else:
-                out_key = None
-                in_key = None
-
-            if payload.idempotency_key:
-                cur.execute(
-                    "SELECT id, movement_id FROM transactions WHERE user_id = %s AND idempotency_key = %s",
-                    (user_id, out_key),
-                )
-                existing_out = cur.fetchone()
-                if existing_out:
-                    cur.execute(
-                        "SELECT id FROM transactions WHERE user_id = %s AND idempotency_key = %s",
-                        (user_id, in_key),
-                    )
-                    existing_in = cur.fetchone()
-                    return {
-                        "ok": True,
-                        "movement_id": str(existing_out["movement_id"]) if existing_out.get("movement_id") else None,
-                        "expense_transaction_id": str(existing_out["id"]),
-                        "income_transaction_id": str(existing_in["id"]) if existing_in else None,
-                        "idempotent": True,
-                        "message": notice("movement_duplicate"),
-                    }
-
             locked = lock_owned_accounts(cur, user_id, [source_id, target_id])
             ensure_generic_movement_accounts(locked[source_id], locked[target_id])
             if payload.fee is not None and (not is_credit(locked[target_id]) or payload.fee > payload.amount):
@@ -188,6 +190,7 @@ def create_movement(payload: MovementCreate, current_user: dict = Depends(get_cu
                 source_account=locked[source_id],
                 target_account=locked[target_id],
                 idempotency_key=payload.idempotency_key,
+                request_fingerprint=fingerprint,
                 provenance=system_provenance("movement"),
             )
             if payload.fee is not None:
@@ -365,6 +368,8 @@ def update_movement(
     with db_conn() as conn:
         with conn.cursor() as cur:
             reject_topup_movement(cur, user_id, str(movement_id))
+            if is_trade_movement(cur, user_id, str(movement_id)):
+                raise api_error(422, ErrorCode.INVESTMENT_TRADE_REQUIRED)
             cur.execute(
                 "SELECT id, movement_role, name, account_id, amount FROM transactions WHERE user_id = %s AND movement_id = %s FOR UPDATE",
                 (user_id, str(movement_id)),

@@ -36,6 +36,7 @@ from app.services.notification_resolution import (
 from app.services.notification_sender import sender_gate
 from app.services.system_categories import hint_key, is_movement, is_name_matchable
 from app.services.habits import HabitDecision
+from app.services.investment_trades import record_trade
 from app.services.provenance import (
     MERCHANT_MAX_LENGTH, Provenance, habit_provenance, normalize_merchant, notification_provenance,
 )
@@ -907,21 +908,15 @@ def apply_broker_trade(cur, event: dict, facts: NotificationFacts, context: dict
         position = cur.fetchone()
     else:
         position = positions[0]
-    old_units = Decimal(position.get("units") or 0)
-    old_price = Decimal(position.get("avg_buy_price") or 0)
-    if parsed.investment_action == "buy":
-        updated_units = old_units + units
-        average = int(((old_units * old_price + units * price) / updated_units).to_integral_value())
-    else:
-        updated_units = max(Decimal(0), old_units - units)
-        average = int(old_price)
+    if parsed.investment_action == "sell" and units > (position.get("units") or 0):
+        raise EvidenceError("broker_units_exceeded")
     exp_category, inc_category = movement_categories(context)
     source, target = (funding, position) if parsed.investment_action == "buy" else (position, funding)
     locked = lock_owned_accounts(cur, user_id, [str(source["id"]), str(target["id"])])
     lock_application_categories(cur, user_id, {exp_category: "expense", inc_category: "income"})
     if parsed.investment_action == "buy":
         reconciliation_flag(cur, user_id, event_id, str(funding_id), amount)
-    cur.execute("UPDATE accounts SET units = %s, avg_buy_price = %s, last_price = %s, last_price_at = NOW(), updated_at = NOW() WHERE user_id = %s AND id = %s", (updated_units, average, price, user_id, position["id"]))
+    cur.execute("UPDATE accounts SET last_price = %s, last_price_at = NOW() WHERE user_id = %s AND id = %s", (price, user_id, position["id"]))
     key = f"notification:{event_id}"
     trade_note = "notes.stock_buy" if parsed.investment_action == "buy" else "notes.stock_sell"
     description = t(context["_language"], trade_note, count=parsed.lots, symbol=parsed.symbol)
@@ -932,6 +927,8 @@ def apply_broker_trade(cur, event: dict, facts: NotificationFacts, context: dict
         idempotency_key=key, is_trade=True, allow_negative=True,
         provenance=notification_provenance(None, None),
     )
+    record_trade(cur, user_id, result["movement_id"], locked[str(position["id"])],
+                 action=parsed.investment_action, units=units, price=Decimal(price))
     snapshot = committed_snapshot(key=key, kind="internal_movement", description=description, amount=amount,
                                   source=account_label(source, context["accounts"]), target=account_label(target, context["accounts"]))
     save_recorded(cur, event, result["expense_transaction_id"], snapshot, {"trade": True}, movement_id=result["movement_id"], provenance="broker_trade")
