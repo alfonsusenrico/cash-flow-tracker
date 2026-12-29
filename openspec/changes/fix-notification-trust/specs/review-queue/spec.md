@@ -14,7 +14,7 @@
 - **THEN** `attention` SHALL be 2 and `held` 1
 
 ### Requirement: Triage Folders and Counts
-Tinjau SHALL show a folder rail under a "Folder" label: "Semua", "Belum dikenali", "Perlu jawaban", "Pindah saldo belum lengkap" (awaiting and ambiguous legs) and "Belum dicatat" (held notifications), each with a right-aligned count, then a rule and the optional folders. "Semua" SHALL be the default and SHALL list the needed four in that order. A folder without items SHALL be hidden unless it is "Semua" or current. Without truncation, the four counts SHALL add up to `attention`. The hero SHALL show no amount.
+Tinjau SHALL show a folder rail under a "Folder" label: "Semua", "Belum dikenali", "Perlu jawaban", "Pindah saldo belum lengkap" (awaiting and ambiguous legs) and "Belum dicatat" (held notifications), each with its count at the right, then a rule and optional folders. "Semua" SHALL be the default and list the needed four in that order. An empty folder SHALL be hidden unless it is current or "Semua". Without truncation, their counts SHALL add up to `attention`. The hero SHALL show no amount.
 
 #### Scenario: Counts match the badge
 - **GIVEN** one open question, two needs-review rows in one group, one awaiting send and one ambiguous credit

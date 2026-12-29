@@ -40,12 +40,14 @@ A notification from a bank or wallet can end in the wrong place without anyone s
 - `ai-notification-processing`: a settled refund stays settled when it names the failed order.
 - `notification-ingestion`: a held notification can be dismissed.
 - `review-queue`: held notifications in the summary, queue and Tinjau.
+- `notification-test-session`: a test session does not store a one-time code either.
+- `beranda-cycle-summary`: held notifications are one row under "Perlu tindakan".
 - `transaction-ledger-management`: the ledger's waiting filter equals the badge without held notifications.
 
 The project capabilities in `AGENTS.md` do not change. The existing `money`, `personal-data`, `background-jobs`, `api-consumers` and `llm` standards apply.
 
 ## Impact
-- **Backend:** `notification_wording.py` and `held_notifications.py` (new), `notification_evidence.py`, `notification_parser.py`, `notification_processing.py`, `routers/ingest.py`, `routers/review.py`, `app/core/logging.py` (new), `main.py`, `errors.py` and the message catalogues.
-- **Web:** `components/review/triage`, `lib/triage.ts`, `lib/review.ts` and the message catalogues.
+- **Backend:** `notification_wording.py` and `held_notifications.py` (new), `notification_evidence.py`, `notification_parser.py`, `notification_processing.py`, `routers/ingest.py`, `routers/review.py`, `app/core/log_setup.py` (new), `main.py`, `errors.py` and the message catalogues.
+- **Web:** `components/review`, `components/beranda/TodoSection.tsx`, `lib/triage.ts`, `lib/review.ts` and the message catalogues.
 - **API consumers:** additive. `attention` in the review summary now includes held notifications. The phone does not read it.
 - **Rollback:** a code revert. A dismissed notification stays `ignored`, a state every version already knows.
