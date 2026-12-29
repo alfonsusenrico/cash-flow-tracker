@@ -185,8 +185,6 @@ class SmokeRun:
         key = self.client.post("/api-key/reset", json_body={})["api_key"]
         self.api = self.client.child_with_bearer(key)
         self.api.post("/v1/api-key/info", json_body={})
-        reset = self.api.post("/v1/api-key/reset", json_body={})
-        self.api = self.client.child_with_bearer(reset["api_key"])
 
     def accounts_and_budgets(self) -> tuple[str, str]:
         self.client.get("/accounts")

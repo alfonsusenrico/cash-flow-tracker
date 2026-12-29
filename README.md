@@ -221,6 +221,10 @@ Open <http://localhost:8090>, choose **Create one**, and enter a username, a pas
 `APP_ENV=development` and `COOKIE_SECURE=false` so sign-in works over plain HTTP. Production uses the base Compose
 file only and refuses to start with insecure cookies. Never include the local override in a release.
 
+**Reaching it from another device.** The web port listens on `127.0.0.1` only. Put an HTTPS reverse proxy or tunnel in
+front of it, or set `WEB_BIND_ADDRESS` to an address of this machine. `TRUSTED_PROXY_CIDRS` lists the proxies whose
+`X-Forwarded-For` is believed, so sign-in limits count each visitor separately.
+
 ## API highlights
 
 The browser signs in with a session cookie; the companion and scripts send `Authorization: Bearer <key>`. Behind

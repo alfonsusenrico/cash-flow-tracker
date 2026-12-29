@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.errors import ErrorCode, api_error
 from app.services import device_health, device_pairing
-from app.services.auth import get_client_ip, get_current_user, get_session_user
+from app.services.auth import get_current_user, get_session_user
+from app.services.client_address import client_limit_key
 from app.services.state import rate_limiter
 
 router = APIRouter(prefix="/devices", tags=["Devices"])
@@ -39,7 +40,7 @@ def create_pairing_code(current_user: dict = Depends(get_session_user)):
 @router.post("/pair")
 def pair_device(payload: PairRequest, request: Request):
     if rate_limiter.exceeded(
-        f"pair:client:{get_client_ip(request)}",
+        f"pair:client:{client_limit_key(request)}",
         device_pairing.PAIR_RATE_LIMIT,
         device_pairing.PAIR_RATE_WINDOW,
     ):

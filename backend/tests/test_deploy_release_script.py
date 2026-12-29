@@ -6,17 +6,24 @@ or database is used.
 """
 import io
 import os
+import re
 import stat
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from release_storage import ReleaseStorageError, resolve_backup_dir, resolve_min_free_gb  # noqa: E402
+from release_storage import (  # noqa: E402
+    RELEASE_IMAGE_SERVICES,
+    ReleaseStorageError,
+    resolve_backup_dir,
+    resolve_min_free_gb,
+)
 
 RELEASE_SHA = "0123456789abcdef0123456789abcdef01234567"
 PREVIOUS_SHA = "fedcba9876543210fedcba9876543210fedcba98"
@@ -57,6 +64,16 @@ case " $* " in
     if [ "${DEPLOY_SIM_FAIL_BACKUP:-0}" = 1 ]; then exit 1; fi ;;
   " info "*)
     printf '%s\\n' "$DEPLOY_SIM_DOCKER_ROOT" ;;
+  *" image ls "*)
+    if [ "${DEPLOY_SIM_FAIL_IMAGE_LS:-0}" = 1 ]; then exit 1; fi
+    for argument; do
+      case "$argument" in
+        reference=*) repository=${argument#reference=}; grep "^${repository%:\\*}:" "$DEPLOY_SIM_IMAGES" ;;
+      esac
+    done ;;
+  *" image rm "*)
+    for last; do :; done
+    case "$last" in "${DEPLOY_SIM_IMAGE_IN_USE:-none}") exit 1 ;; esac ;;
 esac
 exit 0
 """
@@ -100,6 +117,8 @@ def _deploy(
     runtime_extra: str = "",
     free_kib: int | str = 50 * GIB_IN_KIB,
     backup_free_kib: int | None = None,
+    images: tuple[str, ...] = (),
+    **simulation: str,
 ):
     shims = tmp_path / "bin"
     shims.mkdir()
@@ -118,6 +137,8 @@ def _deploy(
     deploy_root = tmp_path / "srv"
     docker_root = tmp_path / "docker-data"
     docker_root.mkdir()
+    image_list = tmp_path / "images"
+    image_list.write_text("".join(f"{image}\n" for image in images), encoding="utf-8")
 
     environment = {
         "PATH": f"{shims}{os.pathsep}{os.environ['PATH']}",
@@ -132,6 +153,8 @@ def _deploy(
         "DEPLOY_SIM_FAIL_BACKUP": "1" if fail_backup else "0",
         "DEPLOY_SIM_DOCKER_ROOT": str(docker_root),
         "DEPLOY_SIM_FREE_KIB": str(free_kib),
+        "DEPLOY_SIM_IMAGES": str(image_list),
+        **simulation,
     }
     if backup_free_kib is not None:
         environment["DEPLOY_SIM_BACKUP_FREE_KIB"] = str(backup_free_kib)
@@ -191,6 +214,74 @@ def test_backup_dir_inside_release_tree_aborts_before_build(tmp_path):
     assert completed.returncode != 0
     assert "must not be inside" in completed.stderr
     assert not any(" build" in line or " run " in line for line in lines)
+
+
+def _seed_releases(environment_root: Path, *shas: str) -> None:
+    """Earlier releases, oldest first; the newest is the running one."""
+    for age, sha in enumerate(reversed(shas), start=1):
+        directory = environment_root / "releases" / sha
+        directory.mkdir(parents=True)
+        written = time.time() - age * 3600
+        os.utime(directory, (written, written))
+    (environment_root / "current").symlink_to(f"releases/{shas[-1]}")
+
+
+def _removed_images(lines: list[str]) -> list[str]:
+    return [line.split(" | ")[0].removeprefix("docker image rm ") for line in lines if " image rm " in line]
+
+
+def test_deploy_records_the_image_tag_in_the_release_environment(tmp_path):
+    completed, _, environment_root = _deploy(tmp_path, runtime_extra="WEB_PORT=8090")
+
+    assert completed.returncode == 0, completed.stderr
+    release_dir = environment_root / "releases" / RELEASE_SHA
+    for path in (release_dir / "runtime.env", release_dir / "source/.env"):
+        assert path.read_text(encoding="utf-8").splitlines()[-1] == f"APP_IMAGE_TAG={RELEASE_SHA}"
+        assert "WEB_PORT=8090" in path.read_text(encoding="utf-8").splitlines()
+    assert stat.S_IMODE((release_dir / "runtime.env").stat().st_mode) == 0o600
+
+
+def test_cleanup_removes_only_this_projects_images_of_expired_releases(tmp_path):
+    expired, retained, newer = "a" * 40, "b" * 40, PREVIOUS_SHA
+    _seed_releases(tmp_path / "srv/production", expired, retained, newer)
+    kept = [f"cashflow-production-{service}:{tag}" for service in RELEASE_IMAGE_SERVICES
+            for tag in (RELEASE_SHA, newer, retained, "latest", "local")]
+    foreign = [f"other-project-api:{expired}", f"cashflow-production-api-extra:{expired}"]
+    gone = [f"cashflow-production-{service}:{expired}" for service in RELEASE_IMAGE_SERVICES]
+
+    completed, lines, environment_root = _deploy(tmp_path, images=(*kept, *foreign, *gone))
+
+    assert completed.returncode == 0, completed.stderr
+    assert _removed_images(lines) == gone
+    assert {path.name for path in (environment_root / "releases").iterdir()} == {RELEASE_SHA, newer, retained}
+    listings = [line for line in lines if " image ls " in line]
+    assert len(listings) == 3 and all("label=cash-flow-tracker.managed=true" in line for line in listings)
+    assert _index(lines, " up --detach") < _index(lines, " image ls ")
+
+
+@pytest.mark.parametrize(("simulation", "warning"), [
+    ({"DEPLOY_SIM_FAIL_IMAGE_LS": "1"}, "Could not list images of cashflow-production-api"),
+    ({"DEPLOY_SIM_IMAGE_IN_USE": f"cashflow-production-api:{'a' * 40}"}, f"Could not remove cashflow-production-api:{'a' * 40}"),
+])
+def test_failed_image_cleanup_is_a_warning(tmp_path, simulation, warning):
+    completed, _, environment_root = _deploy(
+        tmp_path, images=(f"cashflow-production-api:{'a' * 40}",), **simulation,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert warning in completed.stderr
+    assert os.readlink(environment_root / "current") == f"releases/{RELEASE_SHA}"
+
+
+def test_compose_tags_every_built_image_and_binds_the_web_port_to_loopback():
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    tagged = re.findall(r"^    image: \$\{COMPOSE_PROJECT_NAME\}-(\w+):\$\{APP_IMAGE_TAG:-local\}\n    build:$", compose, re.M)
+
+    assert sorted(tagged) == sorted(RELEASE_IMAGE_SERVICES)
+    assert compose.count("    build:\n") == len(RELEASE_IMAGE_SERVICES)
+    assert re.findall(r"^    ports:\n(?: +#.*\n)*((?:      - .*\n)+)", compose, re.M) == [
+        '      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8090}:80"\n'
+    ]
 
 
 def _seed_running_release(environment_root: Path) -> None:

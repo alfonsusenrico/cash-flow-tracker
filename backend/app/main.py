@@ -189,6 +189,8 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         # The review queue keeps its items until the next start; ingestion is unaffected.
         logger.warning("Review noise reclassification failed: %s", type(exc).__name__)
+    if settings.trusted_proxy_configuration_error:
+        logger.warning("TRUSTED_PROXY_CIDRS invalid; no proxy is trusted and all visitors share one rate limit")
     tasks = []
     provider_client = None
     provider = None

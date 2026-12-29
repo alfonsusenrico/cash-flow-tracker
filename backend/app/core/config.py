@@ -1,3 +1,4 @@
+import ipaddress
 import os
 import re
 import math
@@ -34,8 +35,9 @@ class Settings:
     receipt_webp_quality: int
     receipt_max_pixels: int
     app_origins: tuple[str, ...]
-    trusted_proxy_cidrs: tuple[str, ...]
+    trusted_proxy_cidrs: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
     ledger_export_max_rows: int
+    trusted_proxy_configuration_error: str | None = None
     notification_ai_enabled: bool = False
     notification_ai_model: str = "gpt-6-luna"
     notification_ai_reasoning_effort: str = "none"
@@ -75,6 +77,15 @@ class Settings:
 def _csv_env(name: str) -> tuple[str, ...]:
     raw = os.getenv(name, "")
     return tuple(part.strip().rstrip("/") for part in raw.split(",") if part.strip())
+
+
+def _trusted_proxy_settings() -> dict:
+    """Proxies whose X-Forwarded-For is believed; one invalid network trusts nobody."""
+    try:
+        networks = tuple(ipaddress.ip_network(cidr) for cidr in _csv_env("TRUSTED_PROXY_CIDRS"))
+    except ValueError:
+        return {"trusted_proxy_cidrs": (), "trusted_proxy_configuration_error": "trusted_proxy_configuration_invalid"}
+    return {"trusted_proxy_cidrs": networks}
 
 
 def _movement_pairing_settings() -> dict:
@@ -204,7 +215,6 @@ def load_settings() -> Settings:
         receipt_webp_quality=max(1, min(100, int(os.getenv("RECEIPT_WEBP_QUALITY", "75")))),
         receipt_max_pixels=max(1_000_000, int(os.getenv("RECEIPT_MAX_PIXELS", "50000000"))),
         app_origins=_csv_env("APP_ORIGINS") or _csv_env("APP_ORIGIN"),
-        trusted_proxy_cidrs=_csv_env("TRUSTED_PROXY_CIDRS"),
         ledger_export_max_rows=max(100, int(os.getenv("LEDGER_EXPORT_MAX_ROWS", "5000"))),
         notification_ai_enabled=os.getenv("NOTIFICATION_AI_ENABLED", "false").lower() == "true",
         notification_ai_model=os.getenv("NOTIFICATION_AI_MODEL", "gpt-6-luna").strip(),
@@ -220,6 +230,7 @@ def load_settings() -> Settings:
         app_env=app_env,
         notification_ai_dry_run_enabled=os.getenv("NOTIFICATION_AI_DRY_RUN_ENABLED", "false").lower() == "true",
         llm_english_output_enabled=os.getenv("LLM_ENGLISH_OUTPUT_ENABLED", "false").strip().lower() == "true",
+        **_trusted_proxy_settings(),
         **_movement_pairing_settings(),
         **_history_suggestion_settings(),
         **_capture_settings(),

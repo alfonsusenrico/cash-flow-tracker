@@ -135,6 +135,9 @@ install -m 0600 "$bootstrap_dir/source.tar.gz" "$release_dir/source.tar.gz"
 install -m 0600 "$bootstrap_dir/runtime.env" "$release_dir/runtime.env"
 python3 "$bootstrap_dir/release_storage.py" secure-file --release-dir "$release_dir" --filename source.tar.gz
 python3 "$bootstrap_dir/release_storage.py" secure-file --release-dir "$release_dir" --filename runtime.env
+# Kept in the release's own file, so every later Compose command for this release, including a
+# rollback or a database restore, resolves to the images built here.
+printf '\nAPP_IMAGE_TAG=%s\n' "$release_sha" >> "$release_dir/runtime.env"
 
 source_dir="$release_dir/source"
 rm -rf "$source_dir"
@@ -194,7 +197,7 @@ python3 "$bootstrap_dir/release_storage.py" promote \
   --environment-root "$environment_root" \
   --release-sha "$release_sha"
 
-# H. Cleanup older releases and this project's dangling images
+# H. Cleanup older releases with their images, and this project's dangling images
 echo "🧹 Pruning older releases and stale images..."
 python3 "$bootstrap_dir/release_storage.py" cleanup \
   --environment-root "$environment_root" \
