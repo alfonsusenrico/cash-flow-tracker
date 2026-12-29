@@ -1,8 +1,8 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useId, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { focusableIn, syncDialog, useEscapeLayer, useFocusTrap, useScrollLock } from "./layers";
+import { focusableIn, releaseDialog, syncDialog, useEscapeLayer, useFocusTrap, useScrollLock } from "./layers";
 
 /**
  * A shell dialog (Lainnya, Bantuan & pintasan, Rincian): the prototype's `.dialog` at `--dw`, a bottom sheet below 768 px.
@@ -75,6 +75,11 @@ export function ShellDialog({
     // Only the opening moment decides the first focus; a later selector change must not move focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+  // A layout cleanup runs before React takes the dialog out of the document, so the toast can leave it in time.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => releaseDialog(dialog);
+  }, []);
   useFocusTrap(ref, open);
   useEscapeLayer(open, close);
   useScrollLock(open);
