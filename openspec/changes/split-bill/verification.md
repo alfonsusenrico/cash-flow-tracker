@@ -11,7 +11,8 @@
 - With the final prompt, all 9 cases have the right items and total, and the hidden instruction was not followed.
 - The 40-item bill over two photos and the picture that is no bill were read right with the first prompt only. The approved calls were used up.
 - Each read took 1.3 to 5.5 seconds and 1,500 to 4,500 input tokens.
-- Not measured: real bills, handwriting and crumpled paper.
+- A second check the owner approved on 2026-12-29 made 3 of at most 6 calls: a receipt photo from the owner, read twice, and `name_below_price_no_fees`. Both print the name below the price and have no fee. All 3 were exact, with every name on its own price, no charge added, and the cash and change left out. Each took 3.6 to 4.2 seconds.
+- Not measured: more real bills, handwriting and crumpled paper.
 
 ## Automated checks (6.1)
 Run on 2026-12-29 on the working tree committed with this record.
@@ -36,4 +37,4 @@ Headless Chromium against the real API on loopback, with invented people and a s
 ## Not checked
 - WhatsApp opening on a real phone, and the camera on a real phone.
 - A screen reader.
-- The page with the real model: the approved calls were used for the reading check.
+- The page with the real model: the approved calls were for the reading check only.
