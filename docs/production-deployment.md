@@ -16,22 +16,22 @@ flowchart TD
     D --> E["SSH Transfer to msi (/tmp/...)"]
     E --> E2["Free disk space check<br/>(Docker data and BACKUP_HOST_DIR each need DEPLOY_MIN_FREE_GB, default 5 GiB)"]
     E2 --> F["release_storage.py prepare<br/>/opt/cash-flow-tracker/production/releases/&lt;SHA&gt;/"]
-    F --> G["Extract source & docker compose build"]
+    F --> G["Extract source & docker compose build<br/>(images tagged with the release SHA)"]
     G --> G2["Pre-migration pg_dump into BACKUP_HOST_DIR<br/>(failure aborts the deploy)"]
     G2 --> H["Flyway V14 preflight, then Flyway migrations (all pending versions)"]
     H --> I["docker compose up -d --wait"]
     I --> J["Verify local healthcheck (http://127.0.0.1:8090/healthz)"]
     J --> K["release_storage.py promote<br/>current -> releases/&lt;SHA&gt;"]
-    K --> L["release_storage.py cleanup<br/>(Retain last 3 releases + prune this project's dangling images)"]
+    K --> L["release_storage.py cleanup<br/>(Retain last 3 releases with their images + prune this project's dangling images)"]
     M["Cloudflare Tunnel (server-tunnel)"] -.->|Proxies HTTPS to :8090| I
 ```
 
 ### Core Tenets
 1. **Immutable Releases:** No `git pull` on the production server. Code is extracted strictly from pinned Git commit archives into `/opt/cash-flow-tracker/production/releases/<SHA>/`.
-2. **Safe Atomic Promotion:** Active production traffic points to `/opt/cash-flow-tracker/production/current`. Symlink promotion occurs **only after** image build, database migration, and container healthchecks succeed. If any step fails, the previous release stays online.
-3. **Automated Pruning:** Older releases are cleaned up automatically (retaining active + 3 prior releases). Only dangling images this project built are pruned: `docker image prune --filter label=cash-flow-tracker.managed=true` and `--filter label=com.docker.compose.project=cashflow-production`. The host is shared, so an unfiltered prune is never run.
+2. **Safe Atomic Promotion:** Active production traffic points to `/opt/cash-flow-tracker/production/current`. Symlink promotion occurs **only after** image build, database migration, and container healthchecks succeed. If any step before the service start fails, the previous release stays online. If the service start or a healthcheck fails, `current` still names the previous release but the new containers may be running; section 5 returns to it.
+3. **Release Images and Pruning:** Each deploy tags `cashflow-production-api`, `-frontend` and `-backup` with the release SHA and records it as `APP_IMAGE_TAG` in that release's runtime environment file, so every Compose command that uses the file runs the same images. Cleanup keeps the three newest releases plus the active one, and removes an expired release's images together with its directory. Of the dangling images, only those this project built are pruned: `docker image prune --filter label=cash-flow-tracker.managed=true` and `--filter label=com.docker.compose.project=cashflow-production`. The host is shared, so an unfiltered prune is never run.
 4. **Isolated Secrets:** Secrets are materialized directly into `<release_dir>/runtime.env` (`mode 0600`) and never committed into Git.
-5. **Automated Ingress Routing:** Cloudflare Tunnel proxies traffic to `127.0.0.1:8090` without exposing ports publicly.
+5. **Automated Ingress Routing:** Cloudflare Tunnel proxies traffic to `127.0.0.1:8090`. Compose publishes the web port on `127.0.0.1` only, so it does not answer on the LAN or Tailscale address. `WEB_BIND_ADDRESS` changes that for local use; the deploy never sets it.
 6. **Database Backups:** The `backup` service dumps the database nightly and the deploy dumps it before every migration, into a host directory outside the Docker volumes. See [database-backups.md](database-backups.md).
 7. **Free Disk Space First:** Before it writes the release tree, builds images or takes the pre-migration backup, the deploy checks the free space of Docker's data directory (`docker info` `DockerRootDir`) and of `BACKUP_HOST_DIR`. If either has less than `DEPLOY_MIN_FREE_GB` GiB free (default 5), the deploy stops and the running release stays online (section 6).
 8. **Checks Before Deploy:** `.github/workflows/checks.yml` runs on branch pushes and pull requests, and `deploy.yml` calls it as its preflight. The backend suite runs against a PostgreSQL 16 service migrated by Flyway exactly as production is (`flyway/flyway:10`, baseline on migrate, version 1), with `REQUIRE_TEST_DATABASE=1` so database tests fail instead of being skipped. A push to main that changes only `mobile/**` does not deploy.
@@ -44,6 +44,7 @@ flowchart TD
 - **Deployment Root:** `/opt/cash-flow-tracker/production/`
 - **Owner / Permissions:** `enr1c0:enr1c0` (mode `0750`)
 - **Web Ingress Port:** `127.0.0.1:8090` (reverse-proxied by Cloudflare Tunnel)
+- **Visitor address for rate limits:** Cloudflare appends the visitor to `X-Forwarded-For` and nginx appends the Docker bridge gateway. The API counts the right-most address outside `TRUSTED_PROXY_CIDRS`. This needs the Compose network inside those ranges (`172.16.0.0/12`). Docker can fall back to `192.168.0.0/16` on a host with many networks; all visitors then share one limit. Check with `docker network inspect cashflow-production_default --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'`. An invalid value trusts no proxy, and the API logs a warning that names the setting.
 - **Tailscale IP:** `100.85.113.31`
 - **Public Domain:** `https://finance.alfonsusenrico.com`
 
@@ -94,27 +95,52 @@ The command automatically:
 
 ---
 
-## 5. Manual Rollback Procedure
+## 5. Rollback
 
-If a deployed release needs to be rolled back to an earlier version:
+A rollback returns the running **code** to a release that is still on the server. It needs the
+owner's explicit instruction, like every production action.
+
+**Database migrations are not rolled back.** The older code runs on the current schema and data. The
+script lists migrations of other releases on the server that the older release does not know. If one
+of them removed or changed something the older code uses, deploy a corrected commit instead. To
+return the data itself, use [database-backups.md](database-backups.md#5-restore), which loses every
+change made since the dump.
 
 ```bash
-# SSH into the server
 ssh msi
-
-# Point current release symlink to previous SHA
 cd /opt/cash-flow-tracker/production
-python3 current/source/scripts/release_storage.py promote \
-  --environment-root /opt/cash-flow-tracker/production \
-  --release-sha <PREVIOUS_COMMIT_SHA>
 
-# Restart containers with the previous release, including the backup service
-cd /opt/cash-flow-tracker/production/current/source
-export COMPOSE_PROFILES=backup
-export BACKUP_HOST_DIR=/opt/cash-flow-tracker/production/backups
-export BACKUP_UID="$(id -u)" BACKUP_GID="$(id -g)"
-docker compose --project-name cashflow-production --env-file ../runtime.env up -d --no-build
+# The releases on the server (newest first), the current one, and the releases that have images
+ls -lt releases
+readlink current
+docker image ls --filter 'reference=cashflow-production-api:*'
+
+sh current/source/scripts/rollback_release.sh <RELEASE_SHA>
 ```
+
+Use the full directory name as `<RELEASE_SHA>`, and do not run it while a deploy is running. The
+script:
+
+1. checks the release directory, its runtime environment file and its Compose file, and that its API,
+   frontend and backup images exist under its own tag;
+2. starts `api`, `frontend`, `web` and `backup` from those images, without building and without
+   touching PostgreSQL, Redis or Flyway, and waits up to 180 seconds for them to be healthy;
+3. checks `/healthz` and `/api/health` through the web port, and that the API can read the database;
+4. moves `current` to the release.
+
+If step 1 fails, nothing is started or stopped. If step 2 or 3 fails, `current` does not move, and
+the message gives the command that returns to the release `current` names.
+
+What it does not cover:
+
+- **Releases deployed before images were tagged** have no image of their own, so the script refuses
+  them. Revert the commit on `main` and deploy instead.
+- **Settings and secrets** come from the older release's own runtime environment file. If the
+  database password changed since, that release cannot connect and the script fails at step 3.
+- **The next deploy** ships the newest commit on `main` again. Revert the faulty commit first.
+
+After a deploy that failed while starting services, `current` still names the previous release. Run
+the script with that SHA to put its containers back.
 
 ---
 
@@ -172,8 +198,10 @@ Production Isolation Guardrail). With that instruction:
    - this project's dangling images, with the same label filters the deploy uses:
      `docker image prune --force --filter label=cash-flow-tracker.managed=true` and
      `docker image prune --force --filter label=com.docker.compose.project=cashflow-production`;
-   - releases beyond the retained three:
+   - releases beyond the retained three, with their images:
      `python3 /opt/cash-flow-tracker/production/current/source/scripts/release_storage.py cleanup --environment-root /opt/cash-flow-tracker/production --compose-project cashflow-production --retain 3`;
+   - `cashflow-production-api:latest`, `-frontend:latest` and `-backup:latest`, left over from before
+     images carried the release SHA. No deploy or rollback uses or removes them;
    - old dumps past `BACKUP_RETENTION_DAYS` only. Never delete the newest verified dump.
 3. **Do not touch other projects' images, containers, volumes or build cache without the owner's
    say.** The host is shared. Never run an unfiltered `docker system prune`, `docker image prune
