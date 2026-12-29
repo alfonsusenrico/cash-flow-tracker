@@ -118,6 +118,21 @@ describe("InvestmentTradeModal", () => {
     })));
   });
 
+  it("repeats the same trade after a lost response", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockRejectedValueOnce(new Error("Koneksi terputus"));
+    renderTrade();
+    await user.type(screen.getByRole("spinbutton", { name: "Lot" }), "1");
+    await user.type(screen.getByRole("textbox", { name: "Harga per lembar" }), "100");
+    await user.click(screen.getByRole("button", { name: "Beli" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Koneksi terputus");
+    await user.click(screen.getByRole("button", { name: "Beli" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(api.post).mock.calls.map((call) => call[1]);
+    expect(second).toEqual(first);
+    expect(first).toMatchObject({ idempotency_key: expect.any(String), date: expect.any(String) });
+  });
+
   it("maps server balance rejection to the funding account", async () => {
     const user = userEvent.setup();
     vi.mocked(api.post).mockRejectedValueOnce(new ApiError(409, {

@@ -48,6 +48,7 @@ class ErrorCode(StrEnum):
     BIBIT_TOPUP_REVIEW_REQUIRED = "bibit_topup_review_required"
     BROKER_FUNDING_MISSING = "broker_funding_missing"
     BROKER_POSITION_MISSING = "broker_position_missing"
+    BROKER_UNITS_EXCEEDED = "broker_units_exceeded"
     CAPTURE_ANSWER_CONFLICT = "capture_answer_conflict"
     CAPTURE_CONFIGURATION_INVALID = "capture_configuration_invalid"
     CAPTURE_ID_CONFLICT = "capture_id_conflict"
@@ -299,7 +300,9 @@ class ErrorCode(StrEnum):
     TIMESTAMP_TIMEZONE_REQUIRED = "timestamp_timezone_required"
     TOO_MANY_ATTEMPTS = "too_many_attempts"
     TRADE_AMOUNT_MISMATCH = "trade_amount_mismatch"
+    TRADE_FACTS_MISSING = "trade_facts_missing"
     TRADE_FIELDS_NOT_ALLOWED = "trade_fields_not_allowed"
+    TRADE_NOT_REVERSIBLE = "trade_not_reversible"
     TRADE_TARGET_REQUIRED = "trade_target_required"
     TRANSACTION_ALREADY_LINKED = "transaction_already_linked"
     TRANSACTION_ALREADY_MATCHED = "transaction_already_matched"
@@ -328,6 +331,8 @@ class ErrorCode(StrEnum):
     UNSUPPORTED_SEEN_TWICE = "unsupported_seen_twice"
     USERNAME_REQUIRED = "username_required"
     USERNAME_TAKEN = "username_taken"
+    VALUATION_UNITS_REQUIRED = "valuation_units_required"
+    VALUED_ACCOUNT_NOT_RECONCILABLE = "valued_account_not_reconcilable"
 
 
 def _display(name: str, value: Any, region: str) -> Any:

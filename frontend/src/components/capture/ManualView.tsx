@@ -28,6 +28,7 @@ import { categoryOffsetsSpending, offsetCategoryOptions } from "@/lib/provenance
 import { queryKeys } from "@/lib/queryKeys";
 import { NO_LINKS, ReimbursementLinksField, linksRequest } from "@/components/transactions/ReimbursementLinksField";
 import { TagPicker } from "@/components/transactions/TagPicker";
+import { useSubmissionIntent } from "@/lib/submissionIntent";
 import { tagRequest, type TagChoice } from "@/lib/tags";
 import { formatNumberWithDots, localDatetimeToISO, stripGrouping, toDatetimeLocal } from "@/lib/utils";
 import { AmountQuickChips } from "./AmountQuickChips";
@@ -350,17 +351,19 @@ export function ManualView({
     window.setTimeout(() => document.getElementById(FIELD_ID.source)?.focus(), 0);
   };
 
+  const intent = useSubmissionIntent();
   const mutation = useMutation({
     mutationFn: async (submission: Submission) => {
       if (submission.kind === "movement") {
-        const movement = await createMovement(submission.payload);
+        const { retryId } = intent.claim(submission.payload);
+        const movement = await createMovement({ ...submission.payload, idempotency_key: retryId });
         return { kind: "movement" as const, movement };
       }
       if (savedTransactionId && receipt) {
         await uploadTransactionReceipt(savedTransactionId, receipt);
         return { kind: "transaction" as const, transaction: { ok: true, transaction_id: savedTransactionId, over_limit: false }, receiptWarning: undefined };
       }
-      const created = await api.post<{ ok: boolean; transaction_id: string; over_limit?: boolean }>("/transactions", {
+      const transaction = {
         type,
         amount: parsedAmount,
         account_id: selectedAccount,
@@ -377,6 +380,10 @@ export function ManualView({
         ...(offsetsSpending ? { offset_category_id: links.expenses.length > 0 ? null : offsetCategoryId || null } : {}),
         date: localDatetimeToISO(txDate) || new Date().toISOString(),
         ...(accountIsCredit ? { credit_terms: creditTermsRequest(credit) } : {}),
+      };
+      const created = await api.post<{ ok: boolean; transaction_id: string; over_limit?: boolean }>("/transactions", {
+        ...transaction,
+        idempotency_key: intent.claim(transaction).retryId,
       });
       const linking = offsetsSpending ? linksRequest(links) : null;
       if (linking) {
@@ -401,6 +408,7 @@ export function ManualView({
       return { kind: "transaction" as const, transaction: created, receiptWarning: undefined };
     },
     onSuccess: (result) => {
+      intent.reset();
       if (result.kind === "movement" && sourceId && !sourceIsCredit) {
         rememberCaptureAccount(targetIsCredit ? "creditPaymentSource" : "movementSource", sourceId);
       } else if (result.kind === "transaction" && selectedAccount) {

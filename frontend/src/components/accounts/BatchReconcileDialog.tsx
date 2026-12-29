@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { MaskedMoney } from "@/components/workspace/money";
 import { useToast } from "@/components/workspace/overlays";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
-import { isCredit } from "./accountFacts";
+import { hasCashBalance } from "./accountFacts";
 import { useAccountText } from "./accountText";
 import type { AccountItem } from "./types";
 
@@ -32,13 +32,13 @@ function collectEligibleAccounts(accounts: AccountItem[]): EligibleAccount[] {
     const activeChildren = (account.children ?? []).filter((child) => !child.is_archived);
     if (activeChildren.length > 0) {
       for (const child of activeChildren) {
-        if (!isCredit(child) && child.investment_tracking_mode !== "amount") {
+        if (hasCashBalance(child)) {
           result.push({ account: child, parentName: account.name });
         }
       }
       continue;
     }
-    if (!isCredit(account) && account.investment_tracking_mode !== "amount") {
+    if (hasCashBalance(account)) {
       result.push({ account, parentName: null });
     }
   }

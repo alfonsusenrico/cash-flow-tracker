@@ -555,4 +555,42 @@ describe("Tile quick menu and Batch balance update (Batch 3)", () => {
     );
     expect(await screen.findByText("2 rekening diperbarui · 1 penyesuaian dicatat")).toBeInTheDocument();
   });
+
+  it("offers no cash adjustment for a holding valued from its price", async () => {
+    const valued: AccountItem = {
+      ...stockbit,
+      children: [
+        { ...stockbit.children![0], balance_source: "valuation", reconciliation_required: true },
+        { ...stockbit.children![1], name: "TLKM", units: 0, last_price: 833, balance: 0, balance_source: "valuation" },
+      ],
+    };
+    const brokerCash: AccountItem = { ...base, id: "kas-broker", name: "Kas Broker", type: "investment", balance: 50_000, balance_source: "ledger", role: "dana_investasi" };
+    serve({ accounts: [gopay, valued, brokerCash] });
+    const { user } = renderPage();
+    await screen.findByRole("region", { name: "Uang harian" });
+
+    expect(screen.queryByRole("button", { name: "Perlu dicocokkan: sesuaikan saldo BBCA" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Tindakan untuk BBCA" }));
+    const labels = () => within(screen.getByRole("menu", { name: "Tindakan cepat" })).getAllByRole("menuitem").map((item) => item.textContent);
+    expect(labels()).toEqual(["Perbarui nilai", "Lihat transaksi"]);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Tindakan untuk TLKM" }));
+    expect(labels()).toEqual(["Lihat transaksi"]);
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "Tindakan lain untuk Rekening & Kantong" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sesuaikan banyak saldo" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sesuaikan banyak saldo" });
+    expect(within(dialog).getByLabelText("Saldo sebenarnya untuk Kas Broker")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/BBCA|TLKM/)).toBeNull();
+  });
+
+  it("leaves the cash adjustment out of a valued holding's detail", async () => {
+    serve({ accounts: [{ ...stockbit, children: [{ ...stockbit.children![0], balance_source: "valuation" }] }] });
+    const { user } = renderPage("id", <AccountDetailDialog accountId="bbca" onClose={vi.fn()} />);
+    const dialog = await screen.findByRole("dialog", { name: "BBCA" });
+    await user.click(within(dialog).getByRole("button", { name: "Tindakan lain untuk BBCA" }));
+    expect(screen.getByRole("menuitem", { name: "Perbarui nilai" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Sesuaikan saldo" })).toBeNull();
+  });
 });

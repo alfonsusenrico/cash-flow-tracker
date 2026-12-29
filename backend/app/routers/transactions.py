@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -26,6 +27,8 @@ from app.services.credit_accounts import ensure_not_credit, is_credit, over_limi
 from app.services.credit_terms import is_credit_purchase, lock_purchase, set_purchase_terms, terms_after_edit
 from app.services.entity_names import resolve_account_name, resolve_category_name
 from app.services.kakeibo import PILLAR_FILTER_PATTERN, PILLAR_PATTERN, effective_pillar, effective_pillar_sql, pillar_bucket_sql
+from app.services.investment_trades import is_trade_movement, record_trade, trade_units
+from app.services.submission_identity import ensure_same_request, leg_keys, lock_submission, request_fingerprint
 from app.services.report_figures import cash_flow_totals
 from app.services.ledger_mutations import (
     delete_transaction_rows,
@@ -880,41 +883,74 @@ def resolve_effective_account(
     return chosen
 
 
+def recorded_transaction(cur, user_id: str, payload: TransactionCreate, fingerprint: str) -> dict[str, Any] | None:
+    """The transaction or trade an earlier request with this key recorded, or None when the key is new.
+
+    A trade is stored as a movement, so its key is on the outbound leg. A generic movement with the same key
+    was sent to another endpoint and does not count, unless this request is a trade that would collide with it.
+    """
+    out_key, _ = leg_keys(payload.idempotency_key)
+    cur.execute(
+        """
+        SELECT t.id, t.created_at, t.amount, t.type, t.movement_id, t.request_fingerprint,
+               t.idempotency_key = %s AS is_leg
+        FROM transactions t
+        WHERE t.user_id = %s AND (
+            t.idempotency_key = %s
+            OR (t.idempotency_key = %s AND (
+                %s OR EXISTS (SELECT 1 FROM investment_trades trade
+                              WHERE trade.user_id = t.user_id AND trade.movement_id = t.movement_id)
+            ))
+        )
+        ORDER BY is_leg
+        LIMIT 1
+        """,
+        (out_key, user_id, payload.idempotency_key, out_key, payload.investment_action is not None),
+    )
+    row = cur.fetchone()
+    if not row:
+        return None
+    is_trade = bool(row["is_leg"] and row["movement_id"]) and is_trade_movement(cur, user_id, str(row["movement_id"]))
+    same_kind = is_trade == (payload.investment_action is not None) and (is_trade or row["type"] == payload.type)
+    ensure_same_request(row, fingerprint, matches_without_fingerprint=same_kind and row["amount"] == payload.amount)
+    answer = {
+        "ok": True,
+        "transaction_id": str(row["id"]),
+        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+        "amount": row["amount"],
+        "type": row["type"],
+        "idempotent": True,
+        "message": notice("transaction_duplicate"),
+    }
+    if not is_trade:
+        return answer
+    cur.execute(
+        "SELECT id FROM transactions WHERE user_id = %s AND movement_id = %s AND movement_role = 'inbound'",
+        (user_id, str(row["movement_id"])),
+    )
+    return {
+        **answer,
+        "type": payload.type,
+        "movement_id": str(row["movement_id"]),
+        "expense_transaction_id": str(row["id"]),
+        "income_transaction_id": str(cur.fetchone()["id"]),
+    }
+
+
 @router.post("")
 def create_transaction(payload: TransactionCreate, current_user: dict = Depends(get_current_user)):
     if payload.receipt_path is not None:
         raise api_error(422, ErrorCode.RECEIPT_UPLOAD_ENDPOINT)
     user_id = current_user["id"]
     tx_date = payload.date or datetime.now(timezone.utc)
+    fingerprint = request_fingerprint(payload) if payload.idempotency_key else None
 
     with db_conn() as conn:
         with conn.cursor() as cur:
-            # 1. Idempotency Check
-            if payload.idempotency_key:
-                if payload.obligation_allocations is not None:
-                    cur.execute(
-                        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-                        (f"debt-payment:{user_id}:{payload.idempotency_key}",),
-                    )
-                cur.execute(
-                    """
-                    SELECT id, created_at, amount, type
-                    FROM transactions
-                    WHERE user_id = %s AND idempotency_key = %s
-                    """,
-                    (user_id, payload.idempotency_key),
-                )
-                existing_tx = cur.fetchone()
-                if existing_tx:
-                    return {
-                        "ok": True,
-                        "transaction_id": str(existing_tx["id"]),
-                        "created_at": existing_tx["created_at"].isoformat() if existing_tx.get("created_at") else None,
-                        "amount": existing_tx["amount"],
-                        "type": existing_tx["type"],
-                        "idempotent": True,
-                        "message": notice("transaction_duplicate"),
-                    }
+            if fingerprint:
+                lock_submission(cur, user_id, payload.idempotency_key)
+                if recorded := recorded_transaction(cur, user_id, payload, fingerprint):
+                    return recorded
 
             # Pre-fetch user accounts & categories for name resolution
             cur.execute(
@@ -1062,10 +1098,9 @@ def create_transaction(payload: TransactionCreate, current_user: dict = Depends(
                 if account_id == target_account_id:
                     raise api_error(400, ErrorCode.DISTINCT_ACCOUNTS_REQUIRED)
 
-                trade_units = float(payload.units or 0)
-                trade_price = float(payload.price_per_unit or 0)
-                expected_amount = int(round(trade_units * trade_price))
-                if expected_amount <= 0 or expected_amount != payload.amount:
+                expected_amount = int(round((payload.units or 0) * (payload.price_per_unit or 0)))
+                units = trade_units(payload.units or 0)
+                if expected_amount <= 0 or expected_amount != payload.amount or units <= 0:
                     raise api_error(400, ErrorCode.TRADE_AMOUNT_MISMATCH)
 
                 if payload.investment_action == "buy":
@@ -1086,10 +1121,10 @@ def create_transaction(payload: TransactionCreate, current_user: dict = Depends(
                 if position.get("type") != "investment" and not position.get("instrument_type"):
                     raise api_error(400, ErrorCode.POSITION_NOT_INVESTMENT)
 
-                old_units = float(position.get("units") or 0)
-                old_avg = float(position.get("avg_buy_price") or 0)
-                if payload.investment_action == "sell" and trade_units > old_units:
-                    raise api_error(409, ErrorCode.INSUFFICIENT_UNITS, {"required_units": trade_units, "available_units": old_units}, extra={"required_units": trade_units, "available_units": old_units, "account_id": position_id})
+                owned_units = position.get("units") or 0
+                if payload.investment_action == "sell" and units > owned_units:
+                    shortage = {"required_units": float(units), "available_units": float(owned_units)}
+                    raise api_error(409, ErrorCode.INSUFFICIENT_UNITS, shortage, extra={**shortage, "account_id": position_id})
 
                 from app.routers.movements import _ensure_internal_movement_categories
                 from app.services.ledger_mutations import create_bilateral_movement
@@ -1110,22 +1145,15 @@ def create_transaction(payload: TransactionCreate, current_user: dict = Depends(
                     source_account=locked[source_id],
                     target_account=locked[destination_id],
                     idempotency_key=payload.idempotency_key,
+                    request_fingerprint=fingerprint,
                     is_trade=True,
                     provenance=system_provenance("investment"),
                 )
 
-                if payload.investment_action == "buy":
-                    new_units = old_units + trade_units
-                    new_avg = round(((old_units * old_avg) + (trade_units * trade_price)) / new_units)
-                    cur.execute(
-                        "UPDATE accounts SET units = %s, avg_buy_price = %s, updated_at = NOW() WHERE id = %s AND user_id = %s",
-                        (new_units, new_avg, position_id, user_id),
-                    )
-                else:
-                    cur.execute(
-                        "UPDATE accounts SET units = %s, updated_at = NOW() WHERE id = %s AND user_id = %s",
-                        (old_units - trade_units, position_id, user_id),
-                    )
+                record_trade(
+                    cur, user_id, result["movement_id"], position,
+                    action=payload.investment_action, units=units, price=Decimal(str(payload.price_per_unit)),
+                )
                 conn.commit()
                 return {
                     "ok": True,
@@ -1158,11 +1186,11 @@ def create_transaction(payload: TransactionCreate, current_user: dict = Depends(
                 """
                 INSERT INTO transactions (
                     user_id, account_id, category_id, goal_id, obligation_id, type,
-                    amount, name, note, date, receipt_path, kakeibo_type, idempotency_key,
+                    amount, name, note, date, receipt_path, kakeibo_type, idempotency_key, request_fingerprint,
                     merchant, offset_category_id,
                     source, review_status, classified_by, classification_confidence
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id, created_at
                 """,
                 (
@@ -1179,6 +1207,7 @@ def create_transaction(payload: TransactionCreate, current_user: dict = Depends(
                     None,
                     kakeibo_val,
                     payload.idempotency_key,
+                    fingerprint,
                     payload.merchant,
                     offset_category_id,
                     *owner_provenance(payload.review_status or "reviewed").columns(),

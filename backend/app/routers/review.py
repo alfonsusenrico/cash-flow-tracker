@@ -26,6 +26,7 @@ from app.services.monthly_report import review_counts
 from app.services.movement_pairing import CANDIDATE_LIMIT, load_candidates
 from app.services.provenance import OWNER_EDIT_ASSIGNMENTS, normalize_merchant
 from app.services.purpose_questions import list_open_questions
+from app.services.reimbursement_links import drop_invalid_links
 from app.services.review_undo import TOKEN_PATTERN, ActionRecorder, undo_action
 from app.services.seen_twice import acknowledge, record_separately, seen_twice_items, skipped_items
 from app.services.system_categories import INTERNAL_MOVEMENT, is_system_sql
@@ -380,6 +381,7 @@ def recategorise(cur, user_id: str, rows: dict[str, dict], payload: BulkReview) 
                 WHERE user_id = %s AND id = ANY(%s::uuid[])""",
             (category_id, payload.kakeibo_type if category["kind"] == "expense" else None, keeps_offset, user_id, changed),
         )
+        drop_invalid_links(cur, user_id, changed)
     mark_reviewed(cur, user_id, [row_id for row_id in rows if row_id not in before])
     return record_owner_corrections(cur, user_id, before)
 

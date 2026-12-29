@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.errors import ErrorCode, api_error
 from app.i18n import t
 from app.services.credit_accounts import is_credit
+from app.services.holding_valuation import is_valued
 from app.services.ledger_mutations import (
     LIQUID_ACCOUNT_TYPES,
     get_locked_ledger_balance,
@@ -54,6 +55,31 @@ def _clean_note(value: str | None) -> str | None:
     return stripped or None
 
 
+def ensure_reconcilable(cur, user_id: str, accounts: dict[str, dict[str, Any]]) -> None:
+    """Refuse accounts whose shown balance is not their own ledger balance; an adjustment would book the gap as cash."""
+    cur.execute(
+        """
+        SELECT DISTINCT parent_id
+        FROM accounts
+        WHERE user_id = %s
+          AND parent_id = ANY(%s::uuid[])
+          AND is_archived = FALSE
+        """,
+        (user_id, list(accounts)),
+    )
+    parents_with_active_pockets = {str(row["parent_id"]) for row in cur.fetchall()}
+    for account_id, account in accounts.items():
+        extra = {"account_id": account_id}
+        if account_id in parents_with_active_pockets:
+            raise api_error(409, ErrorCode.ACCOUNT_HAS_POCKETS, extra=extra)
+        if is_credit(account):
+            raise api_error(422, ErrorCode.CREDIT_ACCOUNT_NOT_ALLOWED, extra=extra)
+        if account.get("investment_tracking_mode") == "amount":
+            raise api_error(409, ErrorCode.AMOUNT_VALUATION_REQUIRED, extra=extra)
+        if is_valued(account):
+            raise api_error(409, ErrorCode.VALUED_ACCOUNT_NOT_RECONCILABLE, extra=extra)
+
+
 def batch_reconcile_accounts(
     cur,
     *,
@@ -64,27 +90,7 @@ def batch_reconcile_accounts(
     """Reconcile all requested accounts in one locked transaction, or roll back completely."""
     requested_ids = [str(item.account_id) for item in payload.items]
     locked = lock_owned_accounts(cur, user_id, requested_ids)
-
-    cur.execute(
-        """
-        SELECT DISTINCT parent_id
-        FROM accounts
-        WHERE user_id = %s
-          AND parent_id = ANY(%s::uuid[])
-          AND is_archived = FALSE
-        """,
-        (user_id, requested_ids),
-    )
-    parents_with_active_pockets = {str(row["parent_id"]) for row in cur.fetchall()}
-
-    for aid in requested_ids:
-        account = locked[aid]
-        if aid in parents_with_active_pockets:
-            raise api_error(409, ErrorCode.ACCOUNT_HAS_POCKETS, extra={"account_id": aid})
-        if is_credit(account):
-            raise api_error(422, ErrorCode.CREDIT_ACCOUNT_NOT_ALLOWED, extra={"account_id": aid})
-        if account.get("investment_tracking_mode") == "amount":
-            raise api_error(409, ErrorCode.AMOUNT_VALUATION_REQUIRED, extra={"account_id": aid})
+    ensure_reconcilable(cur, user_id, {aid: locked[aid] for aid in requested_ids})
 
     shared_note = _clean_note(payload.notes)
     default_note = t(language, "notes.reconciliation")

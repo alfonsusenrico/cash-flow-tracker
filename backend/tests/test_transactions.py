@@ -117,9 +117,9 @@ def test_create_jago_pocket_movement():
             ],
         ]
         cur.fetchone.side_effect = [
+            None,  # idempotency check
             movement_category(exp_cat_id),  # keyed expense movement category
             movement_category(inc_cat_id),  # keyed income movement category
-            None,  # idempotency check
             {"id": str(uuid4()), "created_at": "2026-09-16T12:00:00Z"},  # expense insert returning
             {"id": str(uuid4()), "created_at": "2026-09-16T12:00:00Z"},  # income insert returning
         ]
@@ -174,6 +174,9 @@ def test_create_transaction_idempotent_replay():
             "created_at": MagicMock(isoformat=lambda: "2026-09-16T10:00:00Z"),
             "amount": 100000,
             "type": "income",
+            "movement_id": None,
+            "request_fingerprint": None,
+            "is_leg": False,
         }
 
         client = TestClient(app, raise_server_exceptions=True)

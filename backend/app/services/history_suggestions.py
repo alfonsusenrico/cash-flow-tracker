@@ -23,6 +23,7 @@ from app.services.prompt_language import (
     HISTORY_SUGGESTIONS, INDONESIAN_VERSIONS, Prompt, is_placeholder_description, prompt_for_version, select_prompt,
 )
 from app.services.provenance import MERCHANT_MAX_LENGTH, normalize_merchant
+from app.services.reimbursement_links import drop_invalid_links
 from app.services.system_categories import is_non_reportable, non_reportable_sql
 
 
@@ -1007,6 +1008,7 @@ def accept_suggestions(user_id: str, ids: list[str]) -> dict:
                      pillar if values["type"] == "expense" else None, values["offset_category_id"],
                      user_id, transaction_of[sid]),
                 )
+            drop_invalid_links(cur, user_id, list(transaction_of.values()))
             unchanged = [str(pending[sid]["transaction_id"]) for sid in pending if sid not in changed]
             if unchanged:
                 cur.execute(

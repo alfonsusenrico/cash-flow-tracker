@@ -102,7 +102,7 @@ describe("Catat transaksi (manual view)", () => {
       account_id: "account-1", amount: 15_000, category_id: "need-category", kakeibo_type: "need", name: "Lunch", note: "fellowship coach",
     })));
     const body = vi.mocked(api.post).mock.calls[0][1] as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(["account_id", "amount", "category_id", "date", "goal_id", "kakeibo_type", "name", "note", "obligation_id", "type"]);
+    expect(Object.keys(body).sort()).toEqual(["account_id", "amount", "category_id", "date", "goal_id", "idempotency_key", "kakeibo_type", "name", "note", "obligation_id", "type"]);
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
@@ -308,6 +308,25 @@ describe("Catat transaksi (manual view)", () => {
     });
   });
 
+  it("repeats an unchanged save with the same key and gives a corrected one a new key", async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new Error("Koneksi terputus")).mockRejectedValueOnce(new Error("Koneksi terputus"));
+    const { user, onClose } = renderCapture();
+    await screen.findByRole("option", { name: /BCA/ });
+    await user.type(amountField(), "25000");
+    await user.click(submitButton("Simpan transaksi"));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Koneksi terputus");
+    await user.click(submitButton("Simpan transaksi"));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    await user.clear(amountField());
+    await user.type(amountField(), "26000");
+    await user.click(submitButton("Simpan transaksi"));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    const [first, repeated, corrected] = vi.mocked(api.post).mock.calls.map((call) => call[1] as Record<string, unknown>);
+    expect(repeated).toEqual(first);
+    expect(corrected.idempotency_key).not.toBe(first.idempotency_key);
+  });
+
   it("keeps a created transaction and retries a failed receipt without duplicating it", async () => {
     vi.mocked(uploadTransactionReceipt).mockRejectedValueOnce(new Error("Bukti tidak valid")).mockResolvedValueOnce({ ok: true, receipt_path: "replacement.jpg" });
     const { user, onClose } = renderCapture();
@@ -397,7 +416,7 @@ describe("Catat transaksi (manual view)", () => {
 
       await waitFor(() => expect(createMovement).toHaveBeenCalled());
       const payload = vi.mocked(createMovement).mock.calls[0][0];
-      expect(Object.keys(payload).sort()).toEqual(["amount", "date", "notes", "source_account_id", "target_account_id"]);
+      expect(Object.keys(payload).sort()).toEqual(["amount", "date", "idempotency_key", "notes", "source_account_id", "target_account_id"]);
       expect(payload).toMatchObject({ source_account_id: "cash-a", target_account_id: "cash-b", amount: 15_000, notes: "Move savings" });
       expect(new Date(payload.date!).toISOString()).toBe(new Date("2026-09-20T12:00:27").toISOString());
       expect(api.post).not.toHaveBeenCalled();
@@ -427,6 +446,20 @@ describe("Catat transaksi (manual view)", () => {
       await user.click(submitButton("Pindahkan saldo"));
       await waitFor(() => expect(createMovement).toHaveBeenCalled());
       expect(vi.mocked(createMovement).mock.calls.at(-1)![0]).toMatchObject({ source_account_id: "bca", target_account_id: "harian", amount: 25_000 });
+    });
+
+    it("repeats an unchanged movement with the same key", async () => {
+      vi.mocked(createMovement).mockRejectedValueOnce(new Error("Koneksi terputus"));
+      const { user, onClose } = renderCapture({ mode: "movement" });
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Ke rekening" })).toHaveValue("cash-b"));
+      await user.type(amountField(), "15000");
+      await user.click(submitButton("Pindahkan saldo"));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Koneksi terputus");
+      await user.click(submitButton("Pindahkan saldo"));
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+      const [first, second] = vi.mocked(createMovement).mock.calls.map((call) => call[0]);
+      expect(second).toEqual(first);
+      expect(first.idempotency_key).toEqual(expect.any(String));
     });
 
     it("rejects a zero amount without creating a movement", async () => {

@@ -21,6 +21,7 @@ from psycopg.types.json import Jsonb
 from app.db.pool import db_conn
 from app.errors import api_error
 from app.services.merchant_memory import jsonable, memory_row, merchant_match_key, restore_memory
+from app.services.reimbursement_links import link_pairs, restore_links
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +189,7 @@ class ActionRecorder:
         self.memory_before: dict[str, dict | None] = {}
         self.product: dict | None = None
         self.suggestions_before: dict[str, str] = {}
+        self.links_before: set[tuple[str, str]] = set()
 
     def capture(self, transaction_ids: list[str], *, event_ids: list[str] = (), learns: bool = False,
                 merchants: list[str | None] = ()) -> None:
@@ -196,6 +198,7 @@ class ActionRecorder:
             self.order.append(value)
         images = transaction_images(self.cur, self.user_id, new)
         self.before_transactions.update(images)
+        self.links_before |= link_pairs(self.cur, self.user_id, new)
         self.event_ids.update(str(value) for value in event_ids)
         events = event_images(self.cur, self.user_id, list(self.before_transactions), sorted(self.event_ids))
         for event_id, image in events.items():
@@ -279,6 +282,7 @@ class ActionRecorder:
             topup = {"id": str(topup_id), "after": topup_image(cur, user_id, str(topup_id))}
             if self.product:
                 topup["product"] = {**self.product, "after": product_image(cur, user_id, self.product["id"])}
+        removed_links = self.links_before - link_pairs(cur, user_id, list(self.before_transactions))
         changed = (transactions or created_images or events or feedback_ids or topup_feedback_ids or memory
                    or suggestions or topup)
         if not changed:
@@ -292,7 +296,7 @@ class ActionRecorder:
         snapshot = {
             "transactions": transactions, "created_transactions": created_images, "events": events,
             "memory": memory, "feedback_ids": feedback_ids, "topup_feedback_ids": topup_feedback_ids,
-            "topup": topup, "suggestions": suggestions, **(extra or {}),
+            "topup": topup, "suggestions": suggestions, "removed_links": sorted(removed_links), **(extra or {}),
         }
         cur.execute(
             """INSERT INTO review_actions (user_id, token_hash, kind, transaction_ids, snapshot, created_at, expires_at)
@@ -550,6 +554,8 @@ def undo_action(user_id: str, token: str) -> dict:
                 # The created leg is unchanged (checked above); the original leg is restored below.
                 cur.execute("DELETE FROM transactions WHERE user_id = %s AND id = ANY(%s::uuid[])", (user_id, created))
             restore_transactions(cur, user_id, snapshot)
+            # A record written by an earlier release has no links to restore.
+            restore_links(cur, user_id, list(snapshot["transactions"]), snapshot.get("removed_links", []))
             restore_events(cur, user_id, snapshot)
             if snapshot.get("seen_twice"):
                 from app.services.seen_twice import restore_seen_twice

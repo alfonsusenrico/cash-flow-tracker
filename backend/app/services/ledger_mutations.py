@@ -8,8 +8,10 @@ from uuid import uuid4
 from app.errors import ErrorCode, api_error
 from app.services.account_roles import TABUNGAN
 from app.services.debt_allocations import load_allocation_rows, lock_debts, reverse_allocations
+from app.services.investment_trades import is_trade_movement, reverse_trade
 from app.services.provenance import Provenance
 from app.services.reimbursement_links import links_touching, reallocate
+from app.services.submission_identity import leg_keys
 
 
 LIQUID_ACCOUNT_TYPES = {"cash", "bank", "ewallet", "wallet"}
@@ -146,6 +148,7 @@ def create_bilateral_movement(
     source_account: dict[str, Any],
     target_account: dict[str, Any],
     idempotency_key: str | None = None,
+    request_fingerprint: str | None = None,
     recurring_rule_id: str | None = None,
     obligation_id: str | None = None,
     is_trade: bool = False,
@@ -166,23 +169,21 @@ def create_bilateral_movement(
         ensure_sufficient_funds(cur, user_id, source_account, amount)
 
     movement_id = movement_id or str(uuid4())
-    base_key = idempotency_key[:118] if idempotency_key else None
-    out_key = f"{base_key}:out" if base_key else None
-    in_key = f"{base_key}:in" if base_key else None
+    out_key, in_key = leg_keys(idempotency_key) if idempotency_key else (None, None)
     kakeibo = movement_kakeibo(source_account, target_account, is_trade=is_trade)
 
     cur.execute(
         """
         INSERT INTO transactions (
             user_id, account_id, category_id, obligation_id, type, amount, name, date,
-            recurring_rule_id, kakeibo_type, idempotency_key, movement_id, movement_role,
+            recurring_rule_id, kakeibo_type, idempotency_key, request_fingerprint, movement_id, movement_role,
             source, review_status, classified_by, classification_confidence
-        ) VALUES (%s, %s, %s, %s, 'expense', %s, %s, %s, %s, %s, %s, %s, 'outbound', %s, %s, %s, %s)
+        ) VALUES (%s, %s, %s, %s, 'expense', %s, %s, %s, %s, %s, %s, %s, %s, 'outbound', %s, %s, %s, %s)
         RETURNING id
         """,
         (
             user_id, source_id, expense_category_id, obligation_id, amount, name, tx_date,
-            recurring_rule_id, kakeibo, out_key, movement_id, *provenance.columns(),
+            recurring_rule_id, kakeibo, out_key, request_fingerprint, movement_id, *provenance.columns(),
         ),
     )
     outbound_id = str(cur.fetchone()["id"])
@@ -281,8 +282,26 @@ def delete_transaction_rows(cur, user_id: str, transaction_id: str) -> dict[str,
     return tx
 
 
+def _reverse_deleted_trade(cur, user_id: str, movement_id: str) -> None:
+    """Return a trade's units before its legs go; a movement between cash accounts has none."""
+    if not is_trade_movement(cur, user_id, movement_id):
+        return
+    legs_query = "SELECT account_id FROM transactions WHERE user_id = %s AND movement_id = %s"
+    cur.execute(legs_query, (user_id, movement_id))
+    accounts = lock_owned_accounts(cur, user_id, [str(row["account_id"]) for row in cur.fetchall()], include_archived=True)
+    # Another request may have deleted the trade while this one waited for the locks.
+    cur.execute(legs_query, (user_id, movement_id))
+    if len(cur.fetchall()) != 2:
+        raise api_error(404, ErrorCode.MOVEMENT_NOT_FOUND)
+    reverse_trade(cur, user_id, accounts, movement_id)
+
+
 def delete_movement_rows(cur, user_id: str, movement_id: str) -> None:
-    """Delete both legs of a movement and the transfer fee recorded with its outbound debit."""
+    """Delete both legs of a movement and the transfer fee recorded with its outbound debit.
+
+    A trade's effect on its position is reversed in the same transaction, or the deletion is refused.
+    """
+    _reverse_deleted_trade(cur, user_id, movement_id)
     cur.execute(
         "SELECT id FROM transactions WHERE user_id = %s AND (movement_id = %s OR (fee_for_movement_id = %s AND movement_id IS NULL AND type = 'expense'))",
         (user_id, movement_id, movement_id),
