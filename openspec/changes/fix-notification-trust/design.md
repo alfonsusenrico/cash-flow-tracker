@@ -25,7 +25,7 @@ A noise word is a conflict when an amount is present and explicit completion wor
 A conflict sets the same `needs_reading` outcome as unrecognised wording: the model reads it, and without the model it is `needs_review` with `settlement_unproven`. A Bibit alert keeps its own hold, so a conflict there can never be booked as spending.
 
 ### D6. Negated success is a failure on both layers
-"tidak/belum berhasil", "not successful", "unsuccessful" and the like ignore the message. The only exception is a settled refund. Negated settlement verbs ("belum terkirim", "tidak terdebit") are removed before the settlement check, so they never prove one. "gagal" and "failed" follow D4, because a merchant can carry the word.
+"tidak/belum berhasil", "not successful", "unsuccessful" and the like ignore the message, except in a settled refund or beside separate proof of completion. "Pembayaran … berhasil. Cashback belum berhasil" follows D4: it is read or held, never dropped. Negated settlement verbs ("belum terkirim", "tidak terdebit") are removed before the settlement check, so they never prove one. "gagal" and "failed" follow D4, because a merchant can carry the word.
 
 ### D7. A refund is judged without its reason
 The clause that names the failed order ("karena pesanan gagal", "Pembayaran … tidak berhasil") is removed before the refund rules run. The clause ends at the failure word, so "pengembalian dana karena pesanan gagal sedang diproses" stays pending. A refund that "akan masuk" is not settled.

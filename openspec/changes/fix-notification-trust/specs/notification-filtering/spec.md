@@ -48,11 +48,15 @@ When text with an amount explicitly says that the transaction completed and also
 - **THEN** the event SHALL be `needs_review` and no ledger row SHALL be written
 
 ### Requirement: Negated Success Is a Failure Notice
-Negated success wording, in Indonesian or English, SHALL be read as a failure notice by the parser and by fact collection. The notification SHALL be `ignored`, never settled and never a candidate, unless it reports a settled refund. A negated settlement verb SHALL NOT prove settlement.
+Negated success wording, in Indonesian or English, SHALL be read as a failure notice by the parser and by fact collection. The notification SHALL be `ignored`, never settled and never a candidate, unless it reports a settled refund or separately proves a completed transaction, which SHALL be read or held as a conflict. A negated settlement verb SHALL NOT prove settlement.
 
 #### Scenario: Negated success in both languages
 - **WHEN** a payment notice says "tidak berhasil", "belum berhasil", "was not successful" or "unsuccessful"
 - **THEN** the parser SHALL report no transaction, the result SHALL be `ignored`, and nothing SHALL be stored
+
+#### Scenario: Settled payment beside a separate failure
+- **WHEN** a notification reads "Pembayaran Rp45.000 ke Kedai Contoh berhasil. Cashback belum berhasil ditambahkan."
+- **THEN** it is not ignored, and it is read by the model or held for review before anything is recorded
 
 #### Scenario: Negated settlement verb
 - **WHEN** "Transfer Rp50.000 ke Raka Contoh belum terkirim" is ingested

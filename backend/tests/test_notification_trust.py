@@ -187,6 +187,17 @@ def test_failure_in_the_title_is_read_with_the_body():
     assert_ignored(facts(text, package=JAGO, title="Pembayaran tidak berhasil"))
 
 
+@pytest.mark.parametrize("separate_failure", [
+    "Cashback belum berhasil ditambahkan.",
+    "Penukaran poin tidak berhasil.",
+    "Your reward was not successful.",
+])
+def test_settled_payment_beside_a_separate_failure_is_held_not_dropped(separate_failure):
+    result = facts(f"{SETTLED} {separate_failure}")
+    assert (result.status, result.ignore_reason, result.needs_reading) == ("candidate", None, True)
+    assert result.amount == 45_000
+
+
 def test_condition_about_failure_does_not_undo_a_settled_payment():
     result = facts(f"{SETTLED} Jika transaksi tidak berhasil, hubungi kami.")
     assert (result.status, result.error_code, result.direction) == ("candidate", None, "expense")

@@ -199,10 +199,13 @@ def is_settled_refund(text: str) -> bool:
     )
 
 
+def denies_success(text: str) -> bool:
+    """Whether the text states that something did not succeed, leaving out advice for when it does not."""
+    return bool(NEGATED_SUCCESS_PATTERN.search(_CONDITIONAL_FAILURE_PATTERN.sub(" ", text)))
+
+
 def is_failure_notice(text: str) -> bool:
-    """Whether the text reports that the payment did not succeed; a settled refund never does."""
-    if is_settled_refund(text):
+    """Whether the text only reports a failure. One beside proof of completion is a contradiction to read."""
+    if is_settled_refund(text) or proves_completion(text):
         return False
-    if NEGATED_SUCCESS_PATTERN.search(_CONDITIONAL_FAILURE_PATTERN.sub(" ", text)):
-        return True
-    return bool(FAILURE_WORD_PATTERN.search(text)) and not proves_completion(text)
+    return denies_success(text) or bool(FAILURE_WORD_PATTERN.search(text))

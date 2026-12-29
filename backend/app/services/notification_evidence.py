@@ -10,6 +10,7 @@ from typing import Any
 from app.services.notification_parser import ParsedNotification, parse_notification
 from app.services.notification_wording import (
     delivers_code,
+    denies_success,
     has_refund_context,
     is_failure_notice,
     is_settled_refund,
@@ -280,8 +281,9 @@ def collect_facts(event: dict[str, Any]) -> NotificationFacts:
     )
     names_amount = bool(idr_mentions or FOREIGN_CURRENCY_PATTERN.search(text))
     # A settled refund may name the failed order as its reason.
-    noisy = bool(HARD_NOISE_PATTERN.search(refund_statement(judged) if settled_refund else judged))
-    # A noise word beside proof of completion, such as a merchant's name, is a contradiction to read, not noise.
+    statement = refund_statement(judged) if settled_refund else judged
+    noisy = bool(HARD_NOISE_PATTERN.search(statement)) or denies_success(statement)
+    # A noise word or a separate failure beside proof of completion is a contradiction to read, not noise.
     contradictory = noisy and names_amount and (settled_refund or proves_completion(judged))
     recognised = (parsed.is_financial and parsed.amount is not None) or (
         len(amounts) == 1 and settled and direction is not None
