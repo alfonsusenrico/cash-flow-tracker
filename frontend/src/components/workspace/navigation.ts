@@ -10,7 +10,7 @@ export type NavBadge = "review" | "report";
 export type NavGroup = "daily" | "overview" | "money";
 
 /** A destination's words are `nav.<key>`. */
-export type NavKey = "home" | "review" | "transactions" | "analysis" | "reports" | "accounts" | "goals" | "settings";
+export type NavKey = "home" | "review" | "transactions" | "analysis" | "reports" | "accounts" | "goals" | "splitBill" | "settings";
 
 export interface NavLink {
   href: string;
@@ -39,6 +39,7 @@ export const NAV_LINKS: GroupedNavLink[] = [
   { href: "/laporan", key: "reports", icon: "file", group: "overview", badge: "report" },
   { href: "/accounts", key: "accounts", icon: "wallet", group: "money" },
   { href: "/goals", key: "goals", icon: "target", group: "money" },
+  { href: "/split-bill", key: "splitBill", icon: "receipt", group: "money" },
 ];
 
 const GROUP_ORDER: NavGroup[] = ["daily", "overview", "money"];

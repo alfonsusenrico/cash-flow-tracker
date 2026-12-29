@@ -138,17 +138,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("navigation model", () => {
-  it("groups the seven pages under HARIAN, RINGKASAN and SIMPANAN with every href unchanged", () => {
+  it("groups the eight pages under HARIAN, RINGKASAN and SIMPANAN with every href unchanged", () => {
     expect(NAV_GROUPS.map((group) => [t(`nav.groups.${group.key}`), group.links.map((link) => t(`nav.${link.key}`))])).toEqual([
       ["Harian", ["Beranda", "Tinjau", "Transaksi"]],
       ["Ringkasan", ["Analisis", "Laporan"]],
-      ["Simpanan", ["Rekening & Kantong", "Target & Tagihan"]],
+      ["Simpanan", ["Rekening & Kantong", "Target & Tagihan", "Split bill"]],
     ]);
-    expect(NAV_LINKS.map((link) => link.href)).toEqual(["/", "/review", "/ledger?period=cycle", "/insights", "/laporan", "/accounts", "/goals"]);
+    expect(NAV_LINKS.map((link) => link.href)).toEqual(["/", "/review", "/ledger?period=cycle", "/insights", "/laporan", "/accounts", "/goals", "/split-bill"]);
   });
 
   it("orders Lainnya like the sidebar, then Pengaturan", () => {
-    expect(MORE_LINKS.map((link) => t(`nav.${link.key}`))).toEqual(["Analisis", "Laporan", "Rekening & Kantong", "Target & Tagihan", "Pengaturan"]);
+    expect(MORE_LINKS.map((link) => t(`nav.${link.key}`))).toEqual(["Analisis", "Laporan", "Rekening & Kantong", "Target & Tagihan", "Split bill", "Pengaturan"]);
   });
 
   it("keeps isActivePath", () => {
@@ -183,7 +183,7 @@ describe("SideNav", () => {
     ]);
     expect(within(groups[0]).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/", "/review", "/ledger?period=cycle"]);
     expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
-      "/", "/review", "/ledger?period=cycle", "/insights", "/laporan", "/accounts", "/goals",
+      "/", "/review", "/ledger?period=cycle", "/insights", "/laporan", "/accounts", "/goals", "/split-bill",
     ]);
     const current = within(nav).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
     expect(current.map((link) => link.getAttribute("aria-label"))).toEqual(["Transaksi"]);
@@ -237,7 +237,7 @@ describe("SideNav", () => {
   it("gives every rail item an accessible name with its count and a hidden tooltip with its label", () => {
     const { container } = renderShell(<SideNav />, { collapsed: true });
     const items = Array.from(container.querySelectorAll<HTMLElement>(".nav-item"));
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(9);
     for (const item of items) {
       const name = item.getAttribute("aria-label")!;
       const tip = item.querySelector(".nav-tip")!;
@@ -649,7 +649,7 @@ describe("Phone shell", () => {
     expect(more).toHaveAttribute("aria-expanded", "true");
     const sheet = screen.getByRole("dialog", { name: "Lainnya" });
     const rows = within(sheet).getAllByRole("listitem").map((row) => row.textContent);
-    expect(rows).toEqual(["Analisis", "Laporan1 baru", "Rekening & Kantong", "Target & Tagihan", "Pengaturan", "Notifikasi2 baru", "TemaGelap", "Perintah cepat"]);
+    expect(rows).toEqual(["Analisis", "Laporan1 baru", "Rekening & Kantong", "Target & Tagihan", "Split bill", "Pengaturan", "Notifikasi2 baru", "TemaGelap", "Perintah cepat"]);
     expect(within(sheet).getByRole("link", { name: "Laporan, laporan baru siap" })).toHaveAttribute("href", "/laporan");
     // Keluar lives at the end of Pengaturan's rail since apply-markas-pengaturan D5.
     expect(within(sheet).queryByText(/Tanya|Bantuan|Keluar/)).not.toBeInTheDocument();
