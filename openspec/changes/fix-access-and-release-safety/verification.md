@@ -14,7 +14,7 @@
 ## Checks
 | Check | Result |
 |---|---|
-| Full backend suite (`SKIP_TEST_MIGRATIONS=1 REQUIRE_TEST_DATABASE=1 python -m pytest tests/ -ra`) | 2580 passed, 1 failed, 0 skipped of 2581 (59 new). The failure is `test_overview_of_2000_rows_reads_under_300_ms`, a wall-clock limit on credit code this change does not touch: median 322 ms while other work kept the machine's load average above 100. Alone it passed with a median of 178 ms. The full suite was not repeated on an idle machine |
+| Full backend suite (`SKIP_TEST_MIGRATIONS=1 REQUIRE_TEST_DATABASE=1 python -m pytest tests/ -ra`) | 2580 passed, 1 failed, 0 skipped of 2581 (59 new). The failure is `test_overview_of_2000_rows_reads_under_300_ms`, a wall-clock limit on credit code this change does not touch: median 322 ms while other work kept the machine's load average above 100. Alone it passed with a median of 178 ms. The full suite was then repeated in five parallel parts with one database each: 2581 passed, 0 failed, 0 skipped |
 | `docker compose config --quiet`, with and without `--profile backup` | passed |
 | `scripts/verify/backup_restore_roundtrip.sh` | 33 checks passed, 44 tables, Flyway version 60 |
 | `shellcheck scripts/rollback_release.sh` | no findings |
