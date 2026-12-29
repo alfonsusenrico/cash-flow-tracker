@@ -29,7 +29,7 @@ A production deploy SHALL build the API, frontend and backup images with the rel
 - **THEN** the images SHALL be tagged `local`, and release cleanup SHALL never remove them
 
 ### Requirement: Verified Release Rollback
-One script SHALL return the running code to a retained release. It SHALL verify the release directory and its tagged images, start the application containers without building, wait for them and the web port to be healthy, and only then move `current`. Otherwise it SHALL exit with the reason and leave `current` unchanged. It SHALL NOT run or reverse migrations, and SHALL say so.
+One script SHALL return the running code to a retained release. It SHALL verify the release directory and its tagged images, start the application containers without building, wait until they, the web port and the API's database connection work, and only then move `current`. Otherwise it SHALL exit with the reason and leave `current` unchanged. It SHALL NOT run or reverse migrations, and SHALL say so.
 
 #### Scenario: Roll back to a retained release
 - **WHEN** the owner rolls back to a release whose directory and images exist
@@ -41,7 +41,7 @@ One script SHALL return the running code to a retained release. It SHALL verify 
 - **THEN** the script SHALL refuse before starting anything, and the running containers SHALL be unchanged
 
 #### Scenario: Target does not become healthy
-- **WHEN** the target's containers do not become healthy in time
+- **WHEN** the target's containers do not become healthy in time, or its API cannot read the database
 - **THEN** the script SHALL fail, `current` SHALL be unchanged, and the message SHALL say how to return to the release `current` names
 
 ### Requirement: Loopback Web Port

@@ -42,9 +42,10 @@ The repository names stay what Compose generated before, so nothing else on the 
 `release_storage.py cleanup` decides which directories stay, then removes tags of this project's three repositories that are commit SHAs without a directory. It also requires the `cash-flow-tracker.managed=true` label, never uses force, and never touches `latest`, `local` or another repository. A failed removal is a warning.
 
 ### D8. The rollback replaces only the application containers
-`scripts/rollback_release.sh <SHA>` checks the directory, its `runtime.env` and Compose file, that the release's own Compose file names the tagged images, and that all three images exist. It then starts `api`, `frontend`, `web` and `backup` with `--no-build --no-deps --wait`, checks the web port and the API through nginx, and only then promotes `current`.
+`scripts/rollback_release.sh <SHA>` checks the directory, its `runtime.env` and Compose file, that the release's own Compose file names the tagged images, and that all three images exist. It then starts `api`, `frontend`, `web` and `backup` with `--no-build --no-deps --wait`, checks the web port, the API through nginx and the API's own database connection, and only then promotes `current`.
 - `--no-deps` keeps PostgreSQL, Redis and Flyway out of the rollback. Migrations are not reversed, and the script says so and lists the migrations the older release does not know.
 - Rolling back to the release `current` already names is allowed: after a deploy that failed at service start, `current` names the old release while the new containers run.
+- The database is checked separately because the API healthcheck never queries it: a release with an outdated password looks healthy.
 - If the older release does not become healthy, `current` is not moved and the script says how to return.
 - **Rejected:** a full `up`, which would run the older release's Flyway against a newer schema.
 
