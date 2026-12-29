@@ -18,7 +18,7 @@ Run on 2026-12-29 on the working tree committed with this record.
 
 | Check | Result |
 | --- | --- |
-| Backend tests, PostgreSQL 16 with `V1` to `V63` | 2,925 passed |
+| Backend tests, PostgreSQL 16 with `V1` to `V63` | 2,926 passed (the last one added after the full run and run with its file) |
 | Frontend tests | 1,287 passed, 26 of them for this page |
 | Type-check, lint, production build | Passed |
 | `openspec validate --all --strict` | 90 passed |

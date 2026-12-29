@@ -362,6 +362,12 @@ def test_photos_are_read_together_into_the_bill(client, owner, reader, caplog):
     assert leaked([record.getMessage() for record in caplog.records], {"Rahasia", "Geprek", "PB1"}) == []
 
 
+def test_a_bill_without_printed_fees_gets_none(client, owner, reader):
+    reader.read_bill.return_value = reading(charges=[], total=100_000)
+    bill = ok(read(client, photographed(client)))["bill"]
+    assert (bill["charges"], bill["total"], bill["ready"]) == ([], 100_000, True)
+
+
 def test_an_implausible_date_is_dropped(client, owner, reader):
     reader.read_bill.return_value = reading(date="1999-01-02")
     bill = photographed(client)

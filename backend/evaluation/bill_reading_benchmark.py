@@ -88,6 +88,12 @@ CASES = [
         ("AIR MINERAL FREE", "0"), "-", ("TOTAL BELANJA", "53.250"), ("PEMBULATAN", "-50"), ("TOTAL BAYAR", "53.200"),
         ("TUNAI", "100.000"), ("KEMBALI", "46.800")]],
         [(2, 35_800), (1, 17_450), (1, 0)], [("other", -50, False)], 53_200, "2026-12-24"),
+    Case("name_below_price_no_fees", [[
+        "WARUNG SATE MERAPI", "jln. contoh no. 7", ("#004218  21/12/2026", "13:05"), ("01 KASIR01", "000000"), "",
+        ("1x 42000", "Rp42000"), ("Sate ayam", ""), ("4x 28000", "Rp112000"), ("Tongseng sap", ""), ("4x 6000", "Rp24000"), ("Nasi", ""),
+        ("3x 11000", "Rp33000"), ("Aneka jus", ""), ("SUBTOTAL", "Rp211000"), "", ("***TOTAL", "Rp211000"),
+        ("CASH", "Rp250000"), ("CHANGE", "Rp39000")]],
+        [(1, 42_000), (4, 112_000), (4, 24_000), (3, 33_000)], [], 211_000, "2026-12-21"),
     Case("not_a_bill", [["Selamat datang", "di taman kota", "Buka 08.00 - 17.00"]], [], [], 0, unreadable=True),
 ]
 
