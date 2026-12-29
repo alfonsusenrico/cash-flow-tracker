@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Deletions Are Remembered
-The phone SHALL remember a notification the owner deleted for 90 days after it was posted, and SHALL NOT capture that posting again in that time. Three days after it was posted the phone SHALL erase its text, amount and stored result, and keep only what identifies the posting. A row with an answer not yet accepted SHALL be left alone until the answer is settled.
+The phone SHALL remember a notification the owner deleted for 90 days after it was posted, and SHALL NOT capture that posting again in that time. Three days after it was posted the phone SHALL erase its text, amount and stored result, and keep only what identifies the posting. A row with an answer still waiting to be sent SHALL be left alone until the answer is settled.
 
 #### Scenario: Still in the drawer
 - **GIVEN** an unsent notification the owner deleted, posted 10 days ago and still in the notification drawer

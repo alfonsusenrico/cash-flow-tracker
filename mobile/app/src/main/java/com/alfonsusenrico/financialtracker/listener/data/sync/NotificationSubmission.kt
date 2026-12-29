@@ -29,6 +29,10 @@ class NotificationSubmission(private val context: Context) {
         private const val IGNORED_RETENTION_MILLIS = 3L * 24 * 60 * 60 * 1000
         // Rows kept on the phone (and stored duplicates) stay a week so the owner can still send them.
         private const val LOCAL_ONLY_RETENTION_MILLIS = 7L * 24 * 60 * 60 * 1000
+        // A deleted notification loses its content early, but is recognised for as long as it may plausibly
+        // stay in the notification drawer, which only a restart or the owner empties.
+        private const val DELETED_CONTENT_RETENTION_MILLIS = 3L * 24 * 60 * 60 * 1000
+        private const val DELETED_RETENTION_MILLIS = 90L * 24 * 60 * 60 * 1000
         // One submission at a time per process, whether started by WorkManager or after a capture.
         private val submissionMutex = Mutex()
     }
@@ -72,6 +76,8 @@ class NotificationSubmission(private val context: Context) {
             scheduleDueCompletion(pairingContext)
             dao.pruneResolvedKeepLatest()
             dao.pruneIgnoredBefore(System.currentTimeMillis() - IGNORED_RETENTION_MILLIS)
+            dao.eraseDeletedBefore(System.currentTimeMillis() - DELETED_CONTENT_RETENTION_MILLIS)
+            dao.forgetDeletedBefore(System.currentTimeMillis() - DELETED_RETENTION_MILLIS)
         }
         val outcome = when {
             Outcome.RETRY in outcomes -> Outcome.RETRY

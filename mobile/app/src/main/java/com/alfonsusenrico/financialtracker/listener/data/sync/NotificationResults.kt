@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
 import com.alfonsusenrico.financialtracker.listener.data.db.AppDatabase
+import com.alfonsusenrico.financialtracker.listener.data.db.NotificationDao
 import com.alfonsusenrico.financialtracker.listener.data.model.AlertReceiptEntity
 import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEntity
 import com.alfonsusenrico.financialtracker.listener.data.network.model.IngestResultItem
@@ -87,7 +88,14 @@ class NotificationResults(
         fun confirmationKey(eventId: String, questionId: String? = null) = "confirm:$eventId" + (questionId?.let { ":$it" } ?: "")
     }
 
-    /** [answering] names the purpose reply whose acceptance returned [item]; that reply is settled by its sender. */
+    private enum class Persisted { YES, NO, ROW_DELETED }
+
+    /**
+     * Stores [item] on its row and shows what it asks for. A row the owner deleted stays as it is: the
+     * reply then counts as handled, so its sender neither repeats it nor schedules a check.
+     *
+     * [answering] names the purpose reply whose acceptance returned [item]; that reply is settled by its sender.
+     */
     suspend fun consume(
         row: RawNotificationEntity, item: IngestResultItem, pairingContext: String, answering: String? = null
     ): Boolean {
@@ -146,8 +154,9 @@ class NotificationResults(
         var nextCheck = if (nextAttempt > 0) now + nextCheckDelay(nextAttempt - 1) else null
         var checkAttempt = nextAttempt
         val persisted = db.withTransaction {
-            val current = dao.getById(row.id) ?: return@withTransaction false
-            if (current.isSynced && current.pairingContext != null && current.pairingContext != pairingContext) return@withTransaction false
+            val current = dao.getById(row.id) ?: return@withTransaction Persisted.NO
+            if (current.processingStatus == NotificationDao.DELETED_STATUS) return@withTransaction Persisted.ROW_DELETED
+            if (current.isSynced && current.pairingContext != null && current.pairingContext != pairingContext) return@withTransaction Persisted.NO
             val currentKey = questionKey(current)
             if (questionKey != null) {
                 // The same question still open moves one step along the schedule; a new one starts over.
@@ -182,9 +191,13 @@ class NotificationResults(
             if (awaitingConfirmation) {
                 dao.insertAlertReceipt(AlertReceiptEntity(pairingContext, confirmationKey(item.eventId!!, item.confirmation?.questionId)))
             }
-            true
+            Persisted.YES
         }
-        if (!persisted) return false
+        when (persisted) {
+            Persisted.NO -> return false
+            Persisted.ROW_DELETED -> return true
+            Persisted.YES -> Unit
+        }
         if (questionKey != null) nextCheck?.let { scheduleFollowUp(item.eventId!!, it - now) }
         if (awaitingConfirmation) {
             val key = confirmationKey(item.eventId!!, item.confirmation?.questionId)

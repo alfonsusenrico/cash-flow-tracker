@@ -1,6 +1,6 @@
 # Proposal: Keep Deleted Notifications Deleted
 
-- **Status:** Waiting for the owner's approval
+- **Status:** Approved by owner on `2026-12-29`
 - **Branch:** `fix/companion-deleted-notifications` (from `origin/main` `f08eaa37`)
 
 ## Why
@@ -33,6 +33,6 @@ The current specs also do not say that a deleted notification is neither sent no
 - `notification-capture`: how long a deletion is remembered and what is kept.
 
 ## Impact
-- `NotificationDao.kt`, `NotificationResults.kt`, `NotificationSubmission.kt`, `CompanionViewModel.kt`, and their tests.
+- `NotificationDao.kt`, `NotificationResults.kt`, `NotificationSubmission.kt`, `PurposeAnswers.kt`, `SenderReplyDelivery.kt`, `CompanionViewModel.kt`, and their tests.
 - No Room migration, no new permission, no API change.
 - The owner has to install a new companion version. Rollback: install the previous version. Rows whose text was erased stay hidden there and are removed by its own cleanup.

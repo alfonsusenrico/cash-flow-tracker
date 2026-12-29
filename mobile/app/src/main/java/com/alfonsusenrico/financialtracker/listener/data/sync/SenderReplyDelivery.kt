@@ -75,6 +75,7 @@ class SenderReplyDelivery(
             val prefs = AppPreferences(context)
             suspend fun stop(state: String, error: String) {
                 dao.defer(reply.replyId, state, reply.attempt, 0, error)
+                if (db.notificationDao().isDeleted(reply.rowId)) return
                 if (reply.answerKind == "source_pocket") {
                     SourcePocketConfirmationNotifier.showState(context, reply.eventId, reply.rowId, sourcePocketReplyMessage(state))
                 } else {
