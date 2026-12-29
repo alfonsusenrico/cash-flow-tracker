@@ -2,6 +2,13 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from app.services.notification_wording import (
+    has_refund_context,
+    is_failure_notice,
+    is_unsettled_refund,
+    refund_statement,
+)
+
 
 @dataclass
 class ParsedNotification:
@@ -66,23 +73,6 @@ def _clean_amount(raw: str) -> int | None:
 
 # 1b. Settled Refund Patterns (checked before outgoing payment patterns because refund alerts often quote
 # the original payment, e.g. "Pengembalian dana sebesar Rp42.500 berhasil" + "Pembayaran sebesar Rp42.500 ke ... telah dikembalikan.")
-REFUND_CONTEXT_PATTERN = re.compile(
-    r"\b(?:pengembalian\s+dana|dana\s+pengembalian|dikembalikan|refund(?:ed)?)\b",
-    re.IGNORECASE,
-)
-REFUND_UNSETTLED_PATTERN = re.compile(
-    r"\b(?:gagal|failed|pending|tertunda|sedang\s+diproses|lagi\s+memproses|"
-    r"ditolak|rejected|diajukan|requested|permintaan\s+pengembalian)\b",
-    re.IGNORECASE,
-)
-REFUND_SETTLED_PATTERN = re.compile(
-    r"\b(?:pengembalian\s+dana\b[^\n.]*\b(?:berhasil|selesai|dikembalikan|ditambahkan|masuk)|"
-    r"(?:telah|sudah|berhasil)\s+dikembalikan|"
-    r"(?:has\s+been|was)\s+refunded|"
-    r"refund(?:ed)?\b[^\n.]*\b(?:successful|completed|berhasil|credited)|"
-    r"(?:successful|completed)\s+refund)\b",
-    re.IGNORECASE,
-)
 REFUND_PAYMENT_ID_PATTERN = re.compile(
     r"Pembayaran\s+(?:sebesar\s+)?(?:Rp|IDR)?\s*(?P<amount>[\d\.,]+)\s+(?:ke|di)\s+(?P<merchant>[^\.\n]+?)\s+(?:telah|sudah|berhasil)\s+dikembalikan",
     re.IGNORECASE,
@@ -295,8 +285,8 @@ def parse_notification(
     full_text = f"{title or ''} {raw_content}".strip()
     clean_package = package_name.strip()
 
-    # Step 1: Discard Empty
-    if not raw_content and not title:
+    # Step 1: Discard empty text and failure notices, which quote the payment that did not happen
+    if (not raw_content and not title) or is_failure_notice(full_text):
         return ParsedNotification(
             is_financial=False,
             event_class="noise",
@@ -314,15 +304,15 @@ def parse_notification(
         )
 
     # Step 1b: Settled Refunds (before outgoing payment rules so quoted "Pembayaran"/"Payment" never parses as expense)
-    has_refund_context = bool(REFUND_CONTEXT_PATTERN.search(full_text))
-    if has_refund_context and not REFUND_UNSETTLED_PATTERN.search(full_text):
+    refund_context = has_refund_context(full_text)
+    if refund_context and not is_unsettled_refund(full_text):
         for pattern in (
             REFUND_PAYMENT_ID_PATTERN,
             REFUND_PAYMENT_EN_PATTERN,
             REFUND_GENERIC_ID_PATTERN,
             REFUND_GENERIC_EN_PATTERN,
         ):
-            m_refund = pattern.search(raw_content) or pattern.search(full_text)
+            m_refund = pattern.search(refund_statement(raw_content)) or pattern.search(refund_statement(full_text))
             if m_refund:
                 amt = _clean_amount(m_refund.group("amount"))
                 merchant = _clean_refund_merchant(m_refund.groupdict().get("merchant"))
@@ -408,7 +398,7 @@ def parse_notification(
         )
 
     # 2d. Bank Jago Payment / Card Expense
-    if "jago" in clean_package.lower() and not has_refund_context:
+    if "jago" in clean_package.lower() and not refund_context:
         m_transfer = JAGO_TRANSFER_OUT_PATTERN.search(raw_content)
         if m_transfer:
             return ParsedNotification(
@@ -769,7 +759,7 @@ def parse_notification(
         )
 
     # Step 13: QRIS Payment / Transfer
-    m = None if has_refund_context else (QRIS_PATTERN.search(raw_content) or QRIS_PATTERN.search(full_text))
+    m = None if refund_context else (QRIS_PATTERN.search(raw_content) or QRIS_PATTERN.search(full_text))
     if m:
         amt = _clean_amount(m.group("amount"))
         merchant = (m.group("merchant") or "QRIS Merchant").strip()
@@ -790,7 +780,7 @@ def parse_notification(
         )
 
     # Step 14: Debit / Top Up
-    m = None if has_refund_context else (DEBIT_PATTERN.search(raw_content) or DEBIT_PATTERN.search(full_text))
+    m = None if refund_context else (DEBIT_PATTERN.search(raw_content) or DEBIT_PATTERN.search(full_text))
     if m:
         amt = _clean_amount(m.group("amount"))
         target = (m.group("target") or "").strip()
