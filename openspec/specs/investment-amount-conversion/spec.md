@@ -12,7 +12,7 @@ The system SHALL let the owner convert an owned, active, leaf mutual-fund produc
 - **WHEN** an owner explicitly converts a unit-tracked mutual fund to amount tracking
 - **THEN** the following required behavior and constraints hold:
 
-  The system SHALL let the owner convert an owned, active, leaf mutual-fund product that records units into an amount-tracked product, once and only by explicit request. The conversion SHALL carry over the current value as units multiplied by the last price (or the product's ledger balance when no price exists), and the invested cost as units multiplied by the average buy price, else the positive opening balance, else zero for an empty product, else unknown. After conversion the product SHALL record no units or per-unit average, SHALL be eligible for amount top-ups and amount valuation, and SHALL no longer accept unit trades.
+  The system SHALL let the owner convert an owned, active, leaf mutual-fund product that records units into an amount-tracked product, once and only by explicit request. The conversion SHALL carry over the current value as units multiplied by the last price (or the product's ledger balance when no price exists), and the invested cost as units multiplied by the average buy price, else the positive opening balance, else unknown. A product with zero units SHALL carry over value zero and invested cost zero. After conversion the product SHALL record no units or per-unit average, SHALL be eligible for amount top-ups and amount valuation, and SHALL no longer accept unit trades.
 
 #### Scenario: Product keeps its value and cost
 - **WHEN** the owner converts a product holding 2,871.1295 units with last price 1,994.18 and average buy price 1,922.1773
@@ -25,6 +25,11 @@ The system SHALL let the owner convert an owned, active, leaf mutual-fund produc
 #### Scenario: Ineligible product is refused
 - **WHEN** the owner requests conversion of a stock, gold, parent, archived, already amount-tracked, or unit-free product, or of another user's product
 - **THEN** the request is rejected with a stable error code and no account changes
+
+#### Scenario: Sold-out product converts at zero
+- **GIVEN** a mutual fund with 0 units, no price and an opening balance of Rp 500.000
+- **WHEN** the owner converts it
+- **THEN** its value and invested cost SHALL both be Rp 0
 
 ### Requirement: Recorded expense conversion to an investment top-up
 The system SHALL let the owner turn an owned, standalone expense from an active liquid account into an investment top-up for an owned, active, amount-tracked mutual-fund product. The request MAY carry `suggested_target_account_id`, the product a top-up suggestion offered; a newly made conversion with it SHALL store the owner's answer to the suggestion, and a request without it SHALL behave as before.
