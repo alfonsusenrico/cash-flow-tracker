@@ -28,5 +28,5 @@ A key whose labels agree is one entry with its limit. A key with mixed labels ke
 Three equal answers are a count, and a count is exact, free, instant and explainable. In a replay of the owner's history this rule was right in all 11 cases within twice the amount. The naming problem came from the model rewriting text the owner had already typed. AI fits step 2, where it looks for patterns that counting cannot see.
 
 ## Risks
-- A different purpose behind the same wording is recorded wrongly until the owner corrects it. A correction weighs double and the next payment is asked again.
+- A different purpose behind the same wording is recorded wrongly until the owner corrects it. A correction weighs double and the next payment is asked again. In the simulation with one purpose at many amounts, those payments were asked 30% of the time instead of 73%, and wrong records rose from 2.2% to 2.6% of all payments.
 - Neutral names are less specific. They are true, and the category is already right.
