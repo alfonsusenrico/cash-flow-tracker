@@ -60,6 +60,31 @@ def test_provider_uses_toolless_strict_stored_false_responses_request():
     assert run_provider(handler).description == "Bayar Kedai Awan"
 
 
+def test_bill_photos_are_sent_as_images_and_not_stored():
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return httpx2.Response(200, json=envelope({
+            "is_bill": True, "merchant": None, "date": None, "charges": [], "total": 5_000,
+            "lines": [{"name": "Teh", "quantity": 1, "amount": 5_000}],
+        }))
+
+    async def run():
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as transport:
+            provider = OpenAINotificationProvider(transport, api_key="synthetic-test-credential",
+                                                   model="gpt-5.6-luna", reasoning_effort="low")
+            return await provider.read_bill([b"one", b"two"], prompt="Synthetic prompt")
+
+    assert asyncio.run(run()).total == 5_000
+    content = seen["input"][0]["content"]
+    assert [part["type"] for part in content] == ["input_text", "input_image", "input_image"]
+    assert content[1]["image_url"] == "data:image/webp;base64,b25l"
+    assert seen["store"] is False
+    assert seen["max_output_tokens"] == 8192
+    assert "tools" not in seen
+
+
 @pytest.mark.parametrize("status,code,transient", [
     (401, "provider_access_denied", False), (403, "provider_access_denied", False),
     (400, "provider_request_rejected", False), (429, "provider_unavailable", True),

@@ -316,7 +316,26 @@
     "tag_limit": "Satu transaksi dapat memiliki paling banyak {limit} tag.",
     "tag_name_invalid": "Nama tag harus terdiri dari 1 sampai {max_length} karakter.",
     "tag_name_taken": "Tag dengan nama ini sudah ada.",
-    "tag_merge_same": "Tag tidak dapat digabungkan ke dirinya sendiri."
+    "tag_merge_same": "Tag tidak dapat digabungkan ke dirinya sendiri.",
+    "split_bill_ai_unavailable": "Foto belum bisa dibaca saat ini. Ketik tagihannya.",
+    "split_bill_changed": "Tagihan ini sudah diubah di tempat lain. Muat ulang sebelum menyimpan.",
+    "split_bill_has_items": "Tagihan ini sudah punya item. Konfirmasi sebelum diganti.",
+    "split_bill_invalid": "Tagihan memuat orang, item, atau transaksi yang tidak valid.",
+    "split_bill_member_paid": "Ada orang yang sudah ditandai lunas. Batalkan dulu tandanya.",
+    "split_bill_not_a_bill": "Tidak ada tagihan yang terbaca di foto. Coba foto yang lebih jelas atau ketik tagihannya.",
+    "split_bill_not_found": "Tagihan tidak ditemukan.",
+    "split_bill_not_ready": "Tagihan belum lengkap.",
+    "split_bill_not_tracked": "Pembayaran hanya dilacak jika tagihan dibayar akun ini.",
+    "split_bill_no_photos": "Tambahkan foto tagihan dulu.",
+    "split_bill_photo_invalid": "Foto tidak bisa dibuka. Gunakan JPG, PNG, atau WebP.",
+    "split_bill_photo_limit": "Satu tagihan memuat paling banyak {limit} foto.",
+    "split_bill_reading": "Foto masih dibaca.",
+    "split_bill_read_failed": "Foto gagal dibaca. Coba lagi atau ketik tagihannya.",
+    "split_bill_read_limit": "Batas {limit} kali baca foto per hari sudah tercapai. Ketik tagihannya atau coba besok.",
+    "split_bill_repayment_invalid": "Transaksi ini tidak bisa dipakai sebagai pembayaran.",
+    "split_person_not_found": "Orang tidak ditemukan.",
+    "split_person_phone_invalid": "Isi nomor WhatsApp yang valid, misalnya 0812 3456 7890.",
+    "split_person_self": "Data akun sendiri tidak bisa dihapus."
   },
   "error_messages": {
     "product_not_found": "Produk tidak ditemukan.",
@@ -601,5 +620,23 @@
     "review_status_updated": "Status tinjauan transaksi diperbarui.",
     "transaction_deleted": "Transaksi dihapus.",
     "receipt_uploaded": "Struk diunggah."
+  },
+  "split_bill": {
+    "untitled": "Tagihan bersama",
+    "heading": "*{title}*",
+    "meta": "{date} · Total {total}",
+    "paid_by": "Dibayar oleh {payer}",
+    "person": "*{name}: {total}*",
+    "person_payer": "*{name} (sudah bayar tagihan): {total}*",
+    "item": "- {name}: {amount}",
+    "fees": "- Pajak dan biaya: {amount}",
+    "discount": "- Diskon dan biaya: {amount}",
+    "greeting": "Halo {name}, ini bagian untuk *{title}* ({date}):",
+    "summary_greeting": "Halo {name}, ini daftar yang akan mengganti *{title}* ({date}):",
+    "transfer": "Transfer ke {payer}:",
+    "transfer_plain": "Mohon diganti ke {payer}.",
+    "payment": "- {provider} {number}",
+    "payment_holder": "- {provider} {number} a.n. {holder}",
+    "total": "*Total: {total}*"
   }
 }

@@ -18,14 +18,14 @@ New tables and a router under `/split-bills`, using the existing login. Nothing 
 ### D2. Data (`V63`)
 | Table | Holds |
 | --- | --- |
-| `split_people` | name, WhatsApp number (optional), `is_self` (one per account), archived |
-| `split_payment_methods` | person, bank or e-wallet name, number, holder name |
+| `split_people` | name, WhatsApp number (optional), bank accounts and e-wallets, `is_self` (one per account), archived |
 | `split_bills` | title, date, printed total, payer, copied payment details, linked expense (optional), message language, version |
 | `split_bill_lines` | name, quantity, amount |
 | `split_bill_charges` | kind (tax, service, delivery, discount, other), label, signed amount, how it is spread |
 | `split_bill_members` | person, copied name, paid by hand at, repaying transaction, message opened at |
 | `split_line_shares` | line, member, weight |
-| `split_bill_photos` | path, size, uploaded at |
+| `split_bill_photos` | path, uploaded at |
+| `split_bill_reads` | one row per read: outcome, model, tokens, times. Never content |
 
 Amounts are whole rupiah in `BIGINT`. Foreign keys include the owner, so a bill cannot use another account's person or transaction. Names and payment details are copied into the bill, so an old bill keeps what was sent.
 
@@ -46,7 +46,7 @@ With AI off or failing, the owner types the bill.
 *Rejected:* reading text on the server without AI. Indonesian receipts vary too much in layout and print quality.
 
 ### D4. The owner's check
-The page shows the photos beside the lines. Lines and charges must equal the printed total. Otherwise the page shows "Selisih Rp X" and splitting is blocked until the owner corrects a line, or adds the difference as "Lainnya". Nothing is adjusted silently.
+The page shows the photos beside the lines. Lines and charges must equal the printed total. Otherwise the page shows "Selisih Rp X" and sending is blocked until the owner corrects a line, or taps to add the difference as another charge or to use the sum. Nothing is adjusted silently. Without a printed total, the sum is the total and the page says so.
 
 Tax that is already in the prices is shown as included and never added again.
 
@@ -56,9 +56,11 @@ Tax that is already in the prices is shown as included and never added again.
 3. Shares use exact fractions. Everyone except the payer is rounded down to the rupiah, and the payer's share takes the rest. When the payer has no items, the rest is given out one rupiah at a time to the largest fractions.
 4. The shares must equal the bill total, or the server refuses to save the result.
 
-A line without a member blocks sending and is named. "Bagi rata semua" assigns every line to everyone. The browser shows a live preview, and the server's figures are the ones sent.
+A line without named people belongs to everyone in the bill, so an equal split needs no assignment. The page saves each change and shows the server's figures, so there is one calculation.
 
-*Rejected:* letting the model split or add. Money figures belong to code in this project.
+The payer need not share the bill.
+
+*Rejected:* a second calculation in the browser, and letting the model split or add. Money figures belong to code in this project.
 
 ### D6. Sending
 The owner picks the way at the last step, and the choice is remembered:
@@ -88,7 +90,12 @@ Photos are private files, served only to the signed-in owner. The existing backg
 
 ### D9. The page
 - **List:** open bills first, each with title, date, total, payer and progress such as "2 dari 4 lunas" when tracking applies. "Bill baru" is the one primary action.
-- **Bill:** four steps, Foto, Periksa, Bagi and Kirim. Steps already done can be reopened, and the bill is saved between them.
+- **Bill:** one page with a usable result from the start, because each required answer is one more hassle. The owner asked for this on 2026-12-29, and it replaces the four steps planned first.
+  - "Foto tagihan" creates the bill, uploads and reads in one go. Typing by hand is the other way in.
+  - The owner is the payer and the first person, and everything is shared equally until changed.
+  - The last group is one tap. A new person needs a name only.
+  - A WhatsApp number is asked for beside the person, only for "Satu per satu". Payment details are asked for once and remembered with the payer.
+  - Changes save themselves, in order. A newer version elsewhere stops saving and offers to reload.
 - **Bagi on a phone:** each item shows its people as named buttons of at least 44 px, with a fixed bar of running totals. **On a desktop:** items on the left and each person's total on the right.
 - Existing tokens and shared components only. Meaning is never shown by colour alone.
 

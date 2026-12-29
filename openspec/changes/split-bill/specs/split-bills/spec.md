@@ -47,19 +47,19 @@ The system SHALL read a bill's photos together into items, charges, printed tota
 - **THEN** the page SHALL ask before the items are replaced
 
 ### Requirement: The Bill Must Add Up
-Items and charges SHALL equal the bill total before the bill can be split or sent. A difference SHALL be shown with its amount and SHALL only be resolved by the owner. Tax included in the prices SHALL NOT be added again.
+Items and charges SHALL equal the printed total before the bill can be sent. A difference SHALL be shown with its amount and SHALL only be resolved by the owner, who SHALL be able to add it as a charge or use the items' sum with one tap. Without a printed total, the total SHALL be what the items and charges add up to, and the page SHALL say so. Tax included in the prices SHALL NOT be added again.
 
 #### Scenario: A misread item
 - **GIVEN** a printed total of Rp 110.000 and lines that add up to Rp 100.000
 - **WHEN** the owner opens the check
-- **THEN** it SHALL show a difference of Rp 10.000 and SHALL NOT continue
+- **THEN** it SHALL show a difference of Rp 10.000 and SHALL NOT offer to send
 
 #### Scenario: Included tax
 - **GIVEN** a Rp 111.000 bill that states Rp 11.000 tax is included in the prices
 - **THEN** the total to split SHALL be Rp 111.000
 
 ### Requirement: Computed Shares
-Code SHALL compute each share. An item SHALL be divided over its people by weight. Tax, service and discounts SHALL by default follow what each person ordered, and delivery and other fees SHALL be equal. Everyone except the payer SHALL be rounded down to the rupiah and the payer SHALL take the rest. The shares SHALL always equal the bill total.
+Code SHALL compute each share. An item SHALL be divided over its people by weight, and an item without named people SHALL belong to everyone in the bill. Tax, service and discounts SHALL by default follow what each person ordered, and delivery and other fees SHALL be equal. Everyone except the payer SHALL be rounded down to the rupiah and the payer SHALL take the rest. The shares SHALL always equal the bill total.
 
 #### Scenario: Tax follows the order
 - **GIVEN** A ordered Rp 60.000 and B Rp 40.000, with Rp 11.000 tax
@@ -77,12 +77,12 @@ Code SHALL compute each share. An item SHALL be divided over its people by weigh
 - **GIVEN** "3 es teh" for Rp 15.000, two for A and one for B
 - **THEN** A SHALL owe Rp 10.000 and B Rp 5.000
 
-#### Scenario: Unassigned item
-- **WHEN** an item has nobody
-- **THEN** sending SHALL be blocked and the item SHALL be named
+#### Scenario: Equal split without assigning
+- **GIVEN** a bill with three people and no item assigned
+- **THEN** every item SHALL be shared equally by the three, and the bill SHALL be ready to send
 
 ### Requirement: Saved People and Payment Details
-The owner SHALL be able to save people with a name and an optional WhatsApp number, and for each any number of bank accounts or e-wallets. Indonesian numbers SHALL be stored in international form. A sent bill SHALL keep the names and payment details it was sent with.
+The owner SHALL be able to save people with a name and an optional WhatsApp number, and for each any number of bank accounts or e-wallets. Indonesian numbers SHALL be stored in international form. The people of the latest shared bill SHALL be offered together with one tap. A bill SHALL keep the names and payment details it was made with.
 
 #### Scenario: Local number
 - **WHEN** the owner enters "0812-0000-0001"
@@ -137,7 +137,12 @@ Only when the owner is the payer, the system SHALL suggest incoming transactions
 - **THEN** the person SHALL be unpaid again
 
 ### Requirement: Split Bill Page
-The page SHALL list bills and lead through Foto, Periksa, Bagi and Kirim, saving between steps. It SHALL work at 390 px and 1440 px, in both themes and both languages, by keyboard and with named controls. An outdated copy SHALL NOT overwrite a newer one.
+The page SHALL list bills and show one bill on one page: the items, who shares them, and sending. A new bill SHALL start with the owner as payer and first person. Choosing photos SHALL upload and read them without another button. Changes SHALL save by themselves. A phone number SHALL be asked for only for a message to one person. The page SHALL work at 390 px and 1440 px, in both themes and both languages, by keyboard and with named controls. An outdated copy SHALL NOT overwrite a newer one.
+
+#### Scenario: The shortest way
+- **GIVEN** a clear photo and the same friends as last time
+- **WHEN** the owner chooses the photo, taps the last group and taps to send to a group
+- **THEN** WhatsApp SHALL open with the equal split, without any other required input
 
 #### Scenario: Assigning on a phone
 - **WHEN** the owner assigns items at 390 px

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -46,6 +47,9 @@ PERMITTED_REASONING_EFFORTS = frozenset({"none", "low"})
 
 # Synthetic benchmark replies kept for diagnosis are cut to this many characters (D4).
 CAPTURED_OUTPUT_LIMIT = 4000
+MAX_OUTPUT_TOKENS = 2048
+# Small print on a receipt needs the full resolution.
+PHOTO_DETAIL = "high"
 
 
 @dataclass(frozen=True)
@@ -210,6 +214,15 @@ def model_input(context: dict) -> str:
     return context_json
 
 
+def input_with_photos(context_json: str, photos: list[bytes]) -> list[dict]:
+    images = [
+        {"type": "input_image", "detail": PHOTO_DETAIL,
+         "image_url": "data:image/webp;base64," + base64.b64encode(photo).decode("ascii")}
+        for photo in photos
+    ]
+    return [{"role": "user", "content": [{"type": "input_text", "text": context_json}, *images]}]
+
+
 def instructions(prompt: Prompt, name: str) -> str:
     """The prompt text for one call; the caller chose its output language (localize-server-text D7)."""
     if prompt.name != name:
@@ -277,6 +290,16 @@ class OpenAINotificationProvider:
         )
         return self.parse(HistorySuggestionBatch, output)
 
+    async def read_bill(self, photos: list[bytes], *, prompt: str):
+        """The bill printed on WebP photos (split-bill D3); the caller checks and stores it."""
+        from app.services.bill_reading import READING_MAX_OUTPUT_TOKENS, BillReading
+
+        output = await self.respond(
+            prompt, {"photos": len(photos)}, response_schema(BillReading, "bill_reading"),
+            photos=photos, max_output_tokens=READING_MAX_OUTPUT_TOKENS,
+        )
+        return self.parse(BillReading, output)
+
     def parse(self, model: type[BaseModel], output: str):
         try:
             return parse_output(model, output, output_tokens=self.output_tokens())
@@ -291,7 +314,10 @@ class OpenAINotificationProvider:
         if self.capture_invalid_output and text is not None:
             self.last_invalid_output = text[:CAPTURED_OUTPUT_LIMIT]
 
-    async def respond(self, instructions: str, context: dict, schema: dict, *, reasoning_effort: str | None = None) -> str:
+    async def respond(
+        self, instructions: str, context: dict, schema: dict, *, reasoning_effort: str | None = None,
+        photos: list[bytes] | None = None, max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    ) -> str:
         effort = reasoning_effort or self.reasoning_effort
         if self.model not in OPERATIONAL_MODELS:
             raise ProviderError("provider_model_not_permitted")
@@ -308,9 +334,9 @@ class OpenAINotificationProvider:
             call_kwargs: dict = {
                 "model": self.model,
                 "instructions": instructions,
-                "input": context_json,
+                "input": input_with_photos(context_json, photos) if photos else context_json,
                 "text": {"format": schema},
-                "max_output_tokens": 2048,
+                "max_output_tokens": max_output_tokens,
                 "store": False,
             }
             if is_reasoning_model:

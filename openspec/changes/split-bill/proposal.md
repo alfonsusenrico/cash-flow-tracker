@@ -1,6 +1,6 @@
 # Proposal: Split a Bill From a Photo and Send It on WhatsApp
 
-> Status: awaiting owner approval
+> Approved by owner: 2026-12-29, including one run of made-up bill images through OpenAI from the production server
 
 ## Why
 The owner often settles shared bills for a group, sometimes as the one who paid and sometimes not. Working out who owes what, with tax, service and discounts, and then writing to each person is manual work today.
