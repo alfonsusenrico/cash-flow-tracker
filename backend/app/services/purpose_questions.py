@@ -23,6 +23,7 @@ from app.services.movement_pairing import await_counterpart, pair_answered_trans
 from app.services.notification_mapping import version_tuple
 from app.services.prompt_language import PURPOSE_NORMALIZATION, select_prompt
 from app.services.purpose_normalization import InvalidNormalization, validate_normalization
+from app.services.reimbursement_links import drop_invalid_links
 from app.services.reimbursements import validate_offset_category
 from app.services.system_categories import is_non_reportable
 from app.services.transaction_text import text_fields
@@ -447,6 +448,7 @@ def apply_answer(event_id: str, user_id: str, answer: dict, normalized: dict | N
                    WHERE user_id = %s AND id = %s""",
                 (*values.values(), review_status, user_id, transaction_id),
             )
+            drop_invalid_links(cur, user_id, [transaction_id])
             after = snapshot_rows(cur, user_id, [transaction_id])[transaction_id]
             key = transaction_event_key(cur, user_id, transaction_id)
             insert_feedback(cur, user_id, kind="purpose_answer", before=before, after=after,

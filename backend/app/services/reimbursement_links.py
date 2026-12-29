@@ -138,10 +138,47 @@ def drop_invalid_links(cur, user_id: str, transaction_ids: list[str]) -> None:
            WHERE l.user_id = %s AND e.id = l.expense_id AND r.id = l.reimbursement_id
              AND (l.expense_id = ANY(%s::uuid[]) OR l.reimbursement_id = ANY(%s::uuid[]))
              AND (e.type <> 'expense' OR e.movement_id IS NOT NULL
-                  OR r.type <> 'income' OR NOT COALESCE(rc.offsets_spending, FALSE))""",
+                  OR r.type <> 'income' OR NOT COALESCE(rc.offsets_spending, FALSE))
+           RETURNING l.reimbursement_id, l.expense_id""",
         (user_id, transaction_ids, transaction_ids),
     )
-    reallocate(cur, user_id, reimbursement_ids=set(transaction_ids), expense_ids=set(transaction_ids))
+    # A removed link no longer connects its two sides, and what it held is free for the links that stay.
+    freed = cur.fetchall()
+    reallocate(
+        cur, user_id,
+        reimbursement_ids={*transaction_ids, *(str(row["reimbursement_id"]) for row in freed)},
+        expense_ids={*transaction_ids, *(str(row["expense_id"]) for row in freed)},
+    )
+
+
+def link_pairs(cur, user_id: str, transaction_ids: list[str]) -> set[tuple[str, str]]:
+    """The (reimbursement, expense) pairs that touch these rows, for an action that can be undone."""
+    if not transaction_ids:
+        return set()
+    cur.execute(
+        """SELECT reimbursement_id, expense_id FROM reimbursement_links
+           WHERE user_id = %s AND (reimbursement_id = ANY(%s::uuid[]) OR expense_id = ANY(%s::uuid[]))""",
+        (user_id, transaction_ids, transaction_ids),
+    )
+    return {(str(row["reimbursement_id"]), str(row["expense_id"])) for row in cur.fetchall()}
+
+
+def restore_links(cur, user_id: str, transaction_ids: list[str], pairs: list[list[str]]) -> None:
+    """Bring back the links an undone action removed where both rows still qualify, and drop those that the
+    restored rows no longer allow."""
+    for reimbursement_id, expense_id in pairs:
+        cur.execute(
+            """INSERT INTO reimbursement_links (reimbursement_id, expense_id, user_id)
+               SELECT r.id, e.id, r.user_id
+               FROM transactions r
+               JOIN categories rc ON rc.id = r.category_id AND rc.offsets_spending
+               JOIN transactions e ON e.user_id = r.user_id AND e.id = %s
+               WHERE r.user_id = %s AND r.id = %s AND r.type = 'income'
+                 AND e.type = 'expense' AND e.movement_id IS NULL
+               ON CONFLICT DO NOTHING""",
+            (expense_id, user_id, reimbursement_id),
+        )
+    drop_invalid_links(cur, user_id, transaction_ids)
 
 
 def links_touching(cur, user_id: str, transaction_id: str) -> tuple[set[str], set[str]]:

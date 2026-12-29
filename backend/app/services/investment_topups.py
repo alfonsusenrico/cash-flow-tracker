@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 
 from app.errors import ErrorCode, api_error
 from app.i18n import account_language, t
+from app.services.holding_valuation import value_account
 from app.services.ledger_mutations import (
     LIQUID_ACCOUNT_TYPES,
     create_bilateral_movement,
@@ -22,6 +23,7 @@ from app.services.ledger_mutations import (
 from app.services.merchant_memory import record_owner_corrections, snapshot_rows
 from app.services.movement_linkage import ensure_internal_movement_categories
 from app.services.provenance import OWNER_EDIT_ASSIGNMENTS, system_provenance
+from app.services.reimbursement_links import drop_invalid_links
 from app.services.topup_learning import record_answer
 
 def topup_name(cur, user_id: str) -> str:
@@ -48,11 +50,11 @@ def initialize_amount_tracking(cur, user_id: str, account: dict[str, Any]) -> di
     if account.get("investment_tracking_mode") == "amount":
         return account
     ledger_balance = get_locked_ledger_balance(cur, user_id, str(account["id"]))
-    value = int(account["last_price"]) if account.get("last_price") is not None else ledger_balance
+    value = value_account(account, ledger_balance).balance
     basis = None
     if int(account.get("initial_balance") or 0) > 0:
         basis = int(account["initial_balance"])
-    elif account.get("avg_buy_price") is not None and account["avg_buy_price"] > 0:
+    elif not account.get("instrument_symbol") and account.get("avg_buy_price") is not None and account["avg_buy_price"] > 0:
         basis = int(round(account["avg_buy_price"]))
     elif value == 0 and ledger_balance == 0:
         basis = 0
@@ -93,18 +95,20 @@ def convert_product_to_amount(cur, user_id: str, account_id: str) -> None:
     if account.get("instrument_type") != "mutual_fund" or account.get("units") is None or account.get("has_children"):
         raise api_error(422, ErrorCode.UNIT_MUTUAL_FUND_REQUIRED)
     units = Decimal(account["units"])
-    if account.get("last_price") is not None:
+    if units == 0:
+        value = 0
+    elif account.get("last_price") is not None:
         value = whole_rupiah(units * Decimal(account["last_price"]))
     else:
         value = get_locked_ledger_balance(cur, user_id, account_id)
     avg_buy_price = Decimal(account["avg_buy_price"]) if account.get("avg_buy_price") is not None else None
     basis = None
-    if units > 0 and avg_buy_price is not None and avg_buy_price > 0:
+    if units == 0:
+        basis = 0
+    elif units > 0 and avg_buy_price is not None and avg_buy_price > 0:
         basis = whole_rupiah(units * avg_buy_price)
     elif int(account.get("initial_balance") or 0) > 0:
         basis = int(account["initial_balance"])
-    elif units == 0 and value == 0:
-        basis = 0
     if value < 0:
         raise api_error(409, ErrorCode.NEGATIVE_INVESTMENT_VALUE)
     # last_price_at stays: the value still reflects the last real valuation, not this conversion.
@@ -342,6 +346,7 @@ def convert_transaction_to_topup(
            WHERE user_id = %s AND id = %s""",
         (topup_id, expense_category, movement_kakeibo(source, target), leg_name, user_id, transaction_id),
     )
+    drop_invalid_links(cur, user_id, [transaction_id])
     cur.execute(
         """INSERT INTO transactions (
                user_id, account_id, category_id, type, amount, name, date,

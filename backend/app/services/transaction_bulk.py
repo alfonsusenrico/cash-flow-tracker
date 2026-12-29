@@ -11,6 +11,7 @@ from app.errors import ErrorCode, api_error
 from app.services.kakeibo import PILLAR_PATTERN, effective_pillar
 from app.services.merchant_memory import record_owner_corrections, snapshot_rows
 from app.services.provenance import OWNER_EDIT_ASSIGNMENTS
+from app.services.reimbursement_links import drop_invalid_links
 from app.services.review_undo import ActionRecorder
 from app.services.tags import TAG_LIMIT, attached_tag_ids, lock_tags, resolve_tag_set
 
@@ -175,6 +176,7 @@ def _apply_set_category(cur, user_id: str, rows: dict[str, dict[str, Any]], payl
             """,
             (category_id, payload.kakeibo_type if category["kind"] == "expense" else None, keeps_offset, user_id, changed),
         )
+        drop_invalid_links(cur, user_id, changed)
     _mark_rows_reviewed(cur, user_id, [row_id for row_id in rows if row_id not in before])
     return record_owner_corrections(cur, user_id, before)
 
