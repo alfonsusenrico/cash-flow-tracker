@@ -1,5 +1,4 @@
 import hashlib
-import ipaddress
 import secrets
 from datetime import datetime, timezone
 from typing import Any
@@ -25,12 +24,6 @@ def generate_api_key() -> tuple[str, str, str]:
     key_hash = hash_token(plain)
     key_prefix = plain[:8]
     return plain, key_hash, key_prefix
-
-
-def get_client_ip(req: Request) -> str:
-    if req.client:
-        return req.client.host
-    return "unknown"
 
 
 def register_user(
