@@ -35,7 +35,7 @@
 
 ## 6. Verification and delivery
 - [x] 6.1 Run the backend and frontend checks as CI does, and `openspec validate --all --strict`. Evidence: counts in `verification.md`.
-- [ ] 6.2 Update `AGENTS.md` references. Review the diff and show the owner the working page.
-- [ ] 6.3 After acceptance: sync and archive, push the branch, open the pull request when the owner says so, and report its URL.
+- [x] 6.2 Update `AGENTS.md` references. Review the diff and show the owner the working page.
+- [x] 6.3 After acceptance: sync and archive, push the branch, open the pull request when the owner says so, and report its URL.
 
 **Expected Result:** one reviewed branch, ready for the owner to merge.

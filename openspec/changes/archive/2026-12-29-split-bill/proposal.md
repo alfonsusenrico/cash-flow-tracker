@@ -41,7 +41,7 @@ The project's `Capabilities:` in `AGENTS.md` do not change. `llm`, `money` and `
 
 ## Impact
 - **Backend:** new router and services, one provider method, one prompt, a photo clean-up in the existing background loop.
-- **Database:** migration `V63`, new tables only.
+- **Database:** migration `V63`, new tables and one new index on `transactions`.
 - **Frontend:** new page and components, messages in English and Indonesian.
 - **Cost:** OpenAI use grows with each photo read, limited to 30 reads a day per account.
 - **Delivery:** built and tested locally. Merge and production release remain the owner's.
