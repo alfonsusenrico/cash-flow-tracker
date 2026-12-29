@@ -87,10 +87,17 @@ class BillText:
             self.say("meta", date=self.day(), total=self.money(self.bill["split"].total)),
             self.say("paid_by", payer=self.payer),
         ]]
-        for member in self.bill["members"]:
+        sharing = [row for row in self.bill["members"] if self.bill["split"].shares[str(row["person_id"])].total]
+        if not any(line["weights"] for line in self.bill["lines"]):
+            # Everyone has the same items, so one line each says it all.
+            blocks.append([self.say("equal", count=len(sharing)), *(
+                self.say("item_payer" if row["person_id"] == self.bill["payer_person_id"] else "item",
+                         name=plain(row["name"]), amount=self.total(row))
+                for row in sharing
+            )])
+            sharing = []
+        for member in sharing:
             is_payer = member["person_id"] == self.bill["payer_person_id"]
-            if not self.bill["split"].shares[str(member["person_id"])].total:
-                continue
             blocks.append([
                 self.say("person_payer" if is_payer else "person", name=plain(member["name"]), total=self.total(member)),
                 *self.items(member),

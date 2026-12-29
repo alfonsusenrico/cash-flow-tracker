@@ -643,6 +643,8 @@
     "transfer_plain": "Please pay {payer} back.",
     "payment": "- {provider} {number}",
     "payment_holder": "- {provider} {number} ({holder})",
-    "total": "*Total: {total}*"
+    "total": "*Total: {total}*",
+    "equal": "Shared equally by {count}:",
+    "item_payer": "- {name} (paid the bill): {amount}"
   }
 }

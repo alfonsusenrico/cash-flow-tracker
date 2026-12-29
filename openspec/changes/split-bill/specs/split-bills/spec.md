@@ -82,7 +82,7 @@ Code SHALL compute each share. An item SHALL be divided over its people by weigh
 - **THEN** every item SHALL be shared equally by the three, and the bill SHALL be ready to send
 
 ### Requirement: Saved People and Payment Details
-The owner SHALL be able to save people with a name and an optional WhatsApp number, and for each any number of bank accounts or e-wallets. Indonesian numbers SHALL be stored in international form. The people of the latest shared bill SHALL be offered together with one tap. A bill SHALL keep the names and payment details it was made with.
+The owner SHALL be able to save people with a name and an optional WhatsApp number, and for each any number of bank accounts or e-wallets. Indonesian numbers SHALL be stored in international form. The people of the latest shared bill SHALL be offered together with one tap. A bill SHALL keep the names and payment details of its last save.
 
 #### Scenario: Local number
 - **WHEN** the owner enters "0812-0000-0001"
@@ -102,7 +102,7 @@ The owner SHALL choose between one message for a group and one message per perso
 
 #### Scenario: One message to a group
 - **WHEN** the owner chooses "Satu pesan ke grup" and taps the button
-- **THEN** WhatsApp SHALL open its chat picker with one message holding every person's items and total, the payer and the payment details
+- **THEN** WhatsApp SHALL open its chat picker with one message holding every person's items and total, or only the totals when everything is shared equally, the payer and the payment details
 
 #### Scenario: One by one
 - **WHEN** the owner opens the first person's message and returns
@@ -131,6 +131,11 @@ Only when the owner is the payer, the system SHALL suggest incoming transactions
 #### Scenario: Paid in cash
 - **WHEN** the owner marks a person as paid by hand
 - **THEN** no transaction SHALL be created or changed
+
+#### Scenario: Share changed after it was paid
+- **GIVEN** B was marked as paid at Rp 44.400
+- **WHEN** the owner changes the bill and B's share becomes Rp 50.000
+- **THEN** B SHALL stay marked, the page SHALL say the share was Rp 44.400 then, and the open amount SHALL include Rp 5.600
 
 #### Scenario: Repayment deleted
 - **WHEN** the accepted transaction is deleted

@@ -111,16 +111,18 @@ def mark_paid(cur, user_id: str, bill_id: str, person_id: str, transaction_id: s
         raise api_error(409, ErrorCode.SPLIT_BILL_MEMBER_PAID)
     if person_id not in {str(row["person_id"]) for row in owing_members(bill)}:
         raise api_error(409, ErrorCode.SPLIT_BILL_NOT_TRACKED)
+    share = bill["split"].shares[person_id].total
     if transaction_id is None:
-        cur.execute("UPDATE split_bill_members SET paid_by_hand_at = NOW() WHERE bill_id = %s AND person_id = %s",
-                    (bill_id, person_id))
+        cur.execute(
+            """UPDATE split_bill_members SET paid_by_hand_at = NOW(), paid_share = %s
+               WHERE bill_id = %s AND person_id = %s""", (share, bill_id, person_id))
         return
     if not _candidates(cur, user_id, bill, transaction_id):
         raise api_error(422, ErrorCode.SPLIT_BILL_REPAYMENT_INVALID)
     linked = bool(bill["expense_id"]) and _link(cur, user_id, transaction_id, str(bill["expense_id"]))
     cur.execute(
-        """UPDATE split_bill_members SET repayment_id = %s, repayment_linked = %s
-           WHERE bill_id = %s AND person_id = %s""", (transaction_id, linked, bill_id, person_id))
+        """UPDATE split_bill_members SET repayment_id = %s, repayment_linked = %s, paid_share = %s
+           WHERE bill_id = %s AND person_id = %s""", (transaction_id, linked, share, bill_id, person_id))
 
 
 def _link(cur, user_id: str, transaction_id: str, expense_id: str) -> bool:
@@ -159,5 +161,5 @@ def unmark_paid(cur, user_id: str, bill_id: str, person_id: str) -> None:
         if expenses == {str(bill["expense_id"])}:
             remove_links(cur, user_id, str(member["repayment_id"]))
     cur.execute(
-        """UPDATE split_bill_members SET paid_by_hand_at = NULL, repayment_id = NULL, repayment_linked = FALSE
+        """UPDATE split_bill_members SET paid_by_hand_at = NULL, repayment_id = NULL, repayment_linked = FALSE, paid_share = NULL
            WHERE bill_id = %s AND person_id = %s""", (bill_id, person_id))

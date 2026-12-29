@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS split_bill_members (
     repayment_id UUID NULL,
     -- The bill linked the repayment to its expense, so undoing removes that link and no other.
     repayment_linked BOOLEAN NOT NULL DEFAULT FALSE,
+    -- The share when it was marked as paid, so a later change of the bill shows what is still open.
+    paid_share BIGINT NULL,
     PRIMARY KEY (bill_id, person_id),
     FOREIGN KEY (user_id, bill_id) REFERENCES split_bills (user_id, id) ON DELETE CASCADE,
     FOREIGN KEY (user_id, person_id) REFERENCES split_people (user_id, id) DEFERRABLE INITIALLY DEFERRED,

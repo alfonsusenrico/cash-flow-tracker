@@ -188,6 +188,7 @@ def test_an_old_bill_keeps_its_names_and_accounts(client, owner):
     ok(client.put(f"/api/split-people/{friend['id']}", json={"name": "Benny", "payments": [{**WALLET, "number": "0899"}]}))
     kept = ok(client.get(f"/api/split-bills/{bill['id']}"))["bill"]
     assert (kept["payer_name"], kept["payments"][0]["number"]) == ("Beni", WALLET["number"])
+    assert save(client, kept)["payer_name"] == "Benny"
 
 
 def test_removing_a_person_in_use_keeps_the_bill_and_erases_their_number(client, owner):
@@ -486,6 +487,14 @@ def test_messages_for_a_group_and_for_each_person(client, owner):
     assert chat(message["link"]) == ("/6281200000001", message["text"])
 
 
+def test_an_equal_split_lists_each_person_once(client, owner):
+    bill = save(client, new_bill(client), title="Kedai Awan", bill_date="2026-12-29", lines=[line("Ayam", 60_000), line("Mie", 40_000)],
+                member_ids=[me(client)["id"], person(client, "Beni")["id"]])
+    assert messages(client, bill)["group"]["text"] == (
+        "*Kedai Awan*\n29 Des 2026 · Total Rp 100.000\nDibayar oleh Raka Purnama\n\n"
+        "Dibagi rata 2 orang:\n- Raka Purnama (sudah bayar tagihan): Rp 50.000\n- Beni: Rp 50.000\n\nMohon diganti ke Raka Purnama.")
+
+
 def test_a_friend_who_paid_gets_a_summary_and_the_owner_no_message(client, owner):
     friend = person(client, "Citra", "081200000002")
     bill, _, _ = dinner(client, payer=friend, message_language="en", bill_date="2026-12-29")
@@ -510,9 +519,10 @@ def test_names_cannot_add_lines_or_break_the_formatting(client, owner):
 
 
 def test_a_long_bill_still_has_its_whole_text(client, owner):
-    bill = save(client, new_bill(client), member_ids=[me(client)["id"], person(client, "Beni")["id"]],
-                lines=[line(f"Menu nomor {index}", 10_000) for index in range(100)])
-    assert messages(client, bill)["group"]["text"].count("Menu nomor") == 200
+    owner_row, beni = me(client), person(client, "Beni")
+    bill = save(client, new_bill(client), member_ids=[owner_row["id"], beni["id"]],
+                lines=[line(f"Menu nomor {index}", 10_000, (owner_row, beni)[index % 2]) for index in range(100)])
+    assert messages(client, bill)["group"]["text"].count("Menu nomor") == 100
 
 
 def test_an_incomplete_bill_has_no_messages(client, owner):
@@ -603,6 +613,18 @@ def test_marking_by_hand_changes_no_transaction(client, owner):
     unpaid(client, bill, beni)
     ok(client.delete(f"/api/split-bills/{bill['id']}"))
     assert ledger(owner) == before
+
+
+def test_a_share_changed_after_payment_shows_what_is_open(client, owner):
+    bill, owner_row, beni = dinner(client)
+    bill = ok(paid(client, bill, beni))["bill"]
+    assert (bill["members"][1]["paid_share"], bill["progress"]["remaining"]) == (44_400, 0)
+    bill = save(client, bill, total=None, charges=[], lines=[line("Makan", 50_000, beni), line("Teh", 10_000, owner_row)])
+    assert (bill["members"][1]["share"], bill["members"][1]["paid"], bill["members"][1]["paid_share"]) == (50_000, True, 44_400)
+    assert bill["progress"] == {"people": 1, "paid": 1, "remaining": 5_600}
+    bill = save(client, bill, lines=[line("Makan", 30_000, beni), line("Teh", 10_000, owner_row)])
+    assert bill["progress"]["remaining"] == 0
+    assert unpaid(client, bill, beni)["members"][1]["paid_share"] is None
 
 
 def test_a_deleted_transfer_leaves_the_person_unpaid(client, owner):

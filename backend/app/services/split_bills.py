@@ -116,6 +116,12 @@ def is_paid(member: dict) -> bool:
     return bool(member["paid_by_hand_at"] or member["repayment_id"])
 
 
+def still_owed(bill: dict, member: dict) -> int:
+    """The share, less what it was when it was marked as paid: the bill can change after that."""
+    share = bill["split"].shares[str(member["person_id"])].total
+    return max(0, share - int(member["paid_share"])) if is_paid(member) else share
+
+
 def owing_members(bill: dict) -> list[dict]:
     """The people who owe the payer something."""
     return [row for row in bill["members"]
@@ -130,7 +136,7 @@ def progress(bill: dict) -> dict | None:
     owing = owing_members(bill)
     unpaid = [row for row in owing if not is_paid(row)]
     return {"people": len(owing), "paid": len(owing) - len(unpaid),
-            "remaining": sum(bill["split"].shares[str(row["person_id"])].total for row in unpaid)}
+            "remaining": sum(still_owed(bill, row) for row in owing)}
 
 
 def bill_summary(bill: dict) -> dict:
@@ -169,6 +175,7 @@ def bill_view(cur, user_id: str, bill: dict) -> dict:
                 "share": split.shares[str(row["person_id"])].total if split.shares else None,
                 "opened_at": row["message_opened_at"].isoformat() if row["message_opened_at"] else None,
                 "paid": is_paid(row), "paid_by": "transaction" if row["repayment_id"] else "hand" if is_paid(row) else None,
+                "paid_share": int(row["paid_share"]) if is_paid(row) else None,
             }
             for row in bill["members"]
         ],
@@ -246,7 +253,7 @@ def save_bill(cur, user_id: str, bill_id: str, values: dict[str, Any]) -> None:
     cur.execute("DELETE FROM split_bill_members WHERE bill_id = %s AND NOT person_id = ANY(%s::uuid[])", (bill_id, members))
     cur.executemany(
         """INSERT INTO split_bill_members (user_id, bill_id, person_id, position, name) VALUES (%s, %s, %s, %s, %s)
-           ON CONFLICT (bill_id, person_id) DO UPDATE SET position = EXCLUDED.position""",
+           ON CONFLICT (bill_id, person_id) DO UPDATE SET position = EXCLUDED.position, name = EXCLUDED.name""",
         [(user_id, bill_id, person, index, known[person]["name"]) for index, person in enumerate(members)],
     )
     insert_content(cur, bill_id, lines, charges)

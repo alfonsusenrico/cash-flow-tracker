@@ -637,6 +637,8 @@
     "transfer_plain": "Mohon diganti ke {payer}.",
     "payment": "- {provider} {number}",
     "payment_holder": "- {provider} {number} a.n. {holder}",
-    "total": "*Total: {total}*"
+    "total": "*Total: {total}*",
+    "equal": "Dibagi rata {count} orang:",
+    "item_payer": "- {name} (sudah bayar tagihan): {amount}"
   }
 }
