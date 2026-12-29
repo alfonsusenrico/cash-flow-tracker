@@ -40,12 +40,15 @@ const PROCESSING_FAILURE = /^(provider_|ai_disabled$|processor_|database_|worker
 const NEEDS_FIGURES = new Set(["insufficient_funds", "insufficient_units"]);
 
 /** Why the notification became no transaction, in the interface language (fix-notification-trust D14). */
-function reasonText(t: Translate, item: HeldNotification): string {
-  if (item.retrying) return t("review.held.retrying");
+function HeldReason({ item }: { item: HeldNotification }) {
+  const t = useTranslations("review.held");
+  // The server's code is any string, also one this version does not know.
+  const errors = useTranslations("errors") as unknown as { (code: string): string; has: (code: string) => boolean };
+  if (item.retrying) return t("retrying");
+  if (item.confirmation || item.mapping_proposal) return t("waitsForAnswer");
+  if (item.reason && PROCESSING_FAILURE.test(item.reason)) return t("processingFailed");
   const code = item.reason;
-  if (code && PROCESSING_FAILURE.test(code)) return t("review.held.processingFailed");
-  const key = ["errors", code].join(".") as Parameters<Translate>[0];
-  return code && !NEEDS_FIGURES.has(code) && t.has(key) ? t(key) : t("review.held.unclear");
+  return code && !NEEDS_FIGURES.has(code) && errors.has(code) ? errors(code) : t("unclear");
 }
 
 function questionText(t: Translate, item: HeldNotification): string {
@@ -291,7 +294,6 @@ function HeldAnswers({ item, question, ctx, handlers }: { item: HeldNotification
 export function heldParts(item: HeldNotification, ctx: ItemContext, handlers: HeldHandlers): ItemParts {
   const { t, format } = ctx.words;
   const question = questionText(t, item);
-  const asks = Boolean(item.confirmation || item.mapping_proposal);
   return {
     question,
     meta: [
@@ -299,7 +301,7 @@ export function heldParts(item: HeldNotification, ctx: ItemContext, handlers: He
       item.amount === null ? t("review.meta.amountUnreadable") : <SignedAmount key="amount" amount={item.amount} direction={heldDirection(item)} />,
       dateTime(format, item.at),
     ],
-    note: asks && !item.retrying ? t("review.held.waitsForAnswer") : reasonText(t, item),
+    note: <HeldReason item={item} />,
     answers: <HeldAnswers key={`answers:${item.event_id}`} item={item} question={question} ctx={ctx} handlers={handlers} />,
     // The captured text states amounts, so it is hidden together with them (D14).
     raw: ctx.hidden ? t("review.held.textHidden") : item.text,

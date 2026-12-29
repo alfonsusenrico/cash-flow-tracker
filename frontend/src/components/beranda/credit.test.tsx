@@ -13,7 +13,7 @@ const plan = (id: string, name: string, due: string): RecurringRule => ({
 const bill = (account: string, name: string, due: string, left: number, status: CreditBill["status"]): CreditBill => ({
   account_id: account, account_name: name, due_date: due, statement_date: "2026-10-25", amount: left, paid: 0, left_to_pay: left, status, settled_on: null,
 });
-const queue = { questions: [{ transaction: { id: "q1", merchant: "QRIS Contoh", notes: null, type: "expense", amount: 25_000, date: "2026-11-05T03:00:00Z" } }], awaiting: [], ambiguous: [], groups: [] } as never;
+const queue = { counts: { attention: 1 }, questions: [{ transaction: { id: "q1", merchant: "QRIS Contoh", notes: null, type: "expense", amount: 25_000, date: "2026-11-05T03:00:00Z" } }], awaiting: [], ambiguous: [], groups: [] } as never;
 
 describe("Perlu tindakan with credit bills (apply-markas-target D16)", () => {
   it("Credit bill ranked with plans: question, then plans and bills of the same urgency by due date and name", () => {
