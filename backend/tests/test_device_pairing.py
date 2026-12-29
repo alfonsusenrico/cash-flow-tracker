@@ -555,6 +555,31 @@ def test_rotating_the_manual_key_keeps_paired_phones(owner):
     assert sorted(device["created_via"] for device in devices(owner["web"])) == ["manual", "pairing"]
 
 
+@pytest.mark.parametrize("path", ["/api/api-key/reset", "/api/auth/api-key/reset", "/v1/api-key/reset", "/api-key/reset"])
+def test_a_phone_key_cannot_mint_a_manual_key(owner, path):
+    manual = owner["web"].post("/api/api-key/reset").json()["api_key"]
+    phone_key = paired(new_code(owner["web"])["code"])["api_key"]
+
+    refused = phone().post(path, headers={"Authorization": f"Bearer {phone_key}"})
+
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["code"] == "session_required" and "api_key" not in refused.json()
+    assert bearer_status(manual) == 200
+    assert key_count(owner["id"]) == 2
+
+
+@pytest.mark.parametrize("with_session", [False, True])
+def test_a_manual_key_cannot_rotate_itself(owner, with_session):
+    manual = owner["web"].post("/api/api-key/reset").json()["api_key"]
+    caller = owner["web"] if with_session else phone()
+
+    refused = caller.post("/api/api-key/reset", headers={"Authorization": f"Bearer {manual}"})
+
+    assert refused.status_code == 403
+    assert bearer_status(manual) == 200
+    assert key_count(owner["id"]) == 1
+
+
 def test_manual_key_metadata_ignores_paired_and_revoked_keys(owner):
     manual = owner["web"].post("/api/api-key/reset").json()
     manual_id = next(device["id"] for device in devices(owner["web"]) if device["created_via"] == "manual")

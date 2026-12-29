@@ -11,6 +11,7 @@ from app.services.auth import (
     generate_api_key,
     get_client_ip,
     get_current_user,
+    get_session_user,
     register_user,
 )
 from app.services.language import DEFAULT_REGION, LANGUAGES, REGIONS, language_from_accept_language
@@ -292,7 +293,7 @@ def api_key_info(current_user: dict = Depends(get_current_user)):
 
 
 @router.post("/api-key/reset")
-def reset_api_key(current_user: dict = Depends(get_current_user)):
+def reset_api_key(current_user: dict = Depends(get_session_user)):
     user_id = current_user["id"]
     plain_key, key_hash, key_prefix = generate_api_key()
 
