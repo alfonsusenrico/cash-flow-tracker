@@ -147,17 +147,20 @@ def suggestion_statuses(cur, user_id: str, suggestion_ids: list[str]) -> dict[st
 
 
 def learned_memory_keys(cur, user_id: str, transaction_ids: list[str], merchants: list[str | None]) -> set[str]:
-    """Memory keys an owner edit of these rows can write: each row's event key and merchant keys (D13)."""
+    """Memory keys an owner edit of these rows can write: each row's event or typed-phrase key and merchant keys (D13)."""
     from app.services.merchant_memory import transaction_event_key
 
     keys = {key for merchant in merchants if (key := merchant_match_key(merchant))}
     if not transaction_ids:
         return keys
     cur.execute(
-        """SELECT DISTINCT ON (transaction_id) transaction_id, interpretation ->> 'match_key' AS match_key
-           FROM notification_events WHERE user_id = %s AND transaction_id = ANY(%s::uuid[])
-           ORDER BY transaction_id, post_time, id""",
-        (user_id, transaction_ids),
+        """SELECT row_id AS transaction_id, event.match_key
+           FROM unnest(%s::uuid[]) AS row_id
+           LEFT JOIN LATERAL (
+               SELECT interpretation ->> 'match_key' AS match_key FROM notification_events
+               WHERE user_id = %s AND transaction_id = row_id ORDER BY post_time, id LIMIT 1
+           ) event ON TRUE""",
+        (transaction_ids, user_id),
     )
     for row in cur.fetchall():
         if row["match_key"]:

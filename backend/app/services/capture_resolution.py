@@ -19,7 +19,7 @@ from app.services.capture_normalization import CAPTURE_CONTEXT_BYTE_LIMIT
 from app.services.capture_parsing import parse_capture
 from app.i18n import account_language, t
 from app.services.capture_time import CaptureDateError, moment_label
-from app.services.item_learning import NO_DECISION, item_account, owner_item_groups
+from app.services.item_learning import NO_DECISION, item_account, item_pillars, owner_item_groups
 from app.services.ledger_mutations import LIQUID_ACCOUNT_TYPES
 from app.services.merchant_memory import load_memory, merchant_match_key, owner_identity, owner_memory_hit
 from app.services.notification_context import sanitize_text
@@ -419,6 +419,12 @@ def item_learned(cur, user_id: str, draft: dict, kind: str, leaves: dict, other_
     return item_account(cur, user_id, group, kind, eligible)
 
 
+def learned_pillars(cur, user_id: str, draft: dict, kind: str) -> dict[str, str]:
+    """The pillar per category the capture's item group learned (follow-owner-pillar D3); only expenses have one."""
+    group = (draft.get("item") or {}).get("group")
+    return item_pillars(cur, user_id, group) if kind == "expense" and group else {}
+
+
 def account_for(cur, user_id: str, draft: dict, kind: str, role: str, leaves: dict, other_id: str | None,
                 use_history: bool) -> AccountChoice:
     """One role's account in the D3 order, with the item group's account after the exact phrase's."""
@@ -497,7 +503,10 @@ def resolve_accounts(cur, user_id: str, draft: dict, kind: str,
 
 
 def classification_for(cur, user_id: str, draft: dict, kind: str) -> dict | None:
-    """Category and pillar from the owner's answer, owner memory, or a confident model (D4)."""
+    """Category and pillar from the owner's answer, owner memory, or a confident model (D4).
+
+    The pillar the owner gives the item comes before the model's (follow-owner-pillar D3).
+    """
     categories = reportable_categories(cur, user_id, kind)
     answered = draft["owner"].get("category")
     if answered and answered["category_id"] in categories:
@@ -511,7 +520,8 @@ def classification_for(cur, user_id: str, draft: dict, kind: str) -> dict | None
     threshold = processing_settings().capture_confidence_threshold
     if (model and model["category_id"] in categories and model["category_kind"] == kind
             and model["category_confidence"] >= threshold):
-        return {"category_id": model["category_id"], "kakeibo": model["kakeibo"], "offset_category_id": None,
+        pillar = learned_pillars(cur, user_id, draft, kind).get(model["category_id"], model["kakeibo"])
+        return {"category_id": model["category_id"], "kakeibo": pillar, "offset_category_id": None,
                 "merchant": model["merchant"], "description": model["description"], "by": "model",
                 "confidence": model["category_confidence"]}
     return None
@@ -552,6 +562,7 @@ def category_options(cur, user_id: str, draft: dict, kind: str) -> list[dict]:
     )
     ranked.extend((str(row["category_id"]), None) for row in cur.fetchall())
     ranked.extend((category_id, None) for category_id in sorted(categories, key=lambda item: categories[item]["name"]))
+    learned = learned_pillars(cur, user_id, draft, kind)
     options, seen = [], set()
     for category_id, pillar in ranked:
         if category_id not in categories or category_id in seen:
@@ -560,7 +571,7 @@ def category_options(cur, user_id: str, draft: dict, kind: str) -> list[dict]:
         category = categories[category_id]
         options.append({
             "id": f"c{len(options) + 1}", "category_id": category_id, "label": category["name"],
-            "kakeibo": (pillar or default_pillar(kind, category)) if kind == "expense" else None,
+            "kakeibo": (learned.get(category_id) or pillar or default_pillar(kind, category)) if kind == "expense" else None,
         })
         if len(options) == CATEGORY_OPTION_LIMIT:
             break
