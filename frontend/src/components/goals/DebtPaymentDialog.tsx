@@ -13,6 +13,7 @@ import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { api } from "@/lib/api";
 import { useFormat } from "@/lib/format";
 import { queryKeys } from "@/lib/queryKeys";
+import { useSubmissionIntent } from "@/lib/submissionIntent";
 import { formatNumberWithDots, parseNumberFromDots } from "@/lib/utils";
 import type { ObligationItem } from "./types";
 
@@ -44,6 +45,7 @@ export function DebtPaymentDialog({ debt, accounts, onClose }: { debt: Obligatio
   const [account, setAccount] = useState("");
   const [amount, setAmount] = useState(debt.minimum_payment ? formatNumberWithDots(debt.minimum_payment) : "");
   const [error, setError] = useState("");
+  const intent = useSubmissionIntent();
 
   const candidatesQuery = useQuery<{ match_state: "none" | "single" | "ambiguous"; window_days: number; candidates: Candidate[] }>({
     queryKey: ["obligations", "payment-candidates", debt.id],
@@ -68,16 +70,18 @@ export function DebtPaymentDialog({ debt, accounts, onClose }: { debt: Obligatio
       if (value <= 0) throw new Error(t("invalid"));
       const source = account || accounts[0]?.id;
       if (!source) throw new Error(t("chooseAccount"));
-      return api.post("/transactions", {
+      const payment = {
         account_id: source,
         type: "expense",
         amount: value,
         obligation_id: debt.id,
         notes: `${STORED_PAYMENT_NOTE}${debt.name}`,
-        date: new Date().toISOString(),
-      });
+      };
+      const { retryId, startedAt } = intent.claim(payment);
+      return api.post("/transactions", { ...payment, date: startedAt, idempotency_key: retryId });
     },
     onSuccess: () => {
+      intent.reset();
       qc.invalidateQueries({ queryKey: queryKeys.accounts });
       done();
     },

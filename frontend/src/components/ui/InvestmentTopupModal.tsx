@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { listLiquidAccountChoices } from "@/lib/accountOptions";
 import { InvestmentAccount, InvestmentScheduleDraft, InvestmentTopup } from "@/lib/investmentTopups";
 import { queryKeys } from "@/lib/queryKeys";
+import { useSubmissionIntent } from "@/lib/submissionIntent";
 import { formatNumberWithDots, localDatetimeToISO, parseNumberFromDots, toDatetimeLocal } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
@@ -36,7 +37,7 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
   const [date, setDate] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
-  const retryKey = useRef("");
+  const { claim, reset } = useSubmissionIntent();
   const initialized = useRef<string | null>(null);
   const funding = useMemo(
     () => listLiquidAccountChoices(allAccounts).filter((account) => !account.is_archived),
@@ -50,7 +51,7 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
     }
     if (!product || initialized.current === (editingTopup?.id ?? product.id)) return;
     initialized.current = editingTopup?.id ?? product.id;
-    retryKey.current = crypto.randomUUID();
+    reset();
     setAmount(editingTopup ? formatNumberWithDots(editingTopup.amount) : "");
     setDate(toDatetimeLocal(editingTopup?.date ?? new Date().toISOString()));
     setNotes(editingTopup?.notes ?? "");
@@ -59,7 +60,7 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
     const preferred = [product.default_funding_account_id, parent?.default_funding_account_id]
       .find((id) => funding.some((account) => account.id === id));
     setSourceId(editingTopup?.source_account_id ?? preferred ?? "");
-  }, [open, product, allAccounts, funding, editingTopup]);
+  }, [open, product, allAccounts, funding, editingTopup, reset]);
 
   const refresh = () => {
     [queryKeys.accounts, queryKeys.transactions.all, queryKeys.dashboard.all, queryKeys.pulse,
@@ -74,13 +75,11 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
       if (!isoDate) throw new Error(t("errors.date"));
       if (!product || !sourceId) throw new Error(t("errors.source"));
       const correction = { amount: parsedAmount, date: isoDate, notes: notes.trim() };
-      return editingTopup
-        ? api.patch(`/investment-topups/${editingTopup.id}`, correction)
-        : api.post(`/investment-topups`, {
-          ...correction, source_account_id: sourceId, target_account_id: product.id, idempotency_key: retryKey.current,
-        });
+      if (editingTopup) return api.patch(`/investment-topups/${editingTopup.id}`, correction);
+      const topup = { ...correction, source_account_id: sourceId, target_account_id: product.id };
+      return api.post(`/investment-topups`, { ...topup, idempotency_key: claim(topup).retryId });
     },
-    onSuccess: () => { refresh(); onClose(); },
+    onSuccess: () => { reset(); refresh(); onClose(); },
     onError: (failure: Error) => setError(failure.message || t("errors.failed")),
   });
   if (!product) return null;

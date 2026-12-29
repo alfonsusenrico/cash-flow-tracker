@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
 import { listLiquidAccountChoices } from "@/lib/accountOptions";
 import { useFormat } from "@/lib/format";
+import { useSubmissionIntent } from "@/lib/submissionIntent";
 import { parseNumberFromDots } from "@/lib/utils";
 
 interface AccountItem {
@@ -74,6 +75,7 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [errorField, setErrorField] = useState<"units" | "funding" | null>(null);
+  const { claim, reset } = useSubmissionIntent();
 
   const cfg = instrumentOf(pocket?.instrument_type);
 
@@ -106,6 +108,11 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
     ? selectedFundingAccount.balance + (action === "buy" ? -tradeAmount : tradeAmount)
     : null;
   const insufficientDisplayedBalance = action === "buy" && projectedFundingBalance !== null && projectedFundingBalance < 0;
+
+  // Separate from the form reset below, which also runs when the accounts reload behind an open dialog.
+  useEffect(() => {
+    if (open) reset();
+  }, [open, reset]);
 
   // Reset on open
   useEffect(() => {
@@ -156,7 +163,7 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
         parsedPrice.toLocaleString("id-ID"),
       ].join(" ");
 
-      return api.post("/transactions", {
+      const trade = {
         type: action === "buy" ? "expense" : "income",
         account_id: accountId,
         target_account_id: targetAccountId,
@@ -165,10 +172,12 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
         units: tradeUnits,
         price_per_unit: parsedPrice,
         notes: notes.trim() || generatedNote,
-        date: new Date().toISOString(),
-      });
+      };
+      const { retryId, startedAt } = claim(trade);
+      return api.post("/transactions", { ...trade, date: startedAt, idempotency_key: retryId });
     },
     onSuccess: () => {
+      reset();
       qc.invalidateQueries({ queryKey: queryKeys.accounts });
       qc.invalidateQueries({ queryKey: queryKeys.dashboard.all });
       qc.invalidateQueries({ queryKey: queryKeys.transactions.all });
