@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const invalidate = vi.spyOn(client, "invalidateQueries");
   const view = render(<QueryClientProvider client={client}><ProfileSettings /></QueryClientProvider>);
-  return { ...view, invalidate, user: userEvent.setup() };
+  return { ...view, client, invalidate, user: userEvent.setup() };
 }
 
 describe("Profil settings", () => {
@@ -87,5 +87,22 @@ describe("Profil settings", () => {
     await user.click(screen.getByRole("button", { name: "Simpan profil" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Each alias must be 3-150 characters");
     expect(name).toHaveValue("Owner Baru");
+  });
+
+  it("says the profile could not be loaded only when nothing has loaded", async () => {
+    const { client } = show();
+    const name = await screen.findByRole("textbox", { name: "Nama tampilan" });
+    await waitFor(() => expect(name).toHaveValue("Owner"));
+    vi.mocked(api.get).mockRejectedValue(new Error("Request failed"));
+    await act(() => client.refetchQueries({ queryKey: queryKeys.auth.me }));
+    await waitFor(() => expect(client.getQueryState(queryKeys.auth.me)?.status).toBe("error"));
+    expect(name).toHaveValue("Owner");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says the profile could not be loaded when the first load fails", async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error("Request failed"));
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Profil tidak dapat dimuat");
   });
 });

@@ -695,7 +695,7 @@ dialog.shell-dialog::backdrop { background: var(--scrim); animation: ws-fade var
 /* Toast. The layer is a manual popover, so it also resets the browser's popover box. */
 .toast-layer {
   position: fixed;
-  inset: auto 0 32px;
+  inset: auto 0 calc(32px + var(--toast-lift, 0px));
   z-index: 90;
   width: max-content;
   max-width: min(calc(100vw - 32px), 720px);
@@ -724,6 +724,13 @@ dialog.shell-dialog::backdrop { background: var(--scrim); animation: ws-fade var
 dialog > .toast-layer { bottom: calc(var(--sp-16) + env(safe-area-inset-bottom, 0px)); }
 .ws-toast button { min-height: 32px; padding: 0 var(--sp-12); border-radius: var(--r-control); background: transparent; color: var(--accent-fg); font-weight: 500; transition: background-color var(--t-state); }
 .ws-toast button:hover { background: var(--surface); }
+
+/* The session check is failing (web-session-continuity): one line where toasts appear, which a toast rises above. */
+.conn-notice { position: fixed; right: 0; bottom: 32px; left: 0; z-index: 20; width: max-content; max-width: calc(100vw - 32px); margin: 0 auto; pointer-events: none; }
+.conn-notice p { padding: var(--sp-8) var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--dialog); color: var(--muted); font-size: var(--fs-12); line-height: 16px; }
+:root:has(.conn-notice > p) { --toast-lift: calc(var(--sp-48) + var(--sp-8)); }
+.conn-failure { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-24); min-height: 100vh; padding: var(--sp-24); background: var(--canvas); text-align: center; }
+.conn-failure p { margin-top: var(--sp-8); }
 
 /* Dialogs (native <dialog>) */
 
@@ -966,7 +973,11 @@ html:has(.day-h) { scroll-padding-top: calc(var(--topbar-h) + 40px + var(--sp-16
 /* Page parts on phones; the shell's own phone rules are in the Shell block. */
 @media (max-width: 767px) {
   /* 16 px above the tab bar (D11). */
-  body > .toast-layer { bottom: calc(var(--tabbar-h) + var(--sp-16) + env(safe-area-inset-bottom, 0px)); }
+  body > .toast-layer { bottom: calc(var(--tabbar-h) + var(--sp-16) + var(--toast-lift, 0px) + env(safe-area-inset-bottom, 0px)); }
+  /* A strip on top of the tab bar, so it hides as little of a field above it as possible. */
+  .conn-notice { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; }
+  .conn-notice p { padding: var(--sp-4) var(--sp-16); border-width: 1px 0 0; border-radius: 0; background: var(--surface); text-align: center; }
+  :root:has(.conn-notice > p) { --toast-lift: var(--sp-24); scroll-padding-bottom: calc(var(--tabbar-h) + var(--sp-48)); }
 }
 
 /* ======================================================================

@@ -116,6 +116,12 @@
   "shell": {
     "metadataDescription": "Catatan uang harian: berapa yang keluar, berapa yang aman dipakai, dan apa yang perlu dijawab.",
     "skipToContent": "Lewati ke isi",
+    "connection": {
+      "unreachable": "Server tidak dapat dihubungi",
+      "opensByItself": "Halaman terbuka sendiri setelah koneksi kembali.",
+      "checking": "Memeriksa…",
+      "checkingAgain": "Server tidak dapat dihubungi. Memeriksa lagi…"
+    },
     "searchTransactions": "Cari transaksi",
     "searchPlaceholder": "Cari atau lompat ke…",
     "openCommandPalette": "Buka palet perintah",
