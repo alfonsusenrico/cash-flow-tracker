@@ -15,26 +15,26 @@
 **Expected Result:** a clear photo becomes a bill the owner only has to check.
 
 ## 3. The page
-- [ ] 3.1 Add the navigation entry, the list and the bill page with their empty, loading and error states. Evidence: component tests.
-- [ ] 3.2 Add people and payment details. Evidence: component tests.
-- [ ] 3.3 Check both languages, both themes, 390 px and 1440 px, keyboard and focus. Evidence: browser run with an accessibility check.
+- [x] 3.1 Add the navigation entry, the list and the bill page with their empty, loading and error states. Evidence: component tests.
+- [x] 3.2 Add people and payment details. Evidence: component tests.
+- [x] 3.3 Check both languages, both themes, 390 px and 1440 px, keyboard and focus. Evidence: browser run with an accessibility check.
 
 **Expected Result:** a bill goes from photo to shares on a phone or desktop.
 
 ## 4. Sending
 - [x] 4.1 Build the messages and links (D6). Evidence: tests for both ways, both languages, a friend as payer, special characters, a missing number and a very long bill.
-- [ ] 4.2 Add the sending step. Evidence: component tests, and a browser run that checks the opened address without contacting WhatsApp.
+- [x] 4.2 Add the sending step. Evidence: component tests, and a browser run that checks the opened address without contacting WhatsApp.
 
 **Expected Result:** both ways open WhatsApp with the right message.
 
 ## 5. Tracking
 - [x] 5.1 Suggest repayments, accept, mark by hand and undo (D7). Evidence: database tests for every scenario and unchanged ledger rows where nothing was accepted.
-- [ ] 5.2 Show progress and suggestions on the page. Evidence: component tests.
+- [x] 5.2 Show progress and suggestions on the page. Evidence: component tests.
 
 **Expected Result:** the owner sees who still owes them.
 
 ## 6. Verification and delivery
-- [ ] 6.1 Run the backend and frontend checks as CI does, and `openspec validate --all --strict`. Evidence: counts in `verification.md`.
+- [x] 6.1 Run the backend and frontend checks as CI does, and `openspec validate --all --strict`. Evidence: counts in `verification.md`.
 - [ ] 6.2 Update `AGENTS.md` references. Review the diff and show the owner the working page.
 - [ ] 6.3 After acceptance: sync and archive, push the branch, open the pull request when the owner says so, and report its URL.
 

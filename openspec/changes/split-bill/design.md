@@ -89,14 +89,15 @@ Available only when the payer is the owner.
 Photos are private files, served only to the signed-in owner. The existing background loop deletes them 30 days after upload. The bill stays. Deleting a bill deletes its photos at once and never touches a transaction. A person used in a bill is archived instead of deleted.
 
 ### D9. The page
-- **List:** open bills first, each with title, date, total, payer and progress such as "2 dari 4 lunas" when tracking applies. "Bill baru" is the one primary action.
+- **List:** newest first, each with title, date, total, payer and progress such as "2 dari 4 lunas" when tracking applies. "Foto tagihan" is the one primary action.
 - **Bill:** one page with a usable result from the start, because each required answer is one more hassle. The owner asked for this on 2026-12-29, and it replaces the four steps planned first.
   - "Foto tagihan" creates the bill, uploads and reads in one go. Typing by hand is the other way in.
   - The owner is the payer and the first person, and everything is shared equally until changed.
   - The last group is one tap. A new person needs a name only.
   - A WhatsApp number is asked for beside the person, only for "Satu per satu". Payment details are asked for once and remembered with the payer.
+  - An account typed but not stored holds sending back, and is stored on leaving its fields.
   - Changes save themselves, in order. A newer version elsewhere stops saving and offers to reload.
-- **Bagi on a phone:** each item shows its people as named buttons of at least 44 px, with a fixed bar of running totals. **On a desktop:** items on the left and each person's total on the right.
+- **Items on a phone:** each item shows its people as named buttons of at least 44 px, with a fixed bar of running totals. **On a desktop:** items on the left and each person's total on the right.
 - Existing tokens and shared components only. Meaning is never shown by colour alone.
 
 ## API
