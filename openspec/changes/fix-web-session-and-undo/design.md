@@ -19,7 +19,7 @@ The session cookie is shared by all tabs, so signing in as someone else in one t
 - **Rejected:** clearing the query cache in place. Component state and mounted observers would keep the earlier account's data.
 
 ### D4. The notice floats over the page, not over dialogs
-It is a fixed line where toasts appear, above the phone navigation, ignores the pointer, and a toast shown at the same time rises above it. It stays under an open dialog: it lasts as long as the outage, so over a dialog it could hide the form it is meant to reassure about.
+On a wide screen it is a fixed line where toasts appear. On a phone it is a thin strip attached to the tab bar, because a floating line there covered the field being typed in. It ignores the pointer, and a toast shown at the same time rises above it. It stays under an open dialog: it lasts as long as the outage, so over a dialog it could hide the form it is meant to reassure about.
 
 ### D5. The toast's host element moves
 The toast renders through a portal into one host element that the provider owns. `layers.ts` keeps the stack of open modal dialogs, and the host is moved into the topmost one, or to the end of `body`. Moving one element keeps React's state, so the timer and the undo survive. `ShellDialog` leaves the stack in a layout-effect cleanup, before React removes it, so an unmounted dialog cannot take the toast with it.
