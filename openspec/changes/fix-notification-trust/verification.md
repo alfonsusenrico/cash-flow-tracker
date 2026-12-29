@@ -9,6 +9,7 @@ Checked on 2026-12-29, macOS, Python from `backend/.venv`, PostgreSQL 16 in a di
 | `pytest tests/ -ra` on a database migrated to V60, before the change | 2522 passed |
 | `pytest tests/test_notification_trust.py` against the unfixed code | 82 failed, 31 passed, for the expected reasons |
 | `pytest tests/ -ra` on the final backend code | 2678 passed, 0 failed |
+| Full backend suite after `e8d13766` (separate failure beside a settled payment), in four parallel parts with one database each | 2681 passed, 0 failed, 0 skipped. A first run with files out of their normal order failed one unrelated test, because an older test file leaves a login cookie on the shared test client. In normal order it passes |
 | `npm run type-check` equivalent (`tsc --noEmit`) | no errors |
 | `npm run lint` | no findings |
 | `npm test` | 1230 passed in 104 files |
