@@ -29,12 +29,14 @@ function isKnownReason(reason: string): reason is Reason {
 
 /**
  * An amount with the SPEC row signs and colours: spending "−Rp" in the expense red (owner, 2026-11-06), income
- * "+Rp" in the income colour, and a transfer's leg "Rp" in the transfer colour. Hidden balances mask it.
+ * "+Rp" in the income colour, and a transfer's leg "Rp" in the transfer colour. A direction nobody proved takes
+ * neither sign nor colour. Hidden balances mask it.
  */
-export function SignedAmount({ amount, direction }: { amount: number; direction: "expense" | "income" | "transfer" }) {
+export function SignedAmount({ amount, direction }: { amount: number; direction: "expense" | "income" | "transfer" | "unknown" }) {
   const money = useMoney();
   if (direction === "income") return <MaskedMoney text={`+${money(amount)}`} className="t-amt c-income" />;
   if (direction === "expense") return <MaskedMoney text={`−${money(amount)}`} className="t-amt c-expense" />;
+  if (direction === "unknown") return <MaskedMoney text={money(amount)} className="t-amt" />;
   return <MaskedMoney text={money(amount)} className="t-amt c-transfer" />;
 }
 

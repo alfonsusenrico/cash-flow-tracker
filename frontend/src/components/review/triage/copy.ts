@@ -33,9 +33,9 @@ export function groupLabel(t: Translate, group: ReviewGroup): string {
   return group.label;
 }
 
-/** How a held notification's amount is shown: a direction the server could not prove takes no sign. */
-export function heldDirection(item: HeldNotification): "expense" | "income" | "transfer" {
-  return item.direction === "expense" || item.direction === "income" ? item.direction : "transfer";
+/** The direction the server proved for a held notification's amount. */
+export function heldDirection(item: HeldNotification): "expense" | "income" | "unknown" {
+  return item.direction === "expense" || item.direction === "income" ? item.direction : "unknown";
 }
 
 /** Short title of an item for the list, the toast and announcements. */
