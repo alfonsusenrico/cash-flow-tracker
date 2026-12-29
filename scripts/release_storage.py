@@ -3,6 +3,7 @@
 
 Releases are stored in <environment_root>/releases/<commit_sha>/.
 Atomic promotion updates the symlink <environment_root>/current -> releases/<commit_sha>.
+Images tagged <compose_project>-<service>:<commit_sha> are kept as long as their release directory.
 """
 from __future__ import annotations
 
@@ -20,6 +21,11 @@ SHA_PATTERN = re.compile(r"^[0-9a-f]{7,40}$")
 RELEASE_DIRECTORY_MODE = 0o750
 PRIVATE_FILE_MODE = 0o600
 DEFAULT_RETAINED_RELEASES = 3
+# The services docker-compose.yml builds from a release's own source.
+RELEASE_IMAGE_SERVICES = ("api", "frontend", "backup")
+PROJECT_IMAGE_LABEL = "cash-flow-tracker.managed=true"
+# Without these a release directory cannot be started again.
+REQUIRED_RELEASE_FILES = ("runtime.env", "source/docker-compose.yml", "source/nginx/default.conf")
 BACKUP_DIRECTORY_MODE = 0o700
 BACKUP_DIR_VARIABLE = "BACKUP_HOST_DIR"
 MIN_FREE_VARIABLE = "DEPLOY_MIN_FREE_GB"
@@ -88,6 +94,20 @@ def secure_release_file(release_dir: Path, filename: str) -> None:
     if status is None or stat.S_ISLNK(status.st_mode) or not stat.S_ISREG(status.st_mode):
         raise ReleaseStorageError(f"Release file is missing or invalid: {path}")
     os.chmod(path, PRIVATE_FILE_MODE)
+
+
+def verify_release(environment_root: Path, release_sha: str) -> Path:
+    """Return a complete release directory that a rollback may start, without changing anything."""
+    releases_root, release_dir = _release_paths(environment_root, release_sha)
+    for directory in (environment_root, releases_root, release_dir):
+        status = _lstat(directory)
+        if status is None or not stat.S_ISDIR(status.st_mode):
+            raise ReleaseStorageError(f"Release directory is missing or not a directory: {directory}")
+    for filename in REQUIRED_RELEASE_FILES:
+        status = _lstat(release_dir / filename)
+        if status is None or not stat.S_ISREG(status.st_mode):
+            raise ReleaseStorageError(f"Release file is missing or invalid: {release_dir / filename}")
+    return release_dir
 
 
 def promote_current(environment_root: Path, release_sha: str) -> None:
@@ -188,6 +208,49 @@ def cleanup_releases(
     return deleted
 
 
+def _docker(*arguments: str) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(["docker", *arguments], check=False, capture_output=True, text=True)
+    except OSError:
+        return None
+
+
+def cleanup_release_images(environment_root: Path, *, compose_project: str) -> list[str]:
+    """Remove this project's images of releases that no longer have a directory.
+
+    The host is shared: only the exact repositories this project builds are listed, only with this
+    project's label, and only tags that are commits. Nothing is forced, so an image in use stays.
+    """
+    releases_root = environment_root / "releases"
+    if not releases_root.is_dir():
+        return []
+    retained = {path.name for path in releases_root.iterdir()} | _running_release_shas(compose_project)
+
+    removed: list[str] = []
+    for service in RELEASE_IMAGE_SERVICES:
+        repository = f"{compose_project}-{service}"
+        listed = _docker(
+            "image", "ls",
+            "--filter", f"reference={repository}:*",
+            "--filter", f"label={PROJECT_IMAGE_LABEL}",
+            "--format", "{{.Repository}}:{{.Tag}}",
+        )
+        if listed is None or listed.returncode != 0:
+            print(f"⚠️ Could not list images of {repository}; they were left in place.", file=sys.stderr)
+            continue
+        for image in listed.stdout.splitlines():
+            name, _, tag = image.rpartition(":")
+            if name != repository or not SHA_PATTERN.fullmatch(tag) or tag in retained:
+                continue
+            print(f"🗑 Removing expired release image: {image}")
+            result = _docker("image", "rm", image)
+            if result is None or result.returncode != 0:
+                print(f"⚠️ Could not remove {image}; it was left in place.", file=sys.stderr)
+                continue
+            removed.append(image)
+    return removed
+
+
 def _read_env_value(env_file: Path, name: str) -> str:
     """Return the last value assigned to one variable, without reading or printing any other."""
     value = ""
@@ -254,6 +317,10 @@ def main():
     p_sec.add_argument("--release-dir", required=True, type=Path)
     p_sec.add_argument("--filename", required=True)
 
+    p_verify = commands.add_parser("verify-release")
+    p_verify.add_argument("--environment-root", required=True, type=Path)
+    p_verify.add_argument("--release-sha", required=True)
+
     p_prom = commands.add_parser("promote")
     p_prom.add_argument("--environment-root", required=True, type=Path)
     p_prom.add_argument("--release-sha", required=True)
@@ -277,6 +344,12 @@ def main():
         print(str(dir_path))
     elif args.command == "secure-file":
         secure_release_file(args.release_dir, args.filename)
+    elif args.command == "verify-release":
+        try:
+            print(str(verify_release(args.environment_root, args.release_sha)))
+        except ReleaseStorageError as error:
+            print(f"❌ {error}", file=sys.stderr)
+            sys.exit(1)
     elif args.command == "promote":
         promote_current(args.environment_root, args.release_sha)
     elif args.command == "backup-dir":
@@ -301,6 +374,7 @@ def main():
             print(f"✔ Cleaned up {len(deleted)} old releases: {', '.join(deleted)}")
         else:
             print("✔ Release history within retention bounds, no deletions needed.")
+        cleanup_release_images(args.environment_root, compose_project=args.compose_project)
 
 
 if __name__ == "__main__":
