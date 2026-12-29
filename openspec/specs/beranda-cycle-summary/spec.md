@@ -115,7 +115,7 @@ Beranda's hero figure SHALL be "Aman dipakai": the money in daily-money pockets,
 - **THEN** it SHALL NOT count in "Terjadwal"
 
 ### Requirement: Kerjakan Dulu
-Under "Perlu tindakan" Beranda SHALL list the first three of what needs the owner, ranked: open questions, plans and credit bills past their due date, those due today, awaiting transfers, ambiguous pairs, groups that need an answer, automatically linked plans to check, and plans and credit bills due within two days. Each row SHALL name the item, its kind and time and its amount where it has one, and the whole row SHALL be its one action.
+Under "Perlu tindakan" Beranda SHALL list the first three of what needs the owner, ranked: open questions, plans and credit bills past their due date, those due today, awaiting transfers, ambiguous pairs, notifications held without a transaction, groups that need an answer, automatically linked plans to check, and plans and credit bills due within two days. Each row SHALL name the item, its kind and time and its amount where it has one, and the whole row SHALL be its one action.
 
 #### Scenario: Items and order
 - **GIVEN** one open question, two awaiting transfer legs, one group that needs an answer and a plan due tomorrow
@@ -144,6 +144,11 @@ Under "Perlu tindakan" Beranda SHALL list the first three of what needs the owne
 - **GIVEN** an open question, a SPayLater bill due today with Rp 434.000 left and a plan due today
 - **WHEN** the owner opens Beranda
 - **THEN** the rows SHALL be the question, then the plan and the bill due today ordered by due date and then name, the bill reading "Tagihan SPayLater", "Jatuh tempo hari ini · Kredit" and Rp 434.000
+
+#### Scenario: Held notifications on Beranda
+- **GIVEN** two notifications held without a transaction and nothing else waiting
+- **WHEN** Beranda loads
+- **THEN** one row SHALL say that two notifications are not recorded and SHALL open Tinjau's folder "Belum dicatat"
 
 ### Requirement: Recent Activity on Beranda
 Under "Aktivitas terbaru" Beranda SHALL list up to eight transactions from today and yesterday that do not wait for an answer, newest first, under one heading per day. Each row SHALL show the time, the title (the note, else the merchant, else the category) or a movement's note or route, the account or route, the pillar, status or saving direction, and the amount with its sign and type colour, expenses in red, plus a link to all transactions. A row SHALL open the shared transaction dialog.
