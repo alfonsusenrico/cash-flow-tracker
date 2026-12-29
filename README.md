@@ -41,6 +41,7 @@ All screenshots use synthetic data, in the light and the dark theme.
 | **Reports** | A monthly Kakeibo report: four questions, a data-quality box, drill-down on every figure and a reflection note. |
 | **Accounts & Pockets** | Banks, pockets, cash, e-wallets, credit accounts and investments, grouped by use or by account. |
 | **Goals & Bills** | Savings goals, the emergency fund, debts, plans and credit bills. |
+| **Split bill** | Photograph a bill, pick who shares it, and open WhatsApp with each person's amount filled in. Tracks who paid back when the owner paid. |
 | **Settings** | Phone & devices (QR pairing), habits, appearance (language, theme, hidden balances), salary & cycle, currency & budget, notification mapping and sender names. |
 
 | | Light | Dark |

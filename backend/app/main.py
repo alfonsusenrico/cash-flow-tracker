@@ -33,9 +33,12 @@ from app.routers.reports import router as reports_router
 from app.routers.history_suggestions import router as history_suggestions_router
 from app.routers.review import router as review_router
 from app.routers.salary import router as salary_router
+from app.routers.split_bills import router as split_bills_router
 from app.routers.tags import router as tags_router
+from app.services.bill_reading import READING_TIMEOUT
 from app.services.plan_occurrences import link_requested_plans, process_due_plan_links, set_plan_link_waker
 from app.services.review_undo import sweep_expired as sweep_review_actions
+from app.services.split_bill_photos import sweep_photos
 from app.services.salary_receipts import process_sources as process_salary_sources
 from app.routers.transactions import router as transactions_router
 
@@ -130,6 +133,12 @@ async def _ledger_matching_loop():
             break
         except Exception as exc:
             logger.warning("Review undo sweep unavailable: %s", type(exc).__name__)
+        try:
+            await asyncio.to_thread(sweep_photos)
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            logger.warning("Split bill photo sweep unavailable: %s", type(exc).__name__)
         if settings.plan_auto_link_enabled:
             try:
                 plan_cursor = await asyncio.to_thread(process_due_plan_links, plan_cursor)
@@ -207,6 +216,17 @@ async def lifespan(app: FastAPI):
             timeout=settings.notification_ai_timeout,
         )
     app.state.notification_provider = provider
+    # Its own connection and usage counter, so a slow photo read never holds up a notification.
+    reader_client = None
+    app.state.bill_reader = None
+    if configuration_error(settings) is None:
+        reader_client = httpx.AsyncClient(follow_redirects=False, trust_env=False)
+        app.state.bill_reader = OpenAINotificationProvider(
+            reader_client, api_key=settings.openai_api_key,
+            model=settings.notification_ai_model,
+            reasoning_effort=settings.notification_ai_reasoning_effort,
+            timeout=READING_TIMEOUT,
+        )
     worker_provider = provider if configuration_error(settings) is None else None
     dry_run_only = (
         settings.app_env == "development"
@@ -233,6 +253,8 @@ async def lifespan(app: FastAPI):
         await asyncio.gather(*tasks, return_exceptions=True)
         if provider_client:
             await provider_client.aclose()
+        if reader_client:
+            await reader_client.aclose()
         close_db_pool()
 
 
@@ -295,6 +317,7 @@ for prefix in ("", "/api", "/v1"):
     app.include_router(categories_router, prefix=f"{prefix}/categories")
     app.include_router(transactions_router, prefix=f"{prefix}/transactions")
     app.include_router(tags_router, prefix=f"{prefix}/tags")
+    app.include_router(split_bills_router, prefix=prefix)
     app.include_router(credit_router, prefix=prefix)
     app.include_router(movements_router, prefix=prefix)
     app.include_router(investment_topups_router, prefix=f"{prefix}/investment-topups")

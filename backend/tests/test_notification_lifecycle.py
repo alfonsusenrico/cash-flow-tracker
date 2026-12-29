@@ -62,7 +62,7 @@ def test_lifespan_starts_only_permitted_inference_and_closes_in_order(monkeypatc
         return
     if expect_client:
         assert factory.call_args.kwargs["trust_env"] is False
-        assert provider_factory.call_args.kwargs["capture_reasoning_effort"] == "low"
+        assert provider_factory.call_args_list[0].kwargs["capture_reasoning_effort"] == "low"
         assert events.index("worker_stopped") < events.index("client_closed") < events.index("pool_closed")
     else:
         assert events.index("worker_stopped") < events.index("pool_closed")

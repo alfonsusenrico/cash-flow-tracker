@@ -70,6 +70,16 @@ export const queryKeys = {
   habits: {
     list: ["habits", "list"] as const,
   },
+  /** Shared bills and their people (split-bill). */
+  splitBills: {
+    all: ["split-bills"] as const,
+    list: ["split-bills", "list"] as const,
+    people: ["split-bills", "people"] as const,
+    detail: (id: string) => ["split-bills", "detail", id] as const,
+    /** Read again whenever the bill is saved, so they carry its version. */
+    messages: (id: string, version: number) => ["split-bills", "messages", id, version] as const,
+    repayments: (id: string, version: number) => ["split-bills", "repayments", id, version] as const,
+  },
   /** The owner's tags (transaction-tags); a save that creates a tag, and every tag change, invalidates `all`. */
   tags: {
     all: ["tags"] as const,

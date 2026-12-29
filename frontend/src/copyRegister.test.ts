@@ -142,6 +142,8 @@ const TRANSLATED_ROOTS = [
   "components/recurring",
   // Target & Tagihan and its dialogs (apply-markas-target D22).
   "app/goals", "components/goals",
+  // Split bill (split-bill D9).
+  "app/split-bill", "components/split-bill", "lib/splitBills.ts",
   // Laporan (apply-markas-laporan D19).
   "app/laporan", "components/report",
   // Pengaturan and its dialogs (apply-markas-pengaturan D19).

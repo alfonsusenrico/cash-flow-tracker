@@ -316,7 +316,26 @@
     "tag_limit": "A transaction can have at most {limit} tags.",
     "tag_name_invalid": "A tag name must be 1 to {max_length} characters.",
     "tag_name_taken": "A tag with this name already exists.",
-    "tag_merge_same": "A tag cannot be merged into itself."
+    "tag_merge_same": "A tag cannot be merged into itself.",
+    "split_bill_ai_unavailable": "Reading photos is not available right now. Type the bill instead.",
+    "split_bill_changed": "This bill was changed elsewhere. Reload it before saving.",
+    "split_bill_has_items": "This bill already has items. Confirm before they are replaced.",
+    "split_bill_invalid": "The bill holds an invalid person, item or transaction.",
+    "split_bill_member_paid": "Someone in this bill is marked as paid. Undo that first.",
+    "split_bill_not_a_bill": "No bill was found in the photos. Try a clearer photo or type the bill.",
+    "split_bill_not_found": "Bill not found.",
+    "split_bill_not_ready": "The bill is not complete yet.",
+    "split_bill_not_tracked": "Repayments are tracked only for bills this account paid.",
+    "split_bill_no_photos": "Add a photo of the bill first.",
+    "split_bill_photo_invalid": "The photo cannot be read. Use JPG, PNG or WebP.",
+    "split_bill_photo_limit": "A bill holds at most {limit} photos.",
+    "split_bill_reading": "The photos are still being read.",
+    "split_bill_read_failed": "The photos could not be read. Try again or type the bill.",
+    "split_bill_read_limit": "The limit of {limit} reads a day is reached. Type the bill or try tomorrow.",
+    "split_bill_repayment_invalid": "This transaction cannot be used as the repayment.",
+    "split_person_not_found": "Person not found.",
+    "split_person_phone_invalid": "Enter a valid WhatsApp number, such as 0812 3456 7890.",
+    "split_person_self": "The account owner cannot be removed."
   },
   "error_messages": {
     "product_not_found": "Product not found.",
@@ -607,5 +626,25 @@
     "review_status_updated": "Transaction review status updated",
     "transaction_deleted": "Transaction deleted",
     "receipt_uploaded": "Receipt uploaded successfully"
+  },
+  "split_bill": {
+    "untitled": "Shared bill",
+    "heading": "*{title}*",
+    "meta": "{date} · Total {total}",
+    "paid_by": "Paid by {payer}",
+    "person": "*{name}: {total}*",
+    "person_payer": "*{name} (paid the bill): {total}*",
+    "item": "- {name}: {amount}",
+    "fees": "- Tax and fees: {amount}",
+    "discount": "- Discounts and fees: {amount}",
+    "greeting": "Hi {name}, this is the split for *{title}* ({date}):",
+    "summary_greeting": "Hi {name}, these people will pay back *{title}* ({date}):",
+    "transfer": "Transfer to {payer}:",
+    "transfer_plain": "Please pay {payer} back.",
+    "payment": "- {provider} {number}",
+    "payment_holder": "- {provider} {number} ({holder})",
+    "total": "*Total: {total}*",
+    "equal": "Shared equally by {count}:",
+    "item_payer": "- {name} (paid the bill): {amount}"
   }
 }

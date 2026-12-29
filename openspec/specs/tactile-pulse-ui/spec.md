@@ -13,7 +13,7 @@ The web application SHALL offer one short page list shared by the desktop sideba
 - **THEN** the following required behavior and constraints hold:
 
   The web application SHALL offer one short page list:
-  1. Pages, in this order: HARIAN `Beranda` `/`, `Tinjau` `/review`, `Transaksi` `/ledger`; RINGKASAN `Analisis` `/insights`, `Laporan` `/laporan`; SIMPANAN `Rekening & Kantong` `/accounts` and `Target & Tagihan` `/goals`, with `Pengaturan` (`/settings`) apart at the foot. There SHALL be no Tanya page and no separate Bantuan entry; help opens with `?`.
+  1. Pages, in this order: HARIAN `Beranda` `/`, `Tinjau` `/review`, `Transaksi` `/ledger`; RINGKASAN `Analisis` `/insights`, `Laporan` `/laporan`; SIMPANAN `Rekening & Kantong` `/accounts`, `Target & Tagihan` `/goals` and `Split bill` `/split-bill`, with `Pengaturan` (`/settings`) apart at the foot. There SHALL be no Tanya page and no separate Bantuan entry; help opens with `?`.
   2. From 768 px the list SHALL appear in the sidebar with its group labels (`executive-sidebar-layout`).
   3. Below 768 px a bottom tab bar SHALL offer Beranda, Tinjau, Catat (opens capture), Transaksi and Lainnya; Lainnya SHALL reach every other page in the same order.
 
