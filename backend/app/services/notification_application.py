@@ -14,7 +14,8 @@ from app.services.ledger_mutations import (
     movement_kakeibo,
 )
 from app.services.merchant_memory import (
-    PLACEHOLDER_COUNTERPARTIES, count_memory_hit, learn_from_model, normalize_key_text, stored_key_fields,
+    PLACEHOLDER_COUNTERPARTIES, count_memory_hit, learn_from_model, normalize_key_text, signature_kind,
+    stored_key_fields,
 )
 from app.services.movement_linkage import movement_name, self_transfer_name
 from app.services.movement_pairing import (
@@ -30,8 +31,8 @@ from app.services.notification_interpretation import (
     DETERMINISTIC_SOURCES, Interpretation, record_shape_error, validate_interpretation,
 )
 from app.services.notification_resolution import (
-    category_system_key, institution_parent, main_endpoint, movement_categories, observed_endpoint,
-    observed_endpoint_with_basis, pocket_endpoint, root_account_id, transfer_signature,
+    INSTITUTION_LABELS, category_system_key, institution_parent, main_endpoint, movement_categories,
+    observed_endpoint, observed_endpoint_with_basis, pocket_endpoint, root_account_id, transfer_signature,
 )
 from app.services.notification_sender import sender_gate
 from app.services.system_categories import hint_key, is_movement, is_name_matchable
@@ -69,6 +70,10 @@ BANK_CATEGORY_HINT_ALIASES = {
 }
 
 
+# How a payment without a merchant was made, by signature kind; the same word in both languages.
+PAYMENT_CHANNELS = {"qris": "QRIS", "debit": "Debit"}
+
+
 def hinted_categories(context: dict, categories: list[dict], hint: str | None) -> list[dict]:
     """The categories a parser hint names: a system hint by key, whatever the category is named (D7)."""
     if not hint:
@@ -91,6 +96,7 @@ def hinted_categories(context: dict, categories: list[dict], hint: str | None) -
 def generic_description(facts: NotificationFacts, language: str) -> str:
     """The description of a notification that names no merchant, never a parser placeholder.
 
+    A QRIS or debit payment without a bank category reads "QRIS BCA": what is known, nothing guessed.
     Written in the account's language at creation (D6); the bank's own hint text is kept as sent.
     """
     hint = " ".join((facts.parsed.category_hint or "").split())
@@ -99,6 +105,9 @@ def generic_description(facts: NotificationFacts, language: str) -> str:
         if language == "id":
             return hint[:1].upper() + hint[1:].lower()
         return t(language, "notes.generic_transfer_in" if folded == "transfer masuk" else "notes.generic_transfer_out")
+    channel = PAYMENT_CHANNELS.get(signature_kind(facts))
+    if channel and facts.institution in INSTITUTION_LABELS:
+        return f"{channel} {INSTITUTION_LABELS[facts.institution]}"
     kind = "expense" if facts.direction == "expense" else "income"
     if not hint or folded in {"pengeluaran", "pemasukan"} or folded in PLACEHOLDER_COUNTERPARTIES:
         return t(language, f"notes.generic_{kind}")
@@ -668,7 +677,7 @@ def record_observed_leg(
         # The owner's repeated answers replace the automatic classification and its doubts
         # (learn-habits-to-ask-less D7).
         category_id, kakeibo = habit.category_id, habit.kakeibo
-        description = habit.name or habit_category_name(context, habit.category_id)
+        description = habit.name or generic_description(facts, context["_language"])
         merchant = habit.merchant
         provenance = habit_provenance()
         reasons, ask_purpose = [], False
@@ -792,10 +801,6 @@ def recordable_habit(
     if not any(str(row["id"]) == decision.category_id and row["kind"] == "expense" for row in context["categories"]):
         return None
     return decision
-
-
-def habit_category_name(context: dict, category_id: str) -> str:
-    return next(row["name"] for row in context["categories"] if str(row["id"]) == category_id)
 
 
 def movement_category_ids(context: dict) -> set[str]:

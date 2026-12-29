@@ -1,4 +1,8 @@
-"""Strict schema and validation for normalising the owner's free-text purpose answer."""
+"""Strict schema and validation for classifying the owner's free-text purpose answer.
+
+The model chooses the category and pillar and may point out the merchant. The name is always the owner's own
+text (ask-less-and-keep-names D2), so the model's description is not used.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.kakeibo import Pillar
 from app.services.notification_context import restore_owner_names
-from app.services.prompt_language import INDONESIAN_VERSIONS, PURPOSE_NORMALIZATION, is_placeholder_description
+from app.services.prompt_language import INDONESIAN_VERSIONS, PURPOSE_NORMALIZATION
 
 
 PURPOSE_PROMPT_VERSION = INDONESIAN_VERSIONS[PURPOSE_NORMALIZATION]
@@ -29,30 +33,22 @@ class InvalidNormalization(ValueError):
     pass
 
 
+def _folded(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
 def validate_normalization(
     result: PurposeNormalization,
     context: dict,
     direction: str,
     *,
-    output_language: str,
-    raw_text: str | None = None,
+    raw_text: str,
     redacted_spans: list[str] | tuple[str, ...] = (),
 ) -> dict:
     """Checked values to apply; raises InvalidNormalization for any reference outside the context.
 
-    English output also refuses a generic placeholder such as "Payment"; the Indonesian checks are as before.
+    A merchant counts only when the owner typed it; one the model completed or corrected is left out.
     """
-    description = restore_owner_names(
-        " ".join(result.description.split()),
-        redacted_spans,
-        raw_source=raw_text,
-        fallback=raw_text,
-        max_length=160,
-    )
-    if not description:
-        raise InvalidNormalization("empty_description")
-    if output_language == "en" and is_placeholder_description(description, "en"):
-        raise InvalidNormalization("generic_description")
     merchant = restore_owner_names(
         " ".join((result.merchant or "").split()) or None,
         redacted_spans,
@@ -60,6 +56,8 @@ def validate_normalization(
         fallback=None,
         max_length=120,
     )
+    if merchant and _folded(merchant) not in _folded(raw_text):
+        merchant = None
     categories = {str(row["id"]): row for row in context["categories"]}
     category_id = str(result.category_id) if result.category_id else None
     if category_id and category_id not in categories:
@@ -72,7 +70,7 @@ def validate_normalization(
         if not category_id or not categories[category_id].get("offsets_spending") or offset_id not in eligible:
             raise InvalidNormalization("invalid_offset")
     return {
-        "merchant": merchant, "name": description, "category_id": category_id,
+        "merchant": merchant, "name": raw_text, "category_id": category_id,
         "kakeibo_type": result.kakeibo if direction == "expense" and category_id else None,
         "offset_category_id": offset_id,
     }

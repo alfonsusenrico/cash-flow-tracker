@@ -21,7 +21,9 @@ from app.services.merchant_memory import (
 )
 from app.services.movement_pairing import await_counterpart, pair_answered_transfer
 from app.services.notification_mapping import version_tuple
-from app.services.prompt_language import PURPOSE_NORMALIZATION, select_prompt
+from app.services.prompt_language import (
+    OUTPUT_LANGUAGES, PURPOSE_NORMALIZATION, is_placeholder_description, select_prompt,
+)
 from app.services.purpose_normalization import InvalidNormalization, validate_normalization
 from app.services.reimbursements import validate_offset_category
 from app.services.system_categories import is_non_reportable
@@ -78,12 +80,18 @@ def example_score(example: dict, *, signature: str | None, account_id: str, amou
     return score
 
 
-def classification_group(values: dict) -> tuple:
-    def folded(value):
-        return unicodedata.normalize("NFKC", value or "").casefold().strip()
+def folded(value: str | None) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value or "").casefold().split())
 
+
+def classification_group(values: dict) -> tuple:
     return (folded(values.get("merchant")), folded(values.get("notes")), str(values.get("category_id")),
             values.get("kakeibo"), str(values.get("offset_category_id")))
+
+
+def offered_name(values: dict) -> str:
+    """What the owner reads on a history suggestion, folded for comparison."""
+    return folded(values.get("notes") or values.get("merchant"))
 
 
 def owner_categories(cur, user_id: str) -> dict[str, dict]:
@@ -113,12 +121,17 @@ def suggestion(kind: str, values: dict, categories: dict[str, dict], language: s
     }
 
 
-def habit_suggestion(habit: HabitDecision, categories: dict[str, dict], language: str) -> dict | None:
-    """The habit's best guess, offered first as "Sepertinya <kategori>?" (learn-habits-to-ask-less D8)."""
+def habit_suggestion(
+    habit: HabitDecision, categories: dict[str, dict], language: str, neutral_name: str,
+) -> dict | None:
+    """The habit's best guess, offered first as "Sepertinya <kategori>?" (learn-habits-to-ask-less D8).
+
+    Without a settled name it saves the neutral one, never a name from another payment.
+    """
     category = categories.get(habit.category_id)
     if not category or category["is_archived"] or category["kind"] != "expense":
         return None
-    values = {"merchant": habit.merchant, "notes": habit.name or category["name"],
+    values = {"merchant": habit.merchant, "notes": habit.name or neutral_name,
               "category_id": habit.category_id, "kakeibo": habit.kakeibo, "offset_category_id": None}
     guess = guess_label(language, category["name"])
     return {**suggestion("habit", values, categories, language), "label": guess["text"][:160],
@@ -129,9 +142,13 @@ def habit_suggestion(habit: HabitDecision, categories: dict[str, dict], language
 def rank_suggestions(
     cur, user_id: str, *, direction: str, signature: str | None, account_id: str, amount: int,
     moment: datetime, current: dict | None, repayment_note: str | None, language: str,
-    habit: HabitDecision | None = None,
+    habit: HabitDecision | None = None, neutral_name: str,
 ) -> list[dict]:
-    """The habit's guess, then owner history, the current classification and a repayment option (design D10)."""
+    """The habit's guess, then the owner's past names, the current classification and a repayment option.
+
+    Each past name is offered once, with its best-matching classification (ask-less-and-keep-names D4). The
+    neutral name is no past name: it says nothing about the purpose.
+    """
     categories = owner_categories(cur, user_id)
     weekday, hour = local_time_features(moment)
     cur.execute(
@@ -163,13 +180,21 @@ def rank_suggestions(
                                                                  "latest": example["created_at"]})
         group["score"] += score
     ranked = sorted(groups.values(), key=lambda item: (item["score"], item["latest"]), reverse=True)
-    guess = habit_suggestion(habit, categories, language) if habit is not None and direction == "expense" else None
-    if guess is not None:
-        guessed = classification_group(guess)
-        ranked = [item for item in ranked if classification_group(item["values"]) != guessed]
+    guess = None
+    if habit is not None and direction == "expense":
+        guess = habit_suggestion(habit, categories, language, neutral_name)
+    offered = {folded(neutral_name)} | ({offered_name(guess)} if guess is not None else set())
+    past_names = []
+    for item in ranked:
+        name = offered_name(item["values"])
+        if name in offered or any(is_placeholder_description(name, code) for code in OUTPUT_LANGUAGES):
+            continue
+        if name:
+            offered.add(name)
+        past_names.append(item)
     history_slots = SUGGESTION_LIMIT - (1 if guess is not None else 0)
     suggestions = ([guess] if guess is not None else []) + [
-        suggestion("history", item["values"], categories, language) for item in ranked[:history_slots]
+        suggestion("history", item["values"], categories, language) for item in past_names[:history_slots]
     ]
     seen = {classification_group(item) for item in suggestions}
     if current and current.get("category_id") and classification_group(current) not in seen:
@@ -217,7 +242,7 @@ def attach_purpose_question(
     cur, event: dict, facts, context: dict, *, observed: dict, transaction_id: str, key: dict, current: dict,
 ) -> dict:
     """Open a purpose question on a recorded event; a new question id every time."""
-    from app.services.notification_application import account_label
+    from app.services.notification_application import account_label, generic_description
 
     user_id = str(event["user_id"])
     # Stored with the event in the account's language at creation, and never rewritten (D5, D6).
@@ -243,6 +268,7 @@ def attach_purpose_question(
             cur, user_id, direction=facts.direction, signature=key.get("text_signature"),
             account_id=str(observed["id"]), amount=facts.amount, moment=facts.timestamp,
             current=current, repayment_note=repayment_note, language=language, habit=habit,
+            neutral_name=generic_description(facts, language),
         ),
     }
     cur.execute(
@@ -516,8 +542,8 @@ async def answer_purpose(event_id: str, user_id: str, raw_answer: dict, provider
             try:
                 result = await provider.normalize_purpose(context, prompt=prepared["prompt"])
                 normalized = validate_normalization(
-                    result, context, context["direction"], output_language=prepared["prompt"].language,
-                    raw_text=answer["text"], redacted_spans=prepared.get("redacted_spans") or (),
+                    result, context, context["direction"], raw_text=answer["text"],
+                    redacted_spans=prepared.get("redacted_spans") or (),
                 )
                 normalizer = "ok" if normalized["category_id"] else "no_category"
             except ProviderError as exc:

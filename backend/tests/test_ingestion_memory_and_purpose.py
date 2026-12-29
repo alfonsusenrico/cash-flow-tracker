@@ -455,9 +455,9 @@ def test_suggestions_rank_by_time_amount_and_signature(client, owner):
     from app.services.merchant_memory import local_time_features
     payload = bca(GROCERIES)
     weekday, hour = local_time_features(datetime.fromisoformat(payload["post_time"]))
-    # Two answers are below the habit's three, so the payment is asked and the habit only guesses first.
+    # The two answers near the amount differ from the other three, so the payment is asked.
     add_feedback(owner, notes="makan kafe senja", category="jajan", amount=200000, weekday=weekday, hour=hour, times=2)
-    add_feedback(owner, notes="beli roti bakar", category="jajan", amount=30000, weekday=weekday % 7 + 1,
+    add_feedback(owner, notes="beli roti bakar", category="makan", amount=30000, weekday=weekday % 7 + 1,
                  hour=(hour + 8) % 24, times=3)
     add_feedback(owner, notes="tidak mirip", category="makan", amount=5, weekday=weekday % 7 + 1,
                  hour=(hour + 8) % 24, signature="gopay|expense|qris", account="gopay")
@@ -466,6 +466,18 @@ def test_suggestions_rank_by_time_amount_and_signature(client, owner):
     assert [item["id"] for item in suggestions] == ["s1", "s2"]
     assert suggestions[0]["kind"] == "habit" and suggestions[0]["notes"] == "makan kafe senja"
     assert suggestions[0]["category_name"] == "Jajan & Nongkrong" and suggestions[1]["kind"] == "history"
+
+
+def test_each_past_name_is_offered_once_and_a_neutral_name_never(client, owner):
+    add_feedback(owner, notes="kopi", category="jajan", amount=200000, weekday=3, hour=19, times=2)
+    add_feedback(owner, notes=" Kopi", category="makan", amount=200000, weekday=3, hour=19)
+    add_feedback(owner, notes="parkir", category="makan", amount=200000, weekday=3, hour=19)
+    add_feedback(owner, notes="nasi goreng", category="makan", amount=200000, weekday=3, hour=19)
+    for neutral in ("Pengeluaran Groceries", "Pengeluaran", "Payment"):
+        add_feedback(owner, notes=neutral, category="makan", amount=200000, weekday=3, hour=19)
+    _, question = open_question(client, owner)
+    past = {item["notes"]: item["category_id"] for item in question["suggestions"] if item["kind"] == "history"}
+    assert past == {"kopi": owner["jajan"], "parkir": owner["makan"], "nasi goreng": owner["makan"]}
 
 
 def test_cold_start_offers_only_current_classification(client, owner):
@@ -559,7 +571,7 @@ def test_answer_with_text_uses_normaliser(client, owner, monkeypatch):
     assert {row["id"] for row in context["categories"]} >= {owner["olahraga"], owner["jajan"]}
     row = tx_for(event_id)
     assert (row["merchant"], row["name"], str(row["category_id"]), row["kakeibo_type"], row["review_status"]) == (
-        "Arena Futsal", "Sewa lapangan Arena Futsal", owner["olahraga"], "culture", "reviewed")
+        "Arena Futsal", "sewa lapangan arena futsal", owner["olahraga"], "culture", "reviewed")
     feedback = [item for item in feedback_rows(owner) if item["kind"] == "purpose_answer"][0]
     assert feedback["answer_text"] == "sewa lapangan arena futsal"
     memory = memory_rows(owner)
@@ -567,13 +579,13 @@ def test_answer_with_text_uses_normaliser(client, owner, monkeypatch):
     assert event_row(event_id)["interpretation"]["purpose_answer"]["normalizer"] == "ok"
 
 
-@pytest.mark.parametrize("enabled,language,version,outcome", [
-    (True, "en", "purpose-normalization-1-en", "invalid_normalization"),
-    (False, "en", "purpose-normalization-1", "ok"),
-    (True, "id", "purpose-normalization-1", "ok"),
+@pytest.mark.parametrize("enabled,language,version", [
+    (True, "en", "purpose-normalization-1-en"),
+    (False, "en", "purpose-normalization-1"),
+    (True, "id", "purpose-normalization-1"),
 ])
-def test_normaliser_uses_the_accounts_rendering_and_refuses_an_english_placeholder(
-    client, owner, monkeypatch, enabled, language, version, outcome,
+def test_normaliser_uses_the_accounts_rendering_and_never_names_the_row(
+    client, owner, monkeypatch, enabled, language, version,
 ):
     from dataclasses import replace
     from app.core import config
@@ -597,7 +609,9 @@ def test_normaliser_uses_the_accounts_rendering_and_refuses_an_english_placehold
     assert provider.normalize_purpose.await_args.kwargs["prompt"].version == version
     assert provider.normalize_purpose.await_args.args[0]["answer"] == "sewa lapangan"
     stored = event_row(event_id)["interpretation"]["purpose_answer"]
-    assert (stored["normalizer"], stored["normalizer_prompt_version"]) == (outcome, version)
+    assert (stored["normalizer"], stored["normalizer_prompt_version"]) == ("ok", version)
+    row = tx_for(event_id)
+    assert (row["name"], str(row["category_id"])) == ("sewa lapangan", owner["olahraga"])
 
 
 @pytest.mark.parametrize("failure", ["provider", "invalid_reference", "ai_disabled"])

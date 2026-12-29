@@ -89,14 +89,21 @@ def test_undone_labels_do_not_count(owner):
     assert (entry["confirmations"], entry["state"]) == (2, "learning")
 
 
+def test_one_purpose_at_two_amounts_is_one_habit(owner):
+    for minutes, amount in enumerate((30_000, 29_000, 31_000, 250_000, 240_000)):
+        label(owner, amount, minutes=minutes, kind="purpose_answer")
+    [entry] = habits(owner)["habits"]
+    assert (entry["state"], entry["confirmations"], entry["amount_limit"], entry["name"]) == ("ready", 5, 500_000, "makan siang")
+
+
 def test_two_amount_bands_of_one_merchant(owner):
     for minutes, amount in enumerate((30_000, 29_000, 31_000)):
         label(owner, amount, minutes=minutes, kind="purpose_answer")
     for minutes, amount in enumerate((250_000, 240_000), start=10):
-        label(owner, amount, minutes=minutes, kind="purpose_answer")
+        label(owner, amount, category="jajan", minutes=minutes, kind="purpose_answer")
     entries = sorted(habits(owner)["habits"], key=lambda entry: entry["amount_anchor"])
     assert [(entry["amount_anchor"], entry["state"]) for entry in entries] == [(31_000, "ready"), (240_000, "learning")]
-    assert len({entry["key"] for entry in entries}) == 2
+    assert len({entry["key"] for entry in entries}) == 2 and {entry["amount_limit"] for entry in entries} == {None}
 
 
 def test_merchant_less_label_names_the_institution_and_never_the_signature(owner):

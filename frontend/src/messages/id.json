@@ -1403,6 +1403,8 @@
       },
       "habitMeta": "{category} · {pillar} · {times}× dikonfirmasi",
       "habitMetaNoPillar": "{category} · {times}× dikonfirmasi",
+      "savedAs": "disimpan sebagai \"{name}\"",
+      "upTo": "sampai <amount></amount>",
       "fromSource": "dari {source}",
       "topupMeta": "{product} · {times}× dikonfirmasi",
       "accountFallback": "Rekening",

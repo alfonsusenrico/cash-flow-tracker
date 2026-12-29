@@ -1403,6 +1403,8 @@
       },
       "habitMeta": "{category} · {pillar} · {times}× confirmed",
       "habitMetaNoPillar": "{category} · {times}× confirmed",
+      "savedAs": "saved as \"{name}\"",
+      "upTo": "up to <amount></amount>",
       "fromSource": "from {source}",
       "topupMeta": "{product} · {times}× confirmed",
       "accountFallback": "Account",

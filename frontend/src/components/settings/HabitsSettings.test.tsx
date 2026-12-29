@@ -21,10 +21,10 @@ const listing = {
   auto_record: { habits: true, topups: true },
   thresholds: { min_confirmations: 3, min_agreement: 0.9 },
   habits: [
-    { key: "h_1", label: "Kedai Awan", account: { id: "a", name: "Dompet Digital" }, category: { id: "c", name: "Makanan & Minuman" }, kakeibo: "want",
-      amount_anchor: 30000, confirmations: 3, agreeing: 3, agreement: 1, state: "ready", last_confirmed_at: "2026-11-02T05:40:00Z" },
-    { key: "h_2", label: "Tanpa nama toko · BCA", account: { id: "b", name: "Bank Utama" }, category: { id: "d", name: "Belanja" }, kakeibo: "need",
-      amount_anchor: 12000, confirmations: 4, agreeing: 2, agreement: 0.5, state: "conflicting", last_confirmed_at: "2026-11-01T05:40:00Z" },
+    { key: "h_1", label: "Kedai Awan", name: "makan siang", account: { id: "a", name: "Dompet Digital" }, category: { id: "c", name: "Makanan & Minuman" }, kakeibo: "want",
+      amount_anchor: 30000, amount_limit: 62000, confirmations: 3, agreeing: 3, agreement: 1, state: "ready", last_confirmed_at: "2026-11-02T05:40:00Z" },
+    { key: "h_2", label: "Tanpa nama toko · BCA", name: null, account: { id: "b", name: "Bank Utama" }, category: { id: "d", name: "Belanja" }, kakeibo: "need",
+      amount_anchor: 12000, amount_limit: null, confirmations: 4, agreeing: 2, agreement: 0.5, state: "conflicting", last_confirmed_at: "2026-11-01T05:40:00Z" },
   ],
   topups: [{ key: "t_1", source_account: { id: "r", name: "RDN Contoh" }, amount: 112590, product: { id: "p", name: "Reksa Dana A", parent_name: "Bibit Contoh" },
     confirmations: 2, state: "learning", last_confirmed_at: "2026-10-01T02:15:00Z" }],
@@ -63,9 +63,10 @@ describe("Kebiasaan", () => {
     const habits = await screen.findByRole("list", { name: "Kebiasaan pembayaran" });
     const ready = row(habits, /Kedai Awan/);
     expect(ready).toHaveTextContent("Kedai Awan · Dompet Digital");
-    expect(ready).toHaveTextContent("Makanan & Minuman · Keinginan · 3× dikonfirmasi");
+    expect(ready).toHaveTextContent("Makanan & Minuman · Keinginan · 3× dikonfirmasi · disimpan sebagai \"makan siang\" · sampai Rp 62.000");
     expect(ready).toHaveTextContent("Dicatat otomatis");
     expect(row(habits, /Tanpa nama toko/)).toHaveTextContent("Jawaban berbeda, tetap ditanya");
+    expect(row(habits, /Tanpa nama toko/)).not.toHaveTextContent(/disimpan sebagai|sampai/);
     const topup = row(screen.getByRole("list", { name: "Top up investasi" }), /RDN Contoh/);
     expect(topup).toHaveTextContent("Rp 112.590 dari RDN Contoh");
     expect(topup).toHaveTextContent("Bibit Contoh · Reksa Dana A · 2× dikonfirmasi");

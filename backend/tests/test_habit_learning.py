@@ -13,7 +13,7 @@ from uuid import uuid4
 import pytest
 
 from app.core import config
-from app.services.habits import Label, decide, latest_labels, within_band
+from app.services.habits import Label, decide, decide_for_amount, latest_labels, within_band
 from test_ingestion_memory_and_purpose import (  # noqa: F401 - fixtures
     BCA, MASKED_INCOMING, answer, bca, enable_ai, event_row, feedback_rows, ingest, normalization, notification,
     notification_owner, owner, result_of, run_claim, tx_for,
@@ -24,10 +24,10 @@ START = datetime(2026, 9, 1, 12, tzinfo=timezone.utc)
 
 
 def label(category="makan", kakeibo="need", *, kind="purpose_answer", minutes=0, transaction=None, hour=12,
-          weekday=2, name=None):
+          weekday=2, name=None, merchant=None, amount=50_000):
     return Label(
         transaction_id=transaction or str(uuid4()), kind=kind, category_id=category, kakeibo=kakeibo, name=name,
-        merchant=None, amount=50_000, weekday=weekday, hour=hour, created_at=START + timedelta(minutes=minutes),
+        merchant=merchant, amount=amount, weekday=weekday, hour=hour, created_at=START + timedelta(minutes=minutes),
     )
 
 
@@ -96,16 +96,56 @@ def test_only_the_latest_ten_labelled_payments_count():
     assert (result.support, result.category_id, result.auto) == (10, "makan", True)
 
 
-def test_time_of_day_breaks_ties_and_picks_the_wording():
+def test_time_of_day_breaks_ties():
     evidence = [
         label("makan", name="makan siang", hour=12, minutes=1),
         label("jajan", "want", name="ngopi sore", hour=16, minutes=2),
     ]
     assert decision(evidence, hour=12).category_id == "makan"
     assert decision(evidence, hour=16).category_id == "jajan"
-    same = [label("makan", name="makan siang", hour=12, minutes=1), label("makan", name="makan malam", hour=19,
-                                                                          minutes=2)]
-    assert decision(same, hour=12).name == "makan siang" and decision(same, hour=20).name == "makan malam"
+
+
+@pytest.mark.parametrize("names,settled", [
+    (["makan siang", "Makan  Siang", "makan siang"], "makan siang"),
+    (["makan siang", "makan malam", "makan siang"], None),
+    ([None, None, None], None),
+    ([*["kopi"] * 9, "teh"], "kopi"),
+])
+def test_a_name_is_reused_only_when_it_is_settled(names, settled):
+    evidence = [label(name=name, merchant=name, minutes=index) for index, name in enumerate(names)]
+    result = decision(evidence)
+    assert (result.auto, result.name, result.merchant) == (True, settled, settled)
+
+
+def for_amount(evidence, amount):
+    return decide_for_amount(evidence, amount, weekday=2, hour=12, auto_enabled=True)
+
+
+def test_agreeing_answers_record_any_amount_up_to_twice_the_largest():
+    evidence = [label(amount=amount, minutes=amount // 1000) for amount in (12_000, 60_000, 30_000)]
+    assert [for_amount(evidence, amount).auto for amount in (5_000, 45_000, 120_000, 120_001)] == [True, True, True, False]
+    # Too large an amount still gets the guess first.
+    assert for_amount(evidence, 120_001).category_id == "makan" and for_amount([], 5_000) is None
+
+
+def test_the_limit_ignores_a_larger_amount_filed_elsewhere():
+    evidence = [label(amount=10_000, minutes=index) for index in range(9)] + [label("jajan", amount=500_000, minutes=20)]
+    assert for_amount(evidence, 20_000).auto is True and for_amount(evidence, 100_000).auto is False
+
+
+def test_a_near_answer_that_differs_keeps_the_question():
+    evidence = [label(amount=12_000, minutes=index) for index in range(9)] + [label("jajan", amount=20_000, minutes=20)]
+    near = for_amount(evidence, 20_000)
+    assert (near.auto, near.category_id) == (False, "jajan")
+    assert for_amount(evidence, 9_000).auto is True
+
+
+def test_two_purposes_at_two_amounts_stay_apart():
+    evidence = [label(amount=12_000, minutes=index) for index in range(3)]
+    evidence += [label("jajan", amount=80_000, minutes=10 + index) for index in range(3)]
+    small, large, between = (for_amount(evidence, amount) for amount in (12_000, 80_000, 30_000))
+    assert (small.auto, small.category_id, large.auto, large.category_id) == (True, "makan", True, "jajan")
+    assert between.auto is False
 
 
 def test_kill_switch_never_records():
@@ -135,7 +175,7 @@ def load_simulation():
 
 def test_offline_simulation_asks_less_each_week_with_few_wrong_records():
     simulation = load_simulation()
-    chosen = simulation.CONFIGS[0]
+    chosen, only_near = simulation.CONFIGS[:2]
     totals = simulation.averaged(chosen, "steady")
     weekly = [asked / payments for asked, payments in totals["weeks"]]
     habitual = [asked / payments for asked, payments in totals["habitual"]]
@@ -145,6 +185,10 @@ def test_offline_simulation_asks_less_each_week_with_few_wrong_records():
     drift_habitual = [asked / payments for asked, payments in drift["habitual"]]
     # After the habit changes in week 5 it is asked again, then learned again by week 7.
     assert drift_habitual[4] > 0.6 and drift_habitual[6] < 0.2
+    # One purpose at many amounts is asked far less than when only near amounts counted, without more mistakes.
+    varied, before = (simulation.averaged(config, "varied") for config in (chosen, only_near))
+    assert varied["errands_asked"] < 0.6 * before["errands_asked"]
+    assert varied["wrong"] / varied["payments"] <= before["wrong"] / before["payments"] + 0.005
 
 
 # --- Recording through the notification pipeline ------------------------------------------------
@@ -271,11 +315,36 @@ def test_a_correction_of_a_habit_record_asks_the_next_payment(client, owner, mon
     assert tx_for(nxt["event_id"])["classified_by"] == "rule"
 
 
-def test_amount_outside_the_band_is_asked(client, owner, monkeypatch):
-    teach(client, owner, monkeypatch)
-    result = pay(client, 16_000, 3)
-    assert "question" in result
-    assert all(item["kind"] != "habit" for item in result["question"]["suggestions"])
+def test_other_amounts_are_recorded_up_to_twice_the_largest_answer(client, owner, monkeypatch):
+    teach(client, owner, monkeypatch)  # the largest answer is for Rp 12.500
+    for hours, amount in enumerate((16_000, 25_000, 5_000)):
+        assert "question" not in pay(client, amount, 3, hours=hours)
+    asked = pay(client, 25_001, 4)
+    assert asked["question"]["suggestions"][0]["kind"] == "habit"
+    assert tx_for(asked["event_id"])["classified_by"] == "rule"
+
+
+def test_differing_names_give_a_neutral_name(client, owner, monkeypatch):
+    for day, name in enumerate(("makan siang", "kopi", "nasi goreng")):
+        answer_by_text(client, monkeypatch, pay(client, 12_000, day), category=owner["makan"], kakeibo="need", notes=name)
+    result = pay(client, 12_000, 3)
+    row = tx_for(result["event_id"])
+    assert (row["classified_by"], row["name"], row["merchant"]) == ("habit", "Pengeluaran Groceries", None)
+    # A larger payment is asked: the guess carries the neutral name and every past name is one tap away.
+    guess, *others = pay(client, 90_000, 4)["question"]["suggestions"]
+    assert (guess["kind"], guess["notes"]) == ("habit", "Pengeluaran Groceries")
+    assert {item["notes"] for item in others if item["kind"] == "history"} == {"makan siang", "kopi", "nasi goreng"}
+
+
+def test_a_qris_payment_without_a_shop_is_named_after_its_channel():
+    from types import SimpleNamespace
+    from app.services.notification_application import generic_description
+    def facts(counterparty, hint=None):
+        return SimpleNamespace(institution="bca", direction="expense",
+                               parsed=SimpleNamespace(counterparty=counterparty, category_hint=hint))
+    assert generic_description(facts("QRIS Merchant"), "id") == "QRIS BCA"
+    assert generic_description(facts("Debit", "Pengeluaran"), "en") == "Debit BCA"
+    assert generic_description(facts(None, "Groceries"), "id") == "Pengeluaran Groceries"
 
 
 def test_kill_switch_only_suggests(client, owner, monkeypatch):
@@ -388,9 +457,9 @@ def test_another_users_labels_are_never_used(client, owner):
     with db_conn() as conn:
         with conn.cursor() as cur:
             assert load_labels(cur, owner["user_id"], institution="bca", signature="bca|expense|groceries",
-                               account_id=owner["bca"], amount=12_000) == []
+                               account_id=owner["bca"]) == []
             assert len(load_labels(cur, other, institution="bca", signature="bca|expense|groceries",
-                                   account_id=owner["bca"], amount=12_000)) == 3
+                                   account_id=owner["bca"])) == 3
     result = pay(client, 12_000, 0)
     assert "question" in result and all(item["kind"] != "habit" for item in result["question"]["suggestions"])
 

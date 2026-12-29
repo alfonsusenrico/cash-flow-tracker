@@ -4,10 +4,14 @@ export type HabitState = "learning" | "ready" | "conflicting";
 export interface HabitEntry {
   key: string;
   label: string;
+  /** The name such a payment gets; null when the owner's names differ, so it gets a neutral one. */
+  name: string | null;
   account: { id: string; name: string | null };
   category: { id: string; name: string };
   kakeibo: string | null;
   amount_anchor: number;
+  /** Payments up to this amount follow the habit; null when it holds only near `amount_anchor`. */
+  amount_limit: number | null;
   confirmations: number;
   agreeing: number;
   agreement: number;
