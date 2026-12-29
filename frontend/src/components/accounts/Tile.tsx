@@ -6,7 +6,7 @@ import { GainText, ProgressBar } from "@/components/workspace/figures";
 import { MenuButton, type MenuEntry } from "@/components/workspace/Menu";
 import { MaskedMoney } from "@/components/workspace/money";
 import { cn } from "@/lib/utils";
-import { initials, isCredit } from "./accountFacts";
+import { acceptsTotalValue, hasCashBalance, initials, isCredit } from "./accountFacts";
 import { useAccountText } from "./accountText";
 import { canCheckBalance } from "./BalanceCheckDialog";
 import { creditFacts } from "./credit";
@@ -105,7 +105,7 @@ export function Tile({
   const credit = isCredit(account);
   const facts = credit ? creditFacts(account) : null;
   const checkable = canCheckBalance(account);
-  const canReconcile = !holding.ownBalance && !credit && !account.children?.length && account.investment_tracking_mode !== "amount";
+  const canReconcile = !holding.ownBalance && !account.children?.length && hasCashBalance(account);
   const flagAction = !reorder && Boolean(account.reconciliation_required) && canReconcile && !facts?.overLimit;
 
   const name = holding.ownBalance ? rekening.name : account.name;
@@ -130,7 +130,7 @@ export function Tile({
         href: `/ledger?account=${account.id}`,
       });
     } else if (holding.gain) {
-      if (quickActions.onRevalue) {
+      if (quickActions.onRevalue && acceptsTotalValue(account)) {
         menuEntries.push({
           key: "revalue",
           label: t("tileMenu.revalue"),

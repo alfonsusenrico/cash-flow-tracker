@@ -16,6 +16,8 @@ export interface AccountItem {
   balance: number;
   /** A parent's balance outside its pockets; equal to `balance` for an account without pockets. */
   own_balance?: number;
+  /** "valuation" when the shown balance is a market or manual value instead of the sum of its transactions. */
+  balance_source?: "ledger" | "valuation";
   role?: AccountRole;
   kind?: InvestmentKind | null;
   color?: string;

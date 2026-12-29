@@ -16,7 +16,7 @@ import { MenuButton, type MenuEntry } from "@/components/workspace/Menu";
 import { MaskedMoney, useMoney } from "@/components/workspace/money";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { WorkspaceContext } from "@/components/workspace/context";
-import { isCredit, isHolding, isPosition } from "./accountFacts";
+import { acceptsTotalValue, hasCashBalance, isCredit, isHolding, isPosition } from "./accountFacts";
 import { AccountLinks } from "./AccountLinks";
 import { useAccountDialogs } from "./AccountDialogs";
 import { useAccountText } from "./accountText";
@@ -121,7 +121,7 @@ function DetailBody({
   const isPocket = Boolean(account.parent_id);
   const platform = holding && pockets.length > 0;
   const checkable = canCheckBalance(account);
-  const canReconcile = !pockets.length && !credit && account.investment_tracking_mode !== "amount";
+  const canReconcile = !pockets.length && hasCashBalance(account);
   const facts = credit ? creditFacts(account) : null;
 
   const recentQuery = useQuery<{ transactions: ActivityRow[] }>({
@@ -175,7 +175,7 @@ function DetailBody({
     primary = { key: "buy", label: t("actions.buy"), onSelect: () => dialogs.openTrade(account, "buy") };
     secondary = { key: "sell", label: t("actions.sell"), onSelect: () => dialogs.openTrade(account, "sell") };
     more = list(
-      revalue,
+      acceptsTotalValue(account) && revalue,
       canReconcile && adjust,
       canSwitchToAmountTracking(account) && { key: "amount", label: t("actions.toAmount"), onSelect: () => dialogs.openAmountSwitch(account) },
       edit,

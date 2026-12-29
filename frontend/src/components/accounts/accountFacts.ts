@@ -8,6 +8,17 @@ export function isCredit(account: AccountItem): boolean {
   return account.type === "credit";
 }
 
+/** "Sesuaikan saldo" corrects a cash balance: not a debt, nor a value that comes from a price. */
+export function hasCashBalance(account: AccountItem): boolean {
+  return !isCredit(account) && account.investment_tracking_mode !== "amount" && account.balance_source !== "valuation";
+}
+
+/** A holding priced per unit takes a new total value only once its units are known. */
+export function acceptsTotalValue(account: AccountItem): boolean {
+  if (account.investment_tracking_mode === "amount") return true;
+  return account.units == null ? !account.instrument_symbol : account.units > 0;
+}
+
 /** What a credit account owes (positive); the API sends it, and a missing value falls back to the balance. */
 export function owedOn(account: AccountItem): number {
   return account.credit_owed ?? Math.max(0, -account.balance);

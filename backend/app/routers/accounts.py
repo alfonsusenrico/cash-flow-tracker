@@ -17,12 +17,13 @@ from app.services.account_roles import (
 )
 from app.services.auth import get_current_user
 from app.services.balance_check import check_balance, record_match
-from app.services.batch_reconcile import BatchAccountReconcile, batch_reconcile_accounts
+from app.services.batch_reconcile import BatchAccountReconcile, batch_reconcile_accounts, ensure_reconcilable
 from app.services.credit_accounts import (
     CREDIT_TYPE, credit_owed, is_credit, over_limit, refuse, validate_credit_fields,
 )
 from app.services import credit_bills
 from app.services.credit_bills import keep_past_due_dates, load_schedules, next_due_summary
+from app.services.holding_valuation import needs_units_for_value, value_account
 from app.services.ledger_mutations import get_locked_ledger_balance, lock_owned_accounts
 from app.services.investment_topups import convert_product_to_amount, initialize_amount_tracking
 from app.services.provenance import system_provenance
@@ -164,42 +165,8 @@ def get_accounts_with_balances(user_id: str, include_archived: bool = False) -> 
         last_price_at = r["last_price_at"].isoformat() if r.get("last_price_at") else None
         ledger_balance = int(r.get("ledger_balance", r.get("balance", 0)))
 
-        # Capital Gain & Balance calculation
-        capital_gain = None
-        capital_gain_pct = None
-        balance = ledger_balance
-
-        # 1. Total Cost Basis calculation
-        total_cost_basis = None
-        if r.get("investment_tracking_mode") == "amount":
-            total_cost_basis = int(r["investment_cost_basis"]) if r.get("investment_cost_basis") is not None else None
-        elif units is not None and units > 0 and avg_buy_price is not None and avg_buy_price > 0:
-            total_cost_basis = int(round(units * avg_buy_price))
-        elif r.get("initial_balance", 0) > 0:
-            total_cost_basis = int(r["initial_balance"])
-        elif avg_buy_price is not None and avg_buy_price > 0:
-            total_cost_basis = avg_buy_price
-
-        # 2. Market value & Capital Gain calculation
-        if r.get("investment_tracking_mode") == "amount":
-            balance = int(last_price) if last_price is not None else ledger_balance
-            if total_cost_basis is not None:
-                capital_gain = balance - total_cost_basis
-                if total_cost_basis > 0:
-                    capital_gain_pct = round(capital_gain / total_cost_basis * 100, 2)
-        elif units is not None and units > 0 and last_price is not None and last_price > 0:
-            market_val = int(round(units * last_price))
-            balance = market_val
-            if total_cost_basis is not None and total_cost_basis > 0:
-                capital_gain = market_val - total_cost_basis
-                capital_gain_pct = round(((market_val - total_cost_basis) / total_cost_basis) * 100, 2)
-        elif r.get("type") == "investment" or r.get("instrument_type") is not None:
-            # Mode B: manual / untracked valuation
-            if last_price is not None and last_price > 0:
-                balance = int(last_price)
-            if total_cost_basis is not None and total_cost_basis > 0 and balance != total_cost_basis:
-                capital_gain = balance - total_cost_basis
-                capital_gain_pct = round(((balance - total_cost_basis) / total_cost_basis) * 100, 2)
+        value = value_account(r, ledger_balance)
+        balance = value.balance
 
         raw_accounts.append({
             "id": str(r["id"]),
@@ -216,15 +183,16 @@ def get_accounts_with_balances(user_id: str, include_archived: bool = False) -> 
             "own_balance": balance,
             "balance": balance,
             "current_balance": balance,
+            "balance_source": value.source,
             "instrument_type": r.get("instrument_type"),
             "instrument_symbol": r.get("instrument_symbol"),
             "units": units,
             "avg_buy_price": avg_buy_price,
             "last_price": last_price,
             "last_price_at": last_price_at,
-            "capital_gain": capital_gain,
-            "capital_gain_pct": capital_gain_pct,
-            "cost_basis": total_cost_basis,
+            "capital_gain": value.gain,
+            "capital_gain_pct": value.gain_percent,
+            "cost_basis": value.cost_basis,
             "investment_tracking_mode": r.get("investment_tracking_mode"),
             "investment_value_estimated": bool(r.get("investment_value_estimated")),
             "color": r.get("color") or "#3b82f6",
@@ -578,27 +546,8 @@ async def create_account(payload: AccountCreate, current_user: dict = Depends(ge
     lp = float(row["last_price"]) if row.get("last_price") is not None else None
     lpa = row["last_price_at"].isoformat() if row.get("last_price_at") else None
 
-    bal = init_b
-    cap_gain = None
-    cap_gain_pct = None
-
-    total_cost = None
-    if u is not None and u > 0 and abp is not None and abp > 0:
-        total_cost = int(round(u * abp))
-    elif init_b > 0:
-        total_cost = init_b
-    elif abp is not None and abp > 0:
-        total_cost = abp
-
-    if u is not None and u > 0 and lp is not None and lp > 0:
-        bal = int(round(u * lp))
-        if total_cost is not None and total_cost > 0:
-            cap_gain = bal - total_cost
-            cap_gain_pct = round(((bal - total_cost) / total_cost) * 100, 2)
-    elif row.get("type") == "investment" or row.get("instrument_type") is not None:
-        if total_cost is not None and total_cost > 0 and bal != total_cost:
-            cap_gain = bal - total_cost
-            cap_gain_pct = round(((bal - total_cost) / total_cost) * 100, 2)
+    value = value_account(row, init_b)
+    bal = value.balance
 
     return {
         "ok": True,
@@ -614,15 +563,16 @@ async def create_account(payload: AccountCreate, current_user: dict = Depends(ge
             "initial_balance": init_b,
             "balance": bal,
             "current_balance": bal,
+            "balance_source": value.source,
             "instrument_type": row.get("instrument_type"),
             "instrument_symbol": row.get("instrument_symbol"),
             "units": u,
             "avg_buy_price": abp,
             "last_price": lp,
             "last_price_at": lpa,
-            "capital_gain": cap_gain,
-            "capital_gain_pct": cap_gain_pct,
-            "cost_basis": total_cost,
+            "capital_gain": value.gain,
+            "capital_gain_pct": value.gain_percent,
+            "cost_basis": value.cost_basis,
             "credit_limit": int(row["credit_limit"]) if row.get("credit_limit") is not None else None,
             "payment_day": row.get("payment_day"),
             "statement_day": row.get("statement_day"),
@@ -899,6 +849,9 @@ def update_account_valuation(
                 accounts = get_accounts_with_balances(user_id)
                 return {"ok": True, "account": next((a for a in accounts if a["id"] == aid), None)}
 
+            if needs_units_for_value(acc):
+                raise api_error(409, ErrorCode.VALUATION_UNITS_REQUIRED)
+
             updates = []
             params = []
             if payload.cost_basis is not None and payload.cost_basis > 0:
@@ -990,12 +943,7 @@ def reconcile_account(
     with db_conn() as conn:
         with conn.cursor() as cur:
             locked = lock_owned_accounts(cur, user_id, [aid])
-            # "Sesuaikan saldo" sets a cash balance; a credit account's owed amount is not one (D8).
-            if is_credit(locked[aid]):
-                raise refuse("credit_account_not_allowed")
-            cur.execute("SELECT investment_tracking_mode FROM accounts WHERE id = %s", (aid,))
-            if cur.fetchone().get("investment_tracking_mode") == "amount":
-                raise api_error(409, ErrorCode.AMOUNT_VALUATION_REQUIRED)
+            ensure_reconcilable(cur, user_id, locked)
             current_balance = get_locked_ledger_balance(cur, user_id, aid)
             diff = payload.actual_balance - current_balance
             tx_type = "income" if diff > 0 else "expense"
