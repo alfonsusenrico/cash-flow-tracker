@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import random
+import re
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -20,7 +21,7 @@ from app.services.notification_application import (
 )
 from app.services.habits import basis_text, habit_applies, habit_label
 from app.services.notification_context import load_context, sanitize_text
-from app.services.notification_evidence import EvidenceError, collect_facts
+from app.services.notification_evidence import EvidenceError, collect_facts, notification_text
 from app.services.notification_mapping import (
     mapping_decision, mark_automatic_mapping, proposal_view, request_confirmation, store_aliases,
     supports_confirmation,
@@ -35,6 +36,7 @@ from app.services.notification_sender import (
 from app.services.notification_source_pocket import (
     accept_source_answer, resolved_facts, source_pocket_gate,
 )
+from app.services.notification_wording import delivers_code
 from app.services.purpose_questions import open_purpose_question, supports_purpose_question
 from app.services.test_sessions import TEST_SESSION_CODE, session_for_post_time
 
@@ -194,6 +196,12 @@ def event_columns(payload: dict) -> tuple[tuple[str, ...], list, Jsonb]:
     return EVENT_FIELDS, values, Jsonb(captured)
 
 
+def loggable_package(payload: dict) -> str:
+    """The client's package name, or `invalid` when it could carry text or line breaks into the log."""
+    package = str(payload.get("package_name") or "")
+    return package if re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+", package) else "invalid"
+
+
 def capture_for_test_session(conn, cur, payload: dict, user_id: str, session: dict) -> tuple[dict, bool, int]:
     """Stores a notification posted during a test session without interpreting or booking it (Sesi uji D3).
 
@@ -202,8 +210,9 @@ def capture_for_test_session(conn, cur, payload: dict, user_id: str, session: di
     """
     ignored = {"payload_hash": payload["payload_hash"], "status": "ignored", "error_code": TEST_SESSION_CODE}
     # Reason codes only: notification text is personal data and never logged.
-    logger.info("Notification captured for a test session package=%s", payload.get("package_name"))
-    if session["data_deleted"]:
+    logger.info("Notification captured for a test session package=%s", loggable_package(payload))
+    # A one-time code is never stored, whatever the session is meant to gather (fix-notification-trust D3).
+    if session["data_deleted"] or delivers_code(notification_text(payload)):
         conn.commit()
         return ignored, False, 0
     fields, values, captured = event_columns(payload)
@@ -239,7 +248,7 @@ def accept_event(payload: dict, user_id: str) -> tuple[dict, bool, int]:
                 return capture_for_test_session(conn, cur, payload, user_id, session)
             if facts.status == "ignored":
                 # Reason codes only: notification text is personal data and never logged.
-                logger.info("Notification ignored package=%s reason=%s", payload.get("package_name"), facts.ignore_reason)
+                logger.info("Notification ignored package=%s reason=%s", loggable_package(payload), facts.ignore_reason)
                 return {"payload_hash": payload["payload_hash"], "status": "ignored"}, False, 0
             mode = "ai" if settings.notification_ai_enabled and facts.institution != "stockbit" else "deterministic"
             status = "queued" if mode == "ai" else "processing"
@@ -736,8 +745,10 @@ async def notification_worker(provider):
                 continue
         except asyncio.CancelledError:
             raise
-        except Exception:
-            logger.warning("Notification worker unavailable; accepted events retain durable recovery state")
+        except Exception as exc:
+            logger.warning(
+                "Notification worker unavailable: %s; accepted events retain durable recovery state", type(exc).__name__,
+            )
         await asyncio.sleep(1)
 
 
