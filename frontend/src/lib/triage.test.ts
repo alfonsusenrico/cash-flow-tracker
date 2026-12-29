@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SuggestionList } from "@/lib/historySuggestions";
-import type { ReviewGroup, ReviewItem, ReviewQueue, SeenTwiceItem } from "@/lib/review";
+import type { HeldNotification, ReviewGroup, ReviewItem, ReviewQueue, SeenTwiceItem } from "@/lib/review";
 import {
   buildTriage,
   folderFromParams,
@@ -170,5 +170,23 @@ describe("Dilewati otomatis", () => {
 
   it("reads an older queue without skipped reports", () => {
     expect(buildTriage(queue()).folders.lewat).toEqual([]);
+  });
+
+  it("lists held notifications as needed, and the ones the server still retries as optional", () => {
+    const held = (id: string, retrying: boolean): HeldNotification => ({
+      event_id: id, state: retrying ? "failed" : "needs_review", retrying, app: "GoPay", at: "2026-11-02T09:00:00Z", text: "Rp45.000",
+      amount: 45_000, direction: null, reason: "settlement_unproven", confirmation: null, mapping_proposal: null, actions: ["dismiss"],
+    });
+    const base = queue();
+    const triage = buildTriage({
+      ...base, counts: { ...base.counts, attention: 6, held: 1, retrying: 1 }, held: [held("ev-held", false), held("ev-retry", true)],
+    });
+    expect(triage.folders.catat.map((item) => item.id)).toEqual(["h:ev-held"]);
+    expect(triage.folders.tunggu.map((item) => item.id)).toEqual(["h:ev-retry"]);
+    expect(triage.counts.apa + triage.counts.jawab + triage.counts.pindah + triage.counts.catat).toBe(triage.attention);
+    expect(folderItems(triage, "semua").map((item) => item.id)).toContain("h:ev-held");
+    expect(folderItems(triage, "semua").map((item) => item.id)).not.toContain("h:ev-retry");
+    expect(folderFromParams("catat", null)).toBe("catat");
+    expect(triageSearch("catat", triage.folders.catat[0])).toBe("?folder=catat");
   });
 });

@@ -47,7 +47,7 @@ function byDueThenName(items: { due: string; name: string; item: TodoItem }[]): 
 
 /**
  * Everything that needs the owner, ranked as D6 orders it: open questions, plans past due, plans due today,
- * awaiting transfers, ambiguous pairs, groups, the automatic-link check, then plans due within two days. Plans
+ * awaiting transfers, ambiguous pairs, held notifications, groups, the automatic-link check, then plans due within two days. Plans
  * arrive sorted by due date. Unpaid credit bills rank with the plans of the same urgency (apply-markas-target D16);
  * choosing one opens Perpindahan into that account with the amount left, and nothing is recorded until saved.
  */
@@ -136,6 +136,16 @@ export function todoItems({
         href: `/review?item=${ambiguous[0].id}#review-ambiguous`,
       }]
     : [];
+  const heldCount = queue?.counts.held ?? 0;
+  const heldItems: TodoItem[] = heldCount
+    ? [{
+        key: "held",
+        icon: "help",
+        title: t("home.heldNotifications", { count: heldCount }),
+        meta: t("home.notRecordedYet"),
+        href: "/review?folder=catat",
+      }]
+    : [];
   const groups: TodoItem[] = (queue?.groups ?? [])
     .filter((group) => group.needs_review_count > 0)
     .map((group) => {
@@ -171,7 +181,7 @@ export function todoItems({
       href: "/goals",
     }),
   );
-  return [...questions, ...overdue, ...dueToday, ...awaitingItems, ...ambiguousItems, ...groups, ...autoLinkItems, ...upcoming];
+  return [...questions, ...overdue, ...dueToday, ...awaitingItems, ...ambiguousItems, ...heldItems, ...groups, ...autoLinkItems, ...upcoming];
 }
 
 /** The rows Beranda shows: the first three of the ranking. */

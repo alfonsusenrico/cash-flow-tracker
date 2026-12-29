@@ -27,6 +27,7 @@ import {
   reviewErrorMessage,
   type AmbiguousItem,
   type CompletionCandidate,
+  type HeldNotification,
   type LearnedAccountLink,
   type PurposeQuestionEntry,
   type ReviewItem,
@@ -54,6 +55,7 @@ import { HEADING_ID, ItemBody, ItemHeadRow, StatusLine, type Failure } from "./I
 import { TriageList, TriageRail } from "./TriageList";
 import { folderName, itemTitle, kindName, useTriageWords } from "./copy";
 import { groupParts, type GroupActionRequest } from "./items/GroupItem";
+import { heldParts, type HeldRequest } from "./items/HeldItem";
 import { ambiguousParts, awaitingParts, type TopupOptions } from "./items/MovementItems";
 import { questionParts, type PurposeAnswerBody } from "./items/QuestionItem";
 import { seenTwiceParts } from "./items/SeenTwiceItem";
@@ -103,7 +105,7 @@ function insideItemDialog(): boolean {
 }
 
 function everyItemOf(triage: Triage): TriageItem[] {
-  return [...folderItems(triage, "semua"), ...triage.folders.otomatis, ...triage.folders.saran, ...triage.folders.dua, ...triage.folders.lewat];
+  return [...folderItems(triage, "semua"), ...triage.folders.otomatis, ...triage.folders.saran, ...triage.folders.dua, ...triage.folders.lewat, ...triage.folders.tunggu];
 }
 
 function questionItem(entry: PurposeQuestionEntry): TriageItem {
@@ -131,6 +133,7 @@ interface ItemHandlers {
   acknowledgeSeenTwice: (item: TriageItem) => (entry: SeenTwiceItem) => Promise<SaveResult>;
   recordSeenTwice: (item: TriageItem) => (entry: SeenTwiceItem) => Promise<SaveResult>;
   decide: (item: TriageItem) => (request: SuggestionDecisionRequest) => Promise<SaveResult>;
+  answerHeld: (item: TriageItem) => (entry: HeldNotification, request: HeldRequest) => Promise<SaveResult>;
 }
 
 /** The selected item's body: its kind's parts in the one item pattern (D7, D9). */
@@ -157,6 +160,8 @@ function ItemContent({ item, ctx, status, handlers }: { item: TriageItem; ctx: I
         return suggestionParts(item.group, ctx, handlers.decide(item));
       case "seen_twice":
         return seenTwiceParts(item.item, ctx, handlers.acknowledgeSeenTwice(item), handlers.recordSeenTwice(item));
+      case "held":
+        return heldParts(item.item, ctx, { accounts: handlers.accounts, categories: handlers.categories, onAnswer: handlers.answerHeld(item) });
     }
   })();
   return <ItemBody parts={parts} status={status} />;
@@ -662,6 +667,13 @@ export function TriageInbox() {
       return { message, batches };
     });
 
+  // The companion's own endpoints answer a held notification, so both see one result (fix-notification-trust D10).
+  const answerHeld = (item: TriageItem) => (entry: HeldNotification, request: HeldRequest) =>
+    act(item, async () => {
+      await api.post(`/ingest/notifications/${entry.event_id}/${request.path}`, request.body);
+      return { message: t(`review.toast.held.${request.path}`), batches: [] };
+    });
+
   // --- Keys (redesign-review-triage D8, apply-markas-tinjau D16) --------------------------------
   const inList = () => Boolean(listRef.current?.contains(document.activeElement));
   useShortcut("j", () => {
@@ -753,6 +765,7 @@ export function TriageInbox() {
     acknowledgeSeenTwice,
     recordSeenTwice,
     decide,
+    answerHeld,
   };
 
   const checkAutomatic = () => {

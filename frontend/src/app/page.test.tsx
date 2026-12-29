@@ -542,6 +542,16 @@ describe("Perlu tindakan", () => {
     expect(dialog.style.getPropertyValue("--dw")).toBe("560px");
   });
 
+  it("names held notifications, which have no transaction to open", async () => {
+    plans = [];
+    reviewQueue = { ...queue, counts: { ...queue.counts, attention: 2, held: 2, retrying: 1 }, questions: [], groups: [], awaiting: [] } as typeof queue;
+    await beranda();
+    const section = region("Perlu tindakan");
+    await waitFor(() => expect(rowTexts(section)).toEqual(["2 notifikasi belum dicatatLihat alasannya dan pilih tindakan"]));
+    expect(within(section).getByRole("link", { name: /^2 notifikasi belum dicatat/ })).toHaveAttribute("href", "/review?folder=catat");
+    expect(within(section).getByRole("link", { name: "Buka Tinjau · 2" })).toBeInTheDocument();
+  });
+
   it("says nothing waits in one line, with Buka Tinjau without a count", async () => {
     plans = [];
     reviewQueue = { ...queue, counts: { ...queue.counts, attention: 0 }, questions: [], groups: [], awaiting: [] };
