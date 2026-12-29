@@ -23,5 +23,5 @@
   - Evidence: counts in `verification.md`.
 - [x] 3.2 Check both flows in Brave at 390 and 1440 px, light and dark, with axe-core against the base revision.
   - Evidence: results in `verification.md`.
-- [ ] 3.3 Owner acceptance, then archive.
+- [x] 3.3 Owner acceptance, then archive.
   - Evidence: the owner's acceptance, recorded with its date.
