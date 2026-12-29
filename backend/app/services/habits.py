@@ -6,7 +6,7 @@ payment is recorded without a question, and otherwise which suggestion comes fir
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from app.i18n import t
@@ -15,11 +15,15 @@ from app.i18n import t
 # 90% of their weight agrees on one category and pillar.
 MIN_SUPPORT = 3
 MIN_AGREEMENT = 0.9
-# A payment belongs to a habit when its amount is within ±25% of a labelled one, measured as a ratio
-# so that Rp 40.000 against Rp 50.000 and Rp 400.000 against Rp 500.000 are equally close (design D3).
+# An amount is near a labelled one within ±25%, measured as a ratio so that Rp 40.000 against Rp 50.000
+# and Rp 400.000 against Rp 500.000 are equally close. Near labels decide before the rest of the key.
 AMOUNT_RATIO_NUMERATOR, AMOUNT_RATIO_DENOMINATOR = 5, 4
+# Labels of any amount record up to twice the largest confirmed one (ask-less-and-keep-names D1).
+AMOUNT_LIMIT_FACTOR = 2
 # Only the latest labelled payments of a key count, so a changed habit is learned (design D5).
 EVIDENCE_WINDOW = 10
+# Labels read per key, so that near amounts are still found among many other ones.
+LABEL_READ_LIMIT = 200
 ANSWER_WEIGHT = 1
 # An owner correction overrides a recorded value, so it counts double (design D4).
 CORRECTION_WEIGHT = 2
@@ -60,7 +64,19 @@ class HabitDecision:
     support: int
     agreeing: int
     agreement: float
+    # The labels agree by the required share, whether or not there are enough of them yet.
+    agrees: bool
     auto: bool
+    # The largest confirmed amount of the leading classification.
+    largest_amount: int
+
+    @property
+    def amount_limit(self) -> int:
+        return AMOUNT_LIMIT_FACTOR * self.largest_amount
+
+    @property
+    def classification(self) -> tuple[str, str | None]:
+        return (self.category_id, self.kakeibo)
 
     def basis(self) -> dict:
         """What is stored with a habit-recorded payment and shown as its explanation."""
@@ -101,6 +117,30 @@ def latest_labels(labels: list[Label], *, window: int = EVIDENCE_WINDOW) -> list
     return ordered[:window]
 
 
+def settled_text(labels: list[Label], field: str) -> str | None:
+    """The wording the labels agree on by the same share as a category, else None (ask-less-and-keep-names D3).
+
+    A name that was right once is not repeated on another payment.
+    """
+    weights: dict[str, int] = {}
+    newest: dict[str, str] = {}
+    for label in sorted(labels, key=lambda item: item.created_at, reverse=True):
+        wording = " ".join((getattr(label, field) or "").split())
+        weights[wording.casefold()] = weights.get(wording.casefold(), 0) + label.weight
+        newest.setdefault(wording.casefold(), wording)
+    if not weights:
+        return None
+    leading = max(weights, key=weights.__getitem__)
+    if not leading or not reaches_agreement(weights[leading], sum(weights.values())):
+        return None
+    return newest[leading]
+
+
+def reaches_agreement(part: int, whole: int) -> bool:
+    # Integer comparison: 9 of 10 must pass exactly at the threshold.
+    return 10 * part >= round(10 * MIN_AGREEMENT) * whole
+
+
 def decide(
     labels: list[Label], *, weekday: int | None, hour: int | None, auto_enabled: bool,
     window: int = EVIDENCE_WINDOW,
@@ -108,7 +148,7 @@ def decide(
     """The habit of a key from its owner labels, or None without any label.
 
     Agreement is the weight of the leading category and pillar over the total weight. Time of day and
-    weekday never change the agreement; they only break ties and pick the wording of the leading label.
+    weekday never change the agreement; they only break ties.
     """
     evidence = latest_labels(labels, window=window)
     if not evidence:
@@ -124,15 +164,39 @@ def decide(
     leading = max(groups.values(), key=rank)
     total_weight = sum(item.weight for item in evidence)
     leading_weight = sum(item.weight for item in leading)
-    # Integer comparison: 9 of 10 must pass exactly at the threshold.
-    agrees = 10 * leading_weight >= round(10 * MIN_AGREEMENT) * total_weight
-    wording = max(leading, key=lambda item: (time_fit(item, weekday, hour), item.created_at))
     support = len(evidence)
+    category_id, kakeibo = leading[0].classification
+    agrees = reaches_agreement(leading_weight, total_weight)
     return HabitDecision(
-        category_id=wording.category_id, kakeibo=wording.kakeibo, name=wording.name, merchant=wording.merchant,
-        support=support, agreeing=len(leading), agreement=leading_weight / total_weight,
+        category_id=category_id, kakeibo=kakeibo, name=settled_text(leading, "name"),
+        merchant=settled_text(leading, "merchant"), support=support, agreeing=len(leading),
+        agreement=leading_weight / total_weight, agrees=agrees,
         auto=auto_enabled and support >= MIN_SUPPORT and agrees,
+        largest_amount=max(item.amount for item in leading),
     )
+
+
+def decide_for_amount(
+    labels: list[Label], amount: int, *, weekday: int | None, hour: int | None, auto_enabled: bool,
+    window: int = EVIDENCE_WINDOW,
+) -> HabitDecision | None:
+    """The habit for one payment: near amounts first, then the key's labels of any amount (D1).
+
+    A near label that contradicts the key keeps the question, because it is the closer example.
+    """
+    options = {"weekday": weekday, "hour": hour, "auto_enabled": auto_enabled, "window": window}
+    near_labels = [label for label in labels if within_band(amount, label.amount)]
+    near = decide(near_labels, **options)
+    if near is not None and near.auto:
+        return near
+    overall = decide(labels, **options)
+    if overall is None:
+        return None
+    if any(label.classification != overall.classification for label in latest_labels(near_labels, window=window)):
+        return near
+    if amount > overall.amount_limit:
+        return replace(overall, auto=False)
+    return overall
 
 
 # --- Evidence and evaluation ------------------------------------------------------------------
@@ -157,8 +221,8 @@ def trusted_label_sql(alias: str = "f") -> str:
         ELSE FALSE END"""
 
 
-def load_labels(cur, user_id: str, *, institution: str, signature: str, account_id: str, amount: int) -> list[Label]:
-    """The owner's latest labels of a habit key, at most the evidence window, newest first.
+def load_labels(cur, user_id: str, *, institution: str, signature: str, account_id: str) -> list[Label]:
+    """The owner's latest labels of a habit key at any amount, newest first.
 
     Every feedback row of a transaction is read so that its latest one decides; a later row that is not an
     owner label (an accepted history suggestion, an unclassified answer) leaves the transaction out.
@@ -189,15 +253,12 @@ def load_labels(cur, user_id: str, *, institution: str, signature: str, account_
              ON f.kind = 'purpose_answer' AND answered.user_id = f.user_id AND answered.id = f.event_id
         WHERE f.kind = ANY(%(kinds)s) AND f.after_type = 'expense' AND f.account_id = %(account_id)s
           AND f.text_signature = %(signature)s AND f.institution = %(institution)s
-          AND %(denominator)s::bigint * f.amount <= %(numerator)s::bigint * %(amount)s::bigint
-          AND %(denominator)s::bigint * %(amount)s::bigint <= %(numerator)s::bigint * f.amount
           AND {trusted_label_sql()}
         ORDER BY f.created_at DESC, f.id DESC
-        LIMIT %(window)s
+        LIMIT %(limit)s
         """,
         {"user_id": user_id, "account_id": account_id, "signature": signature, "institution": institution,
-         "kinds": list(EVIDENCE_KINDS), "amount": amount,
-         "numerator": AMOUNT_RATIO_NUMERATOR, "denominator": AMOUNT_RATIO_DENOMINATOR, "window": EVIDENCE_WINDOW},
+         "kinds": list(EVIDENCE_KINDS), "limit": LABEL_READ_LIMIT},
     )
     return [Label(
         transaction_id=str(row["transaction_id"]), kind=row["kind"], category_id=str(row["after_category_id"]),
@@ -242,9 +303,10 @@ def evaluate_habit(cur, user_id: str, facts, context: dict) -> dict | None:
         return None
     key = context["_classification_key"]
     labels = load_labels(cur, user_id, institution=key["institution"], signature=key["text_signature"],
-                         account_id=str(account["id"]), amount=facts.amount)
+                         account_id=str(account["id"]))
     weekday, hour = local_time_features(facts.timestamp)
-    decision = decide(labels, weekday=weekday, hour=hour, auto_enabled=settings.habit_auto_record_enabled)
+    decision = decide_for_amount(labels, facts.amount, weekday=weekday, hour=hour,
+                                 auto_enabled=settings.habit_auto_record_enabled)
     if decision is None:
         return None
     return {"decision": decision, "account_id": str(account["id"])}

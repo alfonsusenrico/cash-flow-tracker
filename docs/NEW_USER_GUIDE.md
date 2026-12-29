@@ -352,8 +352,10 @@ On the phone, account, pocket and sender questions arrive at once. "What was thi
 reminder, at 20.00 by default; you can change it or turn it off in the phone's settings.
 
 Answer the same kind of payment the same way several times and it becomes a habit: the app suggests that answer
-first and, when automatic recording is on for your server, records it for you. **Settings → Habits** shows what was
-learned and how far along each habit is.
+first and, when automatic recording is on for your server, records it for you. After three
+matching answers that covers any amount up to twice the largest one you answered. What you type is saved word for
+word, and a payment recorded for you gets a name of yours only when you always use the same one. **Settings → Habits**
+shows what was learned, the name it saves, the amount it goes up to and how far along each habit is.
 
 ### One sentence
 

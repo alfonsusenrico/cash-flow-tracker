@@ -186,18 +186,17 @@ def purpose_result(description):
 PURPOSE_CONTEXT = {"categories": [{"id": CATEGORY, "kind": "expense"}], "offset_categories": []}
 
 
-@pytest.mark.parametrize("placeholder", ["Payment", "Spending", "Transaction"])
-def test_english_purpose_answer_rejects_a_placeholder(placeholder):
-    with pytest.raises(InvalidNormalization) as error:
-        validate_normalization(purpose_result(placeholder), PURPOSE_CONTEXT, "expense", output_language="en")
-    assert str(error.value) == "generic_description"
-    checked = validate_normalization(purpose_result("Futsal court rental"), PURPOSE_CONTEXT, "expense", output_language="en")
-    assert checked["name"] == "Futsal court rental"
+@pytest.mark.parametrize("typed,merchant", [
+    ("sewa di ARENA  futsal", "Arena Futsal"), ("sewa lapangan", None), ("sewa arena", None),
+])
+def test_a_typed_answer_keeps_its_words_and_only_a_typed_merchant(typed, merchant):
+    checked = validate_normalization(purpose_result("Payment"), PURPOSE_CONTEXT, "expense", raw_text=typed)
+    assert (checked["name"], checked["merchant"], checked["category_id"]) == (typed, merchant, CATEGORY)
 
 
-def test_indonesian_purpose_validation_is_unchanged():
-    checked = validate_normalization(purpose_result("Pembayaran"), PURPOSE_CONTEXT, "expense", output_language="id")
-    assert checked["name"] == "Pembayaran"
+def test_a_typed_answer_with_an_unknown_category_is_refused():
+    with pytest.raises(InvalidNormalization):
+        validate_normalization(purpose_result("x"), {"categories": [], "offset_categories": []}, "expense", raw_text="x")
 
 
 @pytest.mark.parametrize("language,expected", [("en", "Pembayaran QRIS"), ("id", "Payment")])

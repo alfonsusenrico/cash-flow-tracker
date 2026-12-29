@@ -105,7 +105,7 @@ def test_purpose_answer_keeps_outbound_redaction_and_restores_domain_locally(cli
     assert "rakapurnama" not in json.dumps(seen_contexts[0]).lower()
 
     tx = tx_for(recorded["event_id"])
-    assert tx["name"] == "Renew domain rakapurnama.example"
+    assert tx["name"] == "renew domain rakapurnama.example"
     assert tx["merchant"] == "rakapurnama.example"
     assert "[SELF]" not in tx["name"]
 

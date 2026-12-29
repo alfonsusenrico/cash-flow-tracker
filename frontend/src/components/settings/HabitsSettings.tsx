@@ -74,7 +74,18 @@ export function HabitsSettings() {
                           <ListRow
                             layout="stacked"
                             title={`${habit.label} · ${habit.account.name ?? t("accountFallback")}`}
-                            meta={meta}
+                            meta={
+                              <>
+                                {meta}
+                                {habit.name && ` · ${t("savedAs", { name: habit.name })}`}
+                                {habit.state === "ready" && habit.amount_limit !== null && (
+                                  <>
+                                    {" · "}
+                                    {t.rich("upTo", { amount: () => <MaskedMoney text={money(habit.amount_limit ?? 0)} /> })}
+                                  </>
+                                )}
+                              </>
+                            }
                             actions={<StatusWord state={habit.state} confirmations={habit.confirmations} needed={needed} autoOn={data.auto_record.habits} />}
                           />
                         </li>

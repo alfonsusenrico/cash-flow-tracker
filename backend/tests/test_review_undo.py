@@ -720,11 +720,11 @@ def test_undone_correction_restores_the_earlier_label_and_redo_counts_once(clien
         with db_conn() as conn:
             with conn.cursor() as cur:
                 labels = load_labels(cur, owner["user_id"], institution="bca", signature=stored["text_signature"],
-                                     account_id=owner["bca"], amount=int(tx(row_id)["amount"]))
+                                     account_id=owner["bca"])
                 ranked = rank_suggestions(cur, owner["user_id"], direction="expense", signature=stored["text_signature"],
                                           account_id=owner["bca"], amount=int(tx(row_id)["amount"]),
                                           moment=tx(row_id)["date"], current=None, repayment_note=None,
-                                          language="id")
+                                          language="id", neutral_name="Pengeluaran Groceries")
         own = [(label.transaction_id, label.kind, label.category_id) for label in labels if label.transaction_id == row_id]
         return own, [item["category_id"] for item in ranked]
 

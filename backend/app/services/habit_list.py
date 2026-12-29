@@ -14,7 +14,9 @@ from typing import Any
 
 from app.core.config import settings
 from app.i18n import account_language, t
-from app.services.habits import EVIDENCE_KINDS, MIN_AGREEMENT, MIN_SUPPORT, Label, decide, trusted_label_sql, within_band
+from app.services.habits import (
+    EVIDENCE_KINDS, MIN_AGREEMENT, MIN_SUPPORT, HabitDecision, Label, decide, trusted_label_sql, within_band,
+)
 from app.services.merchant_memory import live_feedback_sql
 from app.services.notification_resolution import INSTITUTION_LABELS
 from app.services.system_categories import reportable_key_sql
@@ -66,39 +68,61 @@ def _habit_rows(cur, user_id: str) -> list[dict]:
     return cur.fetchall()
 
 
+def _label(row: dict) -> Label:
+    return Label(
+        transaction_id=str(row["transaction_id"]), kind=row["kind"], category_id=str(row["after_category_id"]),
+        kakeibo=row["after_kakeibo_type"], name=row["after_notes"], merchant=row["after_merchant"],
+        amount=int(row["amount"]), weekday=row["local_weekday"], hour=row["local_hour"], created_at=row["created_at"],
+    )
+
+
+def _decide(rows: list[dict]) -> HabitDecision:
+    return decide([_label(row) for row in rows], weekday=None, hour=None, auto_enabled=True)
+
+
+def _groups(key_rows: list[dict]) -> list[tuple[list[dict], HabitDecision, bool]]:
+    """What a key's labels taught, as (rows, decision, whether it holds for any amount up to its limit).
+
+    Agreeing labels are one habit whatever their amounts. Otherwise each amount band stands on its own, as it
+    does when a payment is decided (ask-less-and-keep-names D1, D5).
+    """
+    overall = _decide(key_rows)
+    if overall.agrees:
+        return [(key_rows, overall, True)]
+    groups = []
+    remaining = key_rows  # newest first
+    while remaining:
+        anchor = int(remaining[0]["amount"])
+        band = [row for row in remaining if within_band(int(row["amount"]), anchor)]
+        remaining = [row for row in remaining if not within_band(int(row["amount"]), anchor)]
+        groups.append((band, _decide(band), False))
+    return groups
+
+
 def _habits(user_id: str, rows: list[dict], language: str) -> list[dict[str, Any]]:
     by_key: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
     for row in rows:
         by_key[(str(row["account_id"]), row["institution"], row["text_signature"])].append(row)
     entries = []
     for (account_id, institution, signature), key_rows in by_key.items():
-        remaining = list(key_rows)  # newest first
-        while remaining:
-            anchor = remaining[0]
-            band = [row for row in remaining if within_band(int(row["amount"]), int(anchor["amount"]))]
-            remaining = [row for row in remaining if row not in band]
-            labels = [Label(
-                transaction_id=str(row["transaction_id"]), kind=row["kind"], category_id=str(row["after_category_id"]),
-                kakeibo=row["after_kakeibo_type"], name=row["after_notes"], merchant=row["after_merchant"],
-                amount=int(row["amount"]), weekday=row["local_weekday"], hour=row["local_hour"], created_at=row["created_at"],
-            ) for row in band]
-            decision = decide(labels, weekday=None, hour=None, auto_enabled=True)
-            if decision is None:
-                continue
-            category_name = next(row["category_name"] for row in band if str(row["after_category_id"]) == decision.category_id)
-            institution_name = INSTITUTION_LABELS.get(institution, institution)
+        institution_name = INSTITUTION_LABELS.get(institution, institution)
+        for group, decision, any_amount in _groups(key_rows):
+            anchor = group[0]
+            category_name = next(row["category_name"] for row in group if str(row["after_category_id"]) == decision.category_id)
             entries.append({
                 "key": "h_" + _key(user_id, account_id, institution, signature, str(anchor["transaction_id"])),
                 "label": decision.merchant or t(language, "labels.fallback.unnamed_merchant", institution=institution_name),
+                "name": decision.name,
                 "account": {"id": account_id, "name": anchor["account_name"]},
                 "category": {"id": decision.category_id, "name": category_name},
                 "kakeibo": decision.kakeibo,
                 "amount_anchor": int(anchor["amount"]),
+                "amount_limit": decision.amount_limit if any_amount else None,
                 "confirmations": decision.support,
                 "agreeing": decision.agreeing,
                 "agreement": round(decision.agreement, 4),
                 "state": _state(decision.support, decision.auto),
-                "last_confirmed_at": max(row["created_at"] for row in band).isoformat(),
+                "last_confirmed_at": max(row["created_at"] for row in group).isoformat(),
             })
     return entries
 
