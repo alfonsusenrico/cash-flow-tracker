@@ -23,5 +23,5 @@
 
 ## Phase 3: Verification and delivery
 - [x] 3.1 Run the full backend suite, `openspec validate --all --strict`, `docker compose config`, the backup round trip and `git diff --check`; rehearse two deploys and a rollback on disposable containers. Record the results in `verification.md`.
-- [ ] 3.2 After the owner accepts the result, archive this change, push the branch and report it.
+- [x] 3.2 After the owner accepts the result, archive this change, push the branch and report it.
 - Expected Result: a verified branch ready for owner review.
