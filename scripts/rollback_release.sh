@@ -89,6 +89,11 @@ for path in /healthz /api/health; do
     "http://${web_address}${path}" >/dev/null || not_healthy "http://${web_address}${path} did not answer."
 done
 
+# The healthchecks above never query the database, so a release with an outdated password passes them.
+compose exec -T api python -c \
+  "import os, psycopg; psycopg.connect(os.environ['DATABASE_URL'], connect_timeout=10).execute('SELECT 1 FROM users LIMIT 1')" \
+  </dev/null || not_healthy "its API cannot read the database."
+
 # C. Promote only a healthy release
 python3 "$storage" promote --environment-root "$environment_root" --release-sha "$release_sha"
 echo "✅ Rolled back to release ${release_sha}. The next push to main deploys the newest commit again."

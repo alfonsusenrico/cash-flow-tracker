@@ -24,6 +24,7 @@ case " $* " in
     for last; do :; done
     grep -Fxq "$last" "$SIM_HOST_IMAGES" || { echo "Error: No such image: $last" >&2; exit 1; } ;;
   *" up "*) exit "${SIM_UP_STATUS:-0}" ;;
+  *" exec -T api "*) exit "${SIM_DATABASE_STATUS:-0}" ;;
   *" port web 80 "*) echo 127.0.0.1:8090 ;;
 esac
 """
@@ -167,6 +168,7 @@ def test_a_missing_image_is_refused(host, service):
 
 @pytest.mark.parametrize("simulation", [
     {"SIM_UP_STATUS": "1"}, {"SIM_FAILING_PATH": "/healthz"}, {"SIM_FAILING_PATH": "/api/health"},
+    {"SIM_DATABASE_STATUS": "1"},
 ])
 def test_an_unhealthy_target_is_not_promoted_and_names_the_way_back(host, simulation):
     completed = host.rollback(**simulation)
