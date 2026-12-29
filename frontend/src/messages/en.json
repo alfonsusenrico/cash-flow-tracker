@@ -116,6 +116,12 @@
   "shell": {
     "metadataDescription": "Everyday money notes: what went out, what is safe to spend, and what needs an answer.",
     "skipToContent": "Skip to content",
+    "connection": {
+      "unreachable": "The server cannot be reached",
+      "opensByItself": "The page opens by itself once the connection is back.",
+      "checking": "Checking…",
+      "checkingAgain": "The server cannot be reached. Checking again…"
+    },
     "searchTransactions": "Search transactions",
     "searchPlaceholder": "Search or jump to…",
     "openCommandPalette": "Open command palette",

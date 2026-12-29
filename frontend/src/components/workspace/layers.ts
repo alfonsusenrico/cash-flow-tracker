@@ -137,6 +137,45 @@ export function closeEnclosingDialog(element: Element) {
   syncDialog(element.closest("dialog"), false);
 }
 
+/**
+ * Open modal dialogs, the topmost last. A modal dialog makes everything outside its own subtree inert, so a layer
+ * that must stay usable over any dialog (the toast) has to live inside the topmost one.
+ */
+const openDialogs: HTMLDialogElement[] = [];
+const dialogListeners = new Set<() => void>();
+
+export function topOpenDialog(): HTMLDialogElement | null {
+  return openDialogs[openDialogs.length - 1] ?? null;
+}
+
+/** Calls the listener at once whenever a modal dialog opens or closes; returns the unsubscribe. */
+export function onOpenDialogsChange(listener: () => void): () => void {
+  dialogListeners.add(listener);
+  return () => void dialogListeners.delete(listener);
+}
+
+function trackDialog(dialog: HTMLDialogElement) {
+  if (openDialogs.includes(dialog)) return;
+  openDialogs.push(dialog);
+  dialog.addEventListener("close", releaseIfClosed);
+  dialogListeners.forEach((listener) => listener());
+}
+
+/** Takes a dialog that closed, or is about to leave the document, out of the open ones. */
+export function releaseDialog(dialog: HTMLDialogElement | null) {
+  const index = dialog ? openDialogs.indexOf(dialog) : -1;
+  if (!dialog || index < 0) return;
+  openDialogs.splice(index, 1);
+  dialog.removeEventListener("close", releaseIfClosed);
+  dialogListeners.forEach((listener) => listener());
+}
+
+/** The browser can close a dialog itself (a second Escape). The event is queued, so the dialog may be open again. */
+function releaseIfClosed(event: Event) {
+  const dialog = event.currentTarget as HTMLDialogElement;
+  if (!dialog.hasAttribute("open")) releaseDialog(dialog);
+}
+
 /** Opens a native <dialog> modally where supported; jsdom lacks showModal, so it falls back to `open`. */
 export function syncDialog(dialog: HTMLDialogElement | null, open: boolean) {
   if (!dialog) return;
@@ -148,6 +187,8 @@ export function syncDialog(dialog: HTMLDialogElement | null, open: boolean) {
     if (typeof dialog.close === "function") dialog.close();
     else dialog.removeAttribute("open");
   }
+  if (open) trackDialog(dialog);
+  else releaseDialog(dialog);
 }
 
 /**

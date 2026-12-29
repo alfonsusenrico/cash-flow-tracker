@@ -85,7 +85,7 @@ export function ProfileSettings() {
           save.mutate({ name: name.trim(), name_aliases: nameAliases });
         }}
       >
-        {isError && <SettingsAlert>{t("loadFailed")}</SettingsAlert>}
+        {isError && !data && <SettingsAlert>{t("loadFailed")}</SettingsAlert>}
         {error && <SettingsAlert>{error}</SettingsAlert>}
         <div className="form-grid">
           <Field id="settings-username" label={t("username")}>

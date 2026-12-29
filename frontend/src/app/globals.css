@@ -692,17 +692,26 @@ dialog.shell-dialog::backdrop { background: var(--scrim); animation: ws-fade var
 .ws-seg button:hover { background: var(--surface-2); color: var(--text); }
 .ws-seg button[aria-pressed="true"], .ws-seg button[aria-checked="true"] { background: var(--window); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
 
-/* Toast */
-.ws-toast {
+/* Toast. The layer is a manual popover, so it also resets the browser's popover box. */
+.toast-layer {
   position: fixed;
-  left: 50%;
-  bottom: 32px;
+  inset: auto 0 calc(32px + var(--toast-lift, 0px));
   z-index: 90;
+  width: max-content;
+  max-width: min(calc(100vw - 32px), 720px);
+  height: auto;
+  margin: 0 auto;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.ws-toast {
   display: flex;
   align-items: center;
   gap: var(--sp-16);
   min-height: 48px;
-  max-width: calc(100vw - 32px);
   padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-16);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
@@ -710,10 +719,18 @@ dialog.shell-dialog::backdrop { background: var(--scrim); animation: ws-fade var
   color: var(--text);
   box-shadow: var(--shadow-float);
   font-size: var(--fs-14);
-  transform: translateX(-50%);
 }
+/* Over a dialog the exact place is computed (toastPlacement.ts); this is the lowest it may sit. */
+dialog > .toast-layer { bottom: calc(var(--sp-16) + env(safe-area-inset-bottom, 0px)); }
 .ws-toast button { min-height: 32px; padding: 0 var(--sp-12); border-radius: var(--r-control); background: transparent; color: var(--accent-fg); font-weight: 500; transition: background-color var(--t-state); }
 .ws-toast button:hover { background: var(--surface); }
+
+/* The session check is failing (web-session-continuity): one line where toasts appear, which a toast rises above. */
+.conn-notice { position: fixed; right: 0; bottom: 32px; left: 0; z-index: 20; width: max-content; max-width: calc(100vw - 32px); margin: 0 auto; pointer-events: none; }
+.conn-notice p { padding: var(--sp-8) var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--dialog); color: var(--muted); font-size: var(--fs-12); line-height: 16px; }
+:root:has(.conn-notice > p) { --toast-lift: calc(var(--sp-48) + var(--sp-8)); }
+.conn-failure { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-24); min-height: 100vh; padding: var(--sp-24); background: var(--canvas); text-align: center; }
+.conn-failure p { margin-top: var(--sp-8); }
 
 /* Dialogs (native <dialog>) */
 
@@ -956,7 +973,11 @@ html:has(.day-h) { scroll-padding-top: calc(var(--topbar-h) + 40px + var(--sp-16
 /* Page parts on phones; the shell's own phone rules are in the Shell block. */
 @media (max-width: 767px) {
   /* 16 px above the tab bar (D11). */
-  .ws-toast { bottom: calc(var(--tabbar-h) + var(--sp-16) + env(safe-area-inset-bottom, 0px)); }
+  body > .toast-layer { bottom: calc(var(--tabbar-h) + var(--sp-16) + var(--toast-lift, 0px) + env(safe-area-inset-bottom, 0px)); }
+  /* A strip on top of the tab bar, so it hides as little of a field above it as possible. */
+  .conn-notice { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; }
+  .conn-notice p { padding: var(--sp-4) var(--sp-16); border-width: 1px 0 0; border-radius: 0; background: var(--surface); text-align: center; }
+  :root:has(.conn-notice > p) { --toast-lift: var(--sp-24); scroll-padding-bottom: calc(var(--tabbar-h) + var(--sp-48)); }
 }
 
 /* ======================================================================
@@ -1101,8 +1122,9 @@ html:has(.day-h) { scroll-padding-top: calc(var(--topbar-h) + 40px + var(--sp-16
 @keyframes ws-fade { from { opacity: 0; } }
 @keyframes ws-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes ws-sheet-up { from { opacity: 0; transform: translateY(24px); } }
-@keyframes ws-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
-.ws-toast { animation: ws-toast-in var(--t-layer) both; }
+.ws-toast { animation: ws-rise var(--t-layer) both; }
+/* A toast that moved with a dialog is already on screen, so it does not enter again. */
+.toast-layer[aria-live="off"] > .ws-toast { animation: none; }
 
 /* Reduced motion: no animation and no transition anywhere (SPEC §10). */
 @media (prefers-reduced-motion: reduce) {

@@ -125,7 +125,7 @@ export function BudgetSettings() {
           });
         }}
       >
-        {isError && <SettingsAlert>{t("loadFailed")}</SettingsAlert>}
+        {isError && !data && <SettingsAlert>{t("loadFailed")}</SettingsAlert>}
         {error && <SettingsAlert>{error}</SettingsAlert>}
         <Field id="settings-region" label={regionText("label")} hint={regionText("hint")}>
           {(field) => (

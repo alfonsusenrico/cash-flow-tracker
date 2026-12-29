@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { parseRegion, DEFAULT_REGION } from "@/i18n/language";
 import { TestSessionBanner } from "@/components/settings/TestSessionBanner";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { setCurrencyConfig, fmtMoney as globalFmtMoney, convertAmount as globalConvertAmount } from "@/lib/utils";
 import { createFormat, RegionProvider } from "@/lib/format";
 import { configureApiRegion } from "@/lib/i18n/runtime";
@@ -38,6 +38,8 @@ import { TopBar } from "@/components/workspace/TopBar";
 import { PhoneHeader, PhoneTabBar } from "@/components/workspace/PhoneNav";
 import { ShortcutProvider, useShortcut, useShortcuts } from "@/components/workspace/shortcuts";
 import { ToastProvider } from "@/components/workspace/overlays";
+import { ConnectionFailure, ConnectionNotice } from "./Connection";
+import { useSession } from "./useSession";
 import type { CaptureRequest } from "@/components/capture/types";
 
 // Loaded on first open and prefetched when the browser is idle, so the shell's first load stays small (D11).
@@ -317,10 +319,7 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
 
   useShortcut("n", openExpenseCapture);
 
-  const { data: userData, error: userError, isLoading: userLoading } = useQuery<{ ok: boolean; user: any }>({
-    queryKey: queryKeys.auth.me,
-    queryFn: () => api.get("/auth/me"),
-  });
+  const { user, state: sessionState, signedOut, accountChanged, connectionLost, retry: retrySession } = useSession();
 
   const { data: ratesData } = useQuery<{ ok: boolean; usdidr: number }>({
     queryKey: queryKeys.auth.currencyRates,
@@ -328,7 +327,7 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
     staleTime: 60 * 60 * 1000,
   });
 
-  const signedIn = Boolean(userData?.user);
+  const signedIn = Boolean(user);
   const { data: reviewSummary } = useQuery<{ ok: boolean; attention: number }>({
     queryKey: queryKeys.review.summary,
     queryFn: () => api.get("/review/summary"),
@@ -364,7 +363,6 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
     enabled: signedIn,
   });
 
-  const user = userData?.user;
   const currency: "IDR" | "USD" = user?.currency === "USD" ? "USD" : "IDR";
   const usdidrRate = ratesData?.usdidr && ratesData.usdidr > 0 ? ratesData.usdidr : 16500;
   const region = parseRegion(user?.region) ?? DEFAULT_REGION;
@@ -399,11 +397,16 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
     globalConvertAmount(amountInIDR, currency, usdidrRate);
 
   useEffect(() => {
-    if (!(userError instanceof ApiError) || userError.status !== 401) return;
+    if (!signedOut) return;
     const query = window.location.search.replace(/^\?/, "");
     const next = `${pathname}${query ? `?${query}` : ""}`;
     window.location.replace(`/auth/login?next=${encodeURIComponent(next)}`);
-  }, [pathname, userError]);
+  }, [pathname, signedOut]);
+
+  // Another account signed in through a different tab. A reload drops the cache and the state of the first one.
+  useEffect(() => {
+    if (accountChanged) window.location.reload();
+  }, [accountChanged]);
 
   const logout = useCallback(async () => {
     try {
@@ -453,7 +456,8 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
     setActionsSlot,
   };
 
-  if (userLoading || userError) {
+  if (sessionState === "unreachable") return <ConnectionFailure onRetry={retrySession} />;
+  if (sessionState !== "ready") {
     return <div className="min-h-screen bg-[var(--canvas)]" />;
   }
 
@@ -505,6 +509,7 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <PhoneTabBar />
+          <ConnectionNotice visible={connectionLost} />
           {/* Due plans from the bell (D7, apply-markas-catat D20): link, skip and record, as the Transaksi banner opened them. */}
           <DuePlansDialog
             open={duePlansOpen}
