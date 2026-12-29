@@ -56,7 +56,7 @@ Over the latest 10 labelled payments considered for the payment, the system SHAL
 - **THEN** only the ten newer labels SHALL count
 
 ### Requirement: Recording From a Habit
-A payment recorded from a habit SHALL take the habit's category and pillar, and its name and merchant only when at least 90% of the agreeing labels' weight has the same one, `classified_by = habit`, `review_status = reviewed`, no confidence and no purpose question, SHALL keep the notification's amount, date and account, SHALL NOT call the model, and SHALL store the basis on its event. Without a settled name the row SHALL get a neutral name that states only what the notification says, such as "QRIS BCA" or "Pengeluaran Groceries". Re-sending the same notification SHALL change nothing.
+A payment recorded from a habit SHALL take the habit's category and pillar, its settled or neutral name, `classified_by = habit`, `review_status = reviewed`, no confidence and no purpose question, SHALL keep the notification's amount, date and account, SHALL NOT call the model, and SHALL store the basis on its event. Re-sending the same notification SHALL change nothing.
 
 #### Scenario: Recorded without a question
 - **GIVEN** three agreeing answers "makan siang" in "Makanan & Minuman" for Rp 12.000 Groceries payments on BCA Harian
@@ -76,16 +76,6 @@ A payment recorded from a habit SHALL take the habit's category and pillar, and 
 - **WHEN** a habit-recorded expense is linked to an income as a movement
 - **THEN** its classifier SHALL become `system`
 
-#### Scenario: Names that differ
-- **GIVEN** three answers in one category named "makan siang", "kopi" and "nasi goreng"
-- **WHEN** another payment of the key is recorded from the habit
-- **THEN** its name SHALL be "Pengeluaran Groceries", and none of the three names
-
-#### Scenario: QRIS payment without a settled name
-- **GIVEN** three agreeing answers with different names for QRIS payments from BCA that name no shop
-- **WHEN** another such payment is recorded from the habit
-- **THEN** its name SHALL be "QRIS BCA"
-
 ### Requirement: Habit Guess First
 When a payment with habit labels is asked, its first suggestion SHALL be the habit's guess, kind `habit`, labelled "Sepertinya <kategori>?", carrying the settled name or else the neutral one, the category, the pillar and its basis; an identical history suggestion SHALL NOT be repeated. On Tinjau, the guess's button SHALL show the basis as "<n> dari <m> jawaban sebelumnya", and the basis SHALL be part of the button's accessible name.
 
@@ -100,7 +90,7 @@ When a payment with habit labels is asked, its first suggestion SHALL be the hab
 - **THEN** the guess's button SHALL read "Sepertinya Makanan & Minuman?" with "3 dari 4 jawaban sebelumnya", its accessible name SHALL include both, and the other suggestions SHALL show no basis
 
 ### Requirement: Habit List Entries
-A habit entry SHALL describe one habit key (account, institution and text signature) from the owner's live labels, with the same evidence, filters, window and weights as the habit decision. A key whose labels agree SHALL be one entry with `amount_limit`, the largest amount it records. Otherwise each amount band SHALL be an entry with a null `amount_limit`, anchored at its newest label's amount. An entry SHALL carry `key`, `label`, `name` (the settled name or null), `account`, `category`, `kakeibo`, `amount_anchor`, `amount_limit`, `confirmations`, `agreeing`, `agreement`, `state` and `last_confirmed_at`.
+A habit entry SHALL describe one habit key (account, institution and text signature) from the owner's live labels, with the evidence, filters, window and weights of the habit decision. An entry SHALL carry `key`, `label`, `name` (the settled name or null), `account`, `category`, `kakeibo`, `amount_anchor`, `amount_limit`, `confirmations`, `agreeing`, `agreement`, `state` and `last_confirmed_at`.
 
 #### Scenario: Entry fields and states
 - **WHEN** the owner calls `GET /api/habits`
@@ -120,16 +110,12 @@ A habit entry SHALL describe one habit key (account, institution and text signat
 - **WHEN** the owner calls `GET /api/habits`
 - **THEN** the entry SHALL report `confirmations` 2 and `state` "learning"
 
-#### Scenario: One purpose at two amounts
-- **WHEN** a key has three labels near Rp 30.000 and two near Rp 250.000, all in one category
-- **THEN** the list SHALL hold one `ready` entry with `confirmations` 5 and an `amount_limit` of twice the largest label
-
 #### Scenario: Two amount bands of one merchant
 - **WHEN** a key has three labels near Rp 30.000 in one category and two near Rp 250.000 in another
 - **THEN** the list SHALL hold two entries, anchored near Rp 30.000 (`ready`) and near Rp 250.000 (`learning`), both with a null `amount_limit`
 
 ### Requirement: Kebiasaan Settings Section
-Pengaturan SHALL have a Kebiasaan section at `/settings/kebiasaan` that shows `GET /api/habits`: the auto-record states of habits and of top-ups as read-only status rows set by the server, a list of payment habits and a list of learned top-ups, each row with what was found, what it is recorded as, how often it was confirmed, the settled name when there is one, the amount up to which a ready habit records when it has one, and its status. It SHALL offer no edit, forget or switch control, and amounts SHALL respect "Sembunyikan saldo".
+Pengaturan SHALL have a Kebiasaan section at `/settings/kebiasaan` that shows `GET /api/habits`: the auto-record states of habits and of top-ups as read-only status rows set by the server, a list of payment habits and a list of learned top-ups, each row with what was found, what it is recorded as, how often it was confirmed, its settled name, the amount limit of a ready habit, and its status. It SHALL offer no edit, forget or switch control, and amounts SHALL respect "Sembunyikan saldo".
 
 #### Scenario: Viewing learned habits
 - **WHEN** the owner opens Kebiasaan with one ready habit and one learning top-up
@@ -143,3 +129,25 @@ Pengaturan SHALL have a Kebiasaan section at `/settings/kebiasaan` that shows `G
 - **GIVEN** a ready habit with the settled name "makan siang" and an amount limit of Rp 60.000
 - **WHEN** the owner opens Kebiasaan
 - **THEN** its row SHALL include "disimpan sebagai "makan siang"" and "sampai Rp 60.000", and the amount SHALL be hidden with "Sembunyikan saldo"
+
+## ADDED Requirements
+
+### Requirement: Settled or Neutral Name
+A habit's name and merchant SHALL be reused only when at least 90% of the agreeing labels' weight has the same one. Otherwise the row SHALL get no merchant and a neutral name that states only what the notification says, such as "QRIS BCA" or "Pengeluaran Groceries".
+
+#### Scenario: Names that differ
+- **GIVEN** three answers in one category named "makan siang", "kopi" and "nasi goreng"
+- **WHEN** another payment of the key is recorded from the habit
+- **THEN** its name SHALL be "Pengeluaran Groceries", and none of the three names
+
+#### Scenario: QRIS payment without a settled name
+- **GIVEN** three agreeing answers with different names for QRIS payments from BCA that name no shop
+- **WHEN** another such payment is recorded from the habit
+- **THEN** its name SHALL be "QRIS BCA"
+
+### Requirement: Habit Entry Amounts
+A key whose labels agree SHALL be one entry with `amount_limit`, the largest amount it records. Otherwise each amount band SHALL be an entry with a null `amount_limit`, anchored at its newest label's amount.
+
+#### Scenario: One purpose at two amounts
+- **WHEN** a key has three labels near Rp 30.000 and two near Rp 250.000, all in one category
+- **THEN** the list SHALL hold one `ready` entry with `confirmations` 5 and an `amount_limit` of twice the largest label

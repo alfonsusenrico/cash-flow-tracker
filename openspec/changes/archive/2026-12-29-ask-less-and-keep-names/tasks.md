@@ -16,4 +16,4 @@ Expected Result: the owner can see what each habit records and up to which amoun
 
 ## 3. Verification
 - [x] 3.1 Backend suite, frontend tests, type-check, lint, build, OpenSpec, browser check. Evidence: `verification.md`.
-- [ ] 3.2 After the owner accepts the result, archive this change, push the branch and open the pull request.
+- [x] 3.2 After the owner accepts the result, archive this change, push the branch and open the pull request.

@@ -40,7 +40,7 @@ When a notification is recorded as a single unpaired expense or income with a si
 After a habit guess (habit-learning), suggestions SHALL rank the owner's other feedback of the same direction with an active category by signature, account, amount band, local hour and weekday, as scored in the design, summing identical classifications. Then the current classification SHALL follow when it has a category, and incoming transfers SHALL include a "Patungan & Ganti Uang" suggestion when the owner has that category. At most five suggestions SHALL be offered.
 
 #### Scenario: Time and amount ranking
-- **GIVEN** owner answers "makan kafe senja" twice on Wednesday evenings around Rp200.000 and "beli roti bakar" three times on Monday mornings around Rp30.000, all for the same signature
+- **GIVEN** owner answers "makan kafe senja" twice in "Jajan & Nongkrong" on Wednesday evenings around Rp200.000 and "beli roti bakar" three times in "Makanan & Minuman" on Monday mornings around Rp30.000, all for the same signature
 - **WHEN** a Rp187.500 payment with that signature is recorded on a Wednesday at 19:00
 - **THEN** the first suggestion SHALL be the habit's guess "Sepertinya Jajan & Nongkrong?" with notes "makan kafe senja", followed by "beli roti bakar".
 
@@ -53,7 +53,7 @@ After a habit guess (habit-learning), suggestions SHALL rank the owner's other f
 - **THEN** the suggestions SHALL contain only the current classification and, for incoming transfers, the repayment suggestion.
 
 ### Requirement: Answer a Purpose Question
-`POST /api/ingest/notifications/{event_id}/answer-purpose` SHALL take `question_id`, `reply_id` and one of `suggestion_id` or `text`. A suggestion's values, or the validated output of a text normaliser, SHALL be applied with `classified_by = owner` and `review_status = reviewed`, closing the question and writing feedback and memory. If normalising fails, the text SHALL become the notes and the row SHALL stay `needs_review`. It SHALL be owner-scoped and idempotent on `reply_id`.
+`POST /api/ingest/notifications/{event_id}/answer-purpose` SHALL take `question_id`, `reply_id` and one of `suggestion_id` or `text`. A suggestion's values, or the owner's text with a normaliser's category and pillar, SHALL be applied with `classified_by = owner` and `review_status = reviewed`, closing the question and writing feedback and memory. If normalising fails, the text SHALL become the notes and the row SHALL stay `needs_review`. It SHALL be owner-scoped and idempotent on `reply_id`.
 
 #### Scenario: Answer with a suggestion
 - **WHEN** the owner answers with the suggestion "makan kafe senja" in "Makanan & Minuman"
@@ -61,7 +61,7 @@ After a habit guess (habit-learning), suggestions SHALL rank the owner's other f
 
 #### Scenario: Answer with text
 - **WHEN** the owner answers "sewa lapangan arena futsal" and the normaliser returns merchant "Arena Futsal", description "Sewa lapangan Arena Futsal", category "Olahraga" and pillar culture
-- **THEN** the row SHALL get those values and be reviewed.
+- **THEN** the name SHALL be "sewa lapangan arena futsal", the merchant, category and pillar SHALL be the returned ones, and the row SHALL be reviewed.
 
 #### Scenario: Normaliser fails
 - **WHEN** the owner answers with text and the provider fails
@@ -162,16 +162,31 @@ When a transaction or movement is deleted, the backend SHALL clear `active_quest
 - **THEN** `notification_events.active_question` for any affected event SHALL become `NULL`
 
 ### Requirement: Restoring Redacted Owner Aliases On Purpose Normalisation
-The backend SHALL keep sending `[SELF]`-redacted text to the purpose normaliser and SHALL restore locally captured owner-alias spans in validated `name` and `merchant` before writing `transactions` and `merchant_memory`. Literal `[SELF]` or `[UNTRUSTED_MARKER]` tokens SHALL NOT be persisted; unmapped tokens SHALL fall back to the owner's raw text for `name` and `null` for `merchant`.
+The backend SHALL keep sending `[SELF]`-redacted text to the purpose normaliser and SHALL restore locally captured owner-alias spans in the validated `merchant` before writing `transactions` and `merchant_memory`. Literal `[SELF]` or `[UNTRUSTED_MARKER]` tokens SHALL NOT be persisted; an unmapped token SHALL leave `merchant` null. The `name` is the owner's typed text and never comes from the normaliser.
 
 #### Scenario: Purpose answer naming owner domain restores original text
 - **GIVEN** an owner with alias `"rakapurnama"`
 - **WHEN** the owner answers a purpose question with `"renew domain rakapurnama.example"` and the normaliser receives `"renew domain [SELF].example"` and returns description `"Renew domain [SELF].example"` and merchant `"[SELF].example"`
 - **THEN** the outbound model payload contains `"[SELF]"` and does not contain `"rakapurnama"`
-- **AND** the saved transaction `name` is `"Renew domain rakapurnama.example"` and `merchant` is `"rakapurnama.example"`
+- **AND** the saved transaction `name` is `"renew domain rakapurnama.example"` and `merchant` is `"rakapurnama.example"`
 - **AND** `merchant_memory` does not store `"[SELF]"`.
 
 #### Scenario: Unmapped or hallucinated redaction token never persists
 - **GIVEN** an owner purpose answer with no redacted owner spans
 - **WHEN** the normaliser returns description `"Pembayaran [SELF]"` and merchant `"[SELF]"`
-- **THEN** the backend falls back to the owner's original typed text for `name` and `null` for `merchant` instead of saving `"[SELF]"`.
+- **THEN** the saved `name` is the owner's typed text and `merchant` is `null`.
+
+### Requirement: Past Names Offered Once
+Each past name SHALL be offered once, with its best-ranked classification, and a neutral name SHALL NOT be offered as a past name.
+
+#### Scenario: One name filed two ways
+- **GIVEN** two answers "kopi" in one category, one answer "Kopi" in another, and answers "parkir" and "nasi goreng"
+- **WHEN** a payment with that signature is asked
+- **THEN** "kopi" SHALL be offered once, with the category of the two answers, and "parkir" and "nasi goreng" SHALL be offered too
+
+### Requirement: Typed Answer Keeps the Owner's Words
+A typed answer SHALL be saved as the name exactly as typed, apart from surrounding spaces. The normaliser's description SHALL NOT be used, and its merchant SHALL be saved only when the typed text contains it.
+
+#### Scenario: Merchant the owner did not type
+- **WHEN** the owner answers "beli kopi" and the normaliser returns merchant "Kedai Awan" with a category
+- **THEN** the name SHALL be "beli kopi", the merchant SHALL be empty and the category SHALL be applied
