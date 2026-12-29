@@ -20,4 +20,4 @@ Expected Result: a deleted notification that is still in the drawer is not captu
 ## 4. Verification and delivery
 - [x] 4.1 `./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`, `openspec validate --all --strict` in `mobile/`, `git diff --check`. Evidence: `verification.md`.
 - [x] 4.2 Run the device tests on an emulator, or record them as not run. Evidence: `verification.md`.
-- [ ] 4.3 After the owner accepts the result, archive this change, push the branch and open the pull request. The owner merges, releases and installs the new version.
+- [x] 4.3 After the owner accepts the result, archive this change, push the branch and open the pull request. The owner merges, releases and installs the new version.
