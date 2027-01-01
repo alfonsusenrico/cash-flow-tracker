@@ -1,14 +1,15 @@
 # Verification
 
-Tested on 2027-01-01 on branch `fix/safer-forms`, based on `cf552385`. Synthetic data only, local services on loopback.
+Tested on 2027-01-01 on branch `fix/safer-forms`, based on `a701e796`. The browser checks ran before the rebase, which changed no file of this change. Synthetic data only, local services on loopback.
 
 ## Automated checks
 | Check | Result |
 | --- | --- |
-| `npx vitest run` | 1,344 passed, 1 timed out (`layout.test.tsx`, unchanged by this work); 2 of 2 passed when that file ran alone |
+| `npx vitest run` | 1,345 passed |
 | `npm run type-check`, `npm run lint` | passed |
 | `npm run build` | passed |
 | `openspec validate keep-form-input-safe --strict` | valid |
+| `openspec validate --all` after archiving | 90 passed. With `--strict`, two requirements, "Plans Dialog" and "Goal and Debt Dialogs", exceed 500 characters: follow-up |
 | Backend tests | not run: no backend file changed |
 
 ## Browser, Chromium at 390 and 1440 px

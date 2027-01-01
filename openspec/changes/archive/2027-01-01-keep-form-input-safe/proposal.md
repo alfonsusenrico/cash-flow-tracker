@@ -1,6 +1,6 @@
 # Proposal: Forms That Record What Was Meant and Keep What Was Typed
 
-> Approved by owner: 2027-01-01 ("yes, approve the plan"), as step 1 of six
+> Approved by owner: 2027-01-01 ("yes, approve the plan"), as step 1 of six. Accepted by owner: 2027-01-01
 
 ## Why
 An audit of about 30 web forms found ways to record wrong money or lose typed values without any message.

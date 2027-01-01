@@ -20,4 +20,4 @@ Expected Result: every form in the audit list behaves as specified.
 
 ## 4. Verification and delivery
 - [x] 4.1 Run the web checks and the audit script again. Evidence: `verification.md`.
-- [ ] 4.2 After the owner accepts: archive, push and open the merge request.
+- [x] 4.2 After the owner accepts: archive, push and open the merge request.
