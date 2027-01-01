@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { api } from "@/lib/api";
+import { ledgerHref } from "@/lib/ledgerFilters";
 import { queryKeys } from "@/lib/queryKeys";
 import { getTags } from "@/lib/tags";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -28,16 +29,16 @@ interface CommandItem {
 
 const GROUP_ORDER: CommandItem["group"][] = ["actions", "pages", "accounts", "tags", "search"];
 
-function flattenAccounts(accounts: AccountItem[]): { account: AccountItem; parentName: string | null }[] {
-  const out: { account: AccountItem; parentName: string | null }[] = [];
-  for (const account of accounts) {
-    if (account.is_archived) continue;
-    out.push({ account, parentName: null });
-    for (const child of account.children ?? []) {
-      if (!child.is_archived) out.push({ account: child, parentName: account.name });
-    }
-  }
-  return out;
+/** Each account once, its pockets after it: `/accounts` lists a pocket both on its own and inside its account. */
+function listedAccounts(accounts: AccountItem[]): { account: AccountItem; parentName: string | null }[] {
+  const nested = new Set(accounts.flatMap((account) => (account.children ?? []).map((child) => child.id)));
+  return accounts
+    .filter((account) => !nested.has(account.id))
+    .flatMap((account) => [
+      { account, parentName: null },
+      ...(account.children ?? []).map((child) => ({ account: child, parentName: account.name })),
+    ])
+    .filter(({ account }) => !account.is_archived);
 }
 
 /**
@@ -172,7 +173,16 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       });
     }
 
-    for (const { account, parentName } of flattenAccounts(accountsQuery.data?.accounts ?? [])) {
+    all.push({
+      id: "page-credit-ledger",
+      group: "pages",
+      icon: "credit-card",
+      label: t("commandPalette.creditLedger"),
+      keywords: `${t("commandPalette.creditLedger")} ${t("commandPalette.creditWords")}`,
+      onSelect: () => run(() => router.push(ledgerHref({ type: "credit" }))),
+    });
+
+    for (const { account, parentName } of listedAccounts(accountsQuery.data?.accounts ?? [])) {
       const label = parentName ? `${parentName} · ${account.name}` : account.name;
       all.push({
         id: `acc-${account.id}`,
@@ -181,7 +191,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         label,
         aside: workspace?.hideBalances ? t("common.hidden") : money(account.balance),
         maskedAside: true,
-        keywords: `${label} ${account.type}`,
+        keywords: account.type === "credit" ? `${label} ${t("commandPalette.creditWords")}` : label,
         onSelect: () => run(() => router.push(`/accounts?akun=${encodeURIComponent(account.id)}`)),
       });
     }
@@ -199,9 +209,11 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       });
     }
 
-    const filtered = needle
-      ? all.filter((item) => item.keywords.toLowerCase().includes(needle) || item.label.toLowerCase().includes(needle))
-      : all;
+    const words = needle.split(/\s+/).filter(Boolean);
+    const filtered = all.filter((item) => {
+      const text = `${item.label} ${item.keywords}`.toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
 
     if (trimmed) {
       filtered.push({

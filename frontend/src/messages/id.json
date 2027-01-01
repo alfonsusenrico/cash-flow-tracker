@@ -755,13 +755,13 @@
     },
     "types": {
       "all": "Semua",
-      "credit": "Kredit"
+      "credit": "Kredit / Paylater"
     },
     "periods": {
       "all": "Semua waktu"
     },
     "toolbar": {
-      "search": "Cari nama, catatan, merchant, kategori",
+      "search": "Cari nama, rekening, merchant, kategori",
       "select": "Pilih",
       "filter": "Filter",
       "filterCount": "Filter · {n}",
@@ -782,6 +782,7 @@
     "filter": {
       "title": "Filter transaksi",
       "close": "Tutup filter",
+      "type": "Jenis transaksi",
       "account": "Rekening",
       "allAccounts": "Semua rekening",
       "category": "Kategori",
@@ -914,6 +915,8 @@
       "emptyLine": "Transaksi dari HP dan yang dicatat manual muncul di sini.",
       "noMatchTitle": "Tidak ada transaksi yang cocok",
       "noMatchLine": "Ubah pencarian atau filter.",
+      "noMatchPeriodLine": "Tidak ada yang cocok di periode ini.",
+      "allTime": "Lihat semua waktu",
       "clearAll": "Hapus semua filter",
       "add": "Catat transaksi"
     },
@@ -3667,6 +3670,8 @@
       "themeSystem": "Tema: Ikuti sistem",
       "help": "Bantuan & pintasan"
     },
+    "creditLedger": "Transaksi kredit / paylater",
+    "creditWords": "kredit paylater cicilan kartu kredit",
     "searchFor": "Cari “{query}” di Transaksi",
     "searchPlain": "Buka daftar Transaksi",
     "empty": "Tidak ada hasil yang cocok.",

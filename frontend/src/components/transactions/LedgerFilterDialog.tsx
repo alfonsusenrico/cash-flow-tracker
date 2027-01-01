@@ -7,22 +7,22 @@ import { AccountSelectOptions } from "@/components/ui/AccountSelectOptions";
 import { RadioSegments } from "@/components/workspace/primitives";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { KAKEIBO_BUCKETS, type KakeiboBucket } from "@/lib/kakeibo";
-import { UNCATEGORIZED, type LedgerFilters, type LedgerPeriod, type LedgerReviewFilter, type LedgerSourceFilter } from "@/lib/ledgerFilters";
+import { LEDGER_TYPES, UNCATEGORIZED, type LedgerFilters, type LedgerPeriod, type LedgerReviewFilter, type LedgerSourceFilter, type LedgerTypeFilter } from "@/lib/ledgerFilters";
 import { queryKeys } from "@/lib/queryKeys";
 import { getTags } from "@/lib/tags";
-import { bucketName, jakartaDay, useAccountOptionLabels } from "./rows";
+import { bucketName, jakartaDay, ledgerTypeName, useAccountOptionLabels } from "./rows";
 import { TagPicker } from "./TagPicker";
 
 const FORM_ID = "ledger-filter-form";
 const DATE_ERROR_ID = "ledger-filter-date-error";
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The fields the dialog edits; type and search stay where they are set. */
-export type FilterDraft = Pick<LedgerFilters, "account" | "category" | "kakeibo" | "review" | "source" | "waiting" | "dup" | "period" | "from" | "to" | "tags">;
+/** The fields the dialog edits; the search stays where it is typed. */
+export type FilterDraft = Pick<LedgerFilters, "type" | "account" | "category" | "kakeibo" | "review" | "source" | "waiting" | "dup" | "period" | "from" | "to" | "tags">;
 
 function draftOf(filters: LedgerFilters): FilterDraft {
-  const { account, category, kakeibo, review, source, waiting, dup, period, from, to, tags } = filters;
-  return { account, category, kakeibo, review, source, waiting, dup, period, from, to, tags };
+  const { type, account, category, kakeibo, review, source, waiting, dup, period, from, to, tags } = filters;
+  return { type, account, category, kakeibo, review, source, waiting, dup, period, from, to, tags };
 }
 
 function dayInputValue(instant: string | null): string {
@@ -115,7 +115,7 @@ export function LedgerFilterDialog({
         className="ws-btn ws-btn-quiet"
         onClick={() => {
           setDateError("");
-          set({ account: "all", category: "all", kakeibo: "all", review: "all", source: "all", waiting: false, dup: false, from: null, to: null, tags: [] });
+          set({ type: "all", account: "all", category: "all", kakeibo: "all", review: "all", source: "all", waiting: false, dup: false, from: null, to: null, tags: [] });
         }}
       >
         {t("reset")}
@@ -129,6 +129,12 @@ export function LedgerFilterDialog({
   return (
     <ShellDialog discardable open={open} onClose={onClose} title={t("title")} width={640} closeLabel={t("close")} footer={footer}>
       <form id={FORM_ID} className="form-stack" onSubmit={handleSubmit}>
+        <div className="field">
+          <label htmlFor="ledger-filter-type">{t("type")}</label>
+          <select id="ledger-filter-type" className="field-control" value={draft.type} onChange={(event) => set({ type: event.target.value as LedgerTypeFilter })}>
+            {LEDGER_TYPES.map((type) => <option key={type} value={type}>{ledgerTypeName(terms, type)}</option>)}
+          </select>
+        </div>
         <div className="field">
           <label htmlFor="ledger-filter-account">{t("account")}</label>
           <select id="ledger-filter-account" className="field-control" value={draft.account} onChange={(event) => set({ account: event.target.value })}>

@@ -7,6 +7,7 @@ import { MaskedMoney } from "@/components/workspace/money";
 import type { Format } from "@/lib/format";
 import type { Translate } from "@/lib/i18n/types";
 import { KAKEIBO_TERMS, kakeiboBucketInfo, type KakeiboBucket } from "@/lib/kakeibo";
+import type { LedgerTypeFilter } from "@/lib/ledgerFilters";
 import { isPlaceholderNote, ownRowNote } from "@/lib/placeholderNotes";
 import { isBalanceAdjustmentCategory, isMovementCategory } from "@/lib/systemCategories";
 import type { RowFacts } from "./types";
@@ -44,6 +45,24 @@ export interface RowLabels {
 export function bucketName(t: Translate, bucket: string): string {
   const entry = KAKEIBO_TERMS[bucket as KakeiboBucket];
   return entry ? t(`terms.${entry.term}`) : bucket;
+}
+
+/** Each ledger type's name; the rail, the type control and the filter share it (D5, D6, D28, D30). */
+export function ledgerTypeName(t: Translate, type: LedgerTypeFilter): string {
+  switch (type) {
+    case "all":
+      return t("transactions.types.all");
+    case "expense":
+      return t("terms.spending");
+    case "income":
+      return t("terms.income");
+    case "movement":
+      return t("terms.transfer");
+    case "saving":
+      return t("terms.savingsAndInvestments");
+    case "credit":
+      return t("transactions.types.credit");
+  }
 }
 
 export function rowLabelsFor(t: Translate): RowLabels {

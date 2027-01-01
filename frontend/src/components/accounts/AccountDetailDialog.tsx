@@ -1,8 +1,10 @@
 "use client";
 
 import { useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { ledgerHref } from "@/lib/ledgerFilters";
 import { queryKeys } from "@/lib/queryKeys";
 import { canSwitchToAmountTracking, listAmountInvestmentProducts } from "@/lib/investmentTopups";
 import type { ActivityRow } from "@/components/beranda/types";
@@ -325,7 +327,11 @@ function DetailBody({
         )}
         <AccountLinks accountId={account.id} accountName={account.name} />
         <section aria-labelledby={`${factsId}-recent`}>
-          <SectionHeader id={`${factsId}-recent`} label={t("detail.recent")} />
+          <SectionHeader
+            id={`${factsId}-recent`}
+            label={t("detail.recent")}
+            aside={recent.length > 0 && !credit && <Link href={ledgerHref({ account: account.id })} className="ws-linkbtn">{t("detail.viewInLedger")}</Link>}
+          />
           {recentQuery.isError && <p className="t-meta">{t("detail.recentFailed")}</p>}
           {recentQuery.isSuccess && recent.length === 0 && <p className="t-meta">{t("detail.noRecent")}</p>}
           {recent.length > 0 && (

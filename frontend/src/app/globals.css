@@ -1207,7 +1207,7 @@ html:has(.tx-list.is-selecting) { scroll-padding-top: calc(var(--topbar-h) + 48p
 .list-end { padding: var(--sp-16) 0; color: var(--muted); font-size: var(--fs-12); line-height: 16px; text-align: center; }
 .tx-empty { padding: var(--sp-48) var(--sp-24); text-align: center; }
 .tx-empty .t-body { margin-top: var(--sp-4); color: var(--muted); }
-.tx-empty .ws-btn { margin-top: var(--sp-16); }
+.tx-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-8); margin-top: var(--sp-16); }
 .tx-credit { margin-bottom: var(--sp-24); }
 .tx-credit .supports { margin-top: 0; }
 .tx-credit .err { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12); color: var(--muted); }
@@ -1268,15 +1268,17 @@ button.tx-settled-row:focus-visible { outline-offset: -2px; }
 @media (max-width: 1199px) {
   .tx { grid-template-columns: minmax(0, 1fr); }
   .tx-rail { display: none; }
-  .tx-types { display: flex; }
+  .tx-types { display: flex; flex-wrap: wrap; align-self: flex-start; }
 }
 @media (max-width: 767px) {
   .hero.is-split { gap: var(--sp-16); margin-bottom: var(--sp-24); }
   .hero.is-split > .hero-aside { gap: var(--sp-16); }
   .stepper .ws-icon-btn { width: 44px; height: 44px; }
   .stepper .cur { min-width: 0; }
-  .tx-types { margin-bottom: var(--sp-12); }
-  .tx-types button { min-height: 40px; }
+  .tx-types { flex-wrap: nowrap; }
+  /* Without counts and with less padding "Kredit / Paylater", the fourth type, fits at 390 px. */
+  .tx-types button { min-height: 40px; padding: 0 var(--sp-8); }
+  .tx-types .n { display: none; }
   .toolbar .search { min-width: 0; }
   .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   .chip { flex: none; }

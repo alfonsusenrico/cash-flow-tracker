@@ -350,7 +350,7 @@ describe("Type and period rail", () => {
     await findRow(/Kedai Awan/);
     const items = within(rail()).getAllByRole("button");
     expect(items.map((item) => item.querySelector(".lbl")?.textContent)).toEqual([
-      "Semua", "Pengeluaran", "Masuk", "Pindah saldo", "Tabungan & investasi", "Kredit", "Siklus gaji", "Bulan kalender", "Semua waktu",
+      "Semua", "Pengeluaran", "Masuk", "Kredit / Paylater", "Pindah saldo", "Tabungan & investasi", "Siklus gaji", "Bulan kalender", "Semua waktu",
     ]);
     expect(within(rail()).getByRole("button", { name: /^Tabungan & investasi/ })).toHaveTextContent("1");
     expect(within(rail()).getByRole("button", { name: /^Siklus gaji/ })).toHaveAttribute("aria-pressed", "true");
@@ -415,6 +415,33 @@ describe("Toolbar, chips and the Filter dialog", () => {
     ]);
   });
 
+  it("finds credit transactions in Filter, and Atur ulang returns to every type", async () => {
+    const { user } = renderPage();
+    await findRow(/Kedai Awan/);
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    let dialog = await screen.findByRole("dialog", { name: "Filter transaksi" });
+    const type = within(dialog).getByRole("combobox", { name: "Jenis transaksi" });
+    expect(within(type).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Semua", "Pengeluaran", "Masuk", "Kredit / Paylater", "Pindah saldo", "Tabungan & investasi",
+    ]);
+    await user.selectOptions(type, "Kredit / Paylater");
+    await user.click(within(dialog).getByRole("button", { name: "Terapkan" }));
+    expect(here()).toBe("/ledger?period=cycle&type=credit");
+    expect(within(screen.getByRole("group", { name: "Jenis" })).getByRole("button", { name: /^Kredit \/ Paylater/ })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    dialog = await screen.findByRole("dialog", { name: "Filter transaksi" });
+    await user.click(within(dialog).getByRole("button", { name: "Atur ulang" }));
+    await user.click(within(dialog).getByRole("button", { name: "Terapkan" }));
+    expect(here()).toBe("/ledger?period=cycle");
+  });
+
+  it("asks for one row per move while searching", async () => {
+    renderPage("/ledger?period=cycle&q=gopay");
+    await findRow(/Kedai Awan/);
+    expect(listCalls().at(-1)).toContain("q=gopay");
+    expect(listCalls().at(-1)).toContain("logical_movements=true");
+  });
+
   it("keeps the filters when the dialog is cancelled", async () => {
     const { user } = renderPage("/ledger?period=cycle&kakeibo=want");
     await findRow(/Kedai Awan/);
@@ -447,7 +474,7 @@ describe("Toolbar, chips and the Filter dialog", () => {
     expect(here()).toBe("/ledger?period=cycle&waiting=1");
     await waitFor(() => expect(screen.getByRole("button", { name: "Hapus filter Menunggu jawaban" })).toHaveFocus());
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(screen.getByRole("searchbox", { name: "Cari nama, catatan, merchant, kategori" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("searchbox", { name: "Cari nama, rekening, merchant, kategori" })).toHaveFocus());
   });
 
   it("shows a link's search and range as chips and searches by note", async () => {
@@ -518,9 +545,18 @@ describe("States", () => {
     pages = [[]];
     const { user } = renderPage("/ledger?period=cycle&account=00000000-0000-4000-8000-000000000001");
     expect(await screen.findByText("Tidak ada transaksi yang cocok")).toBeInTheDocument();
-    expect(screen.getByText("Ubah pencarian atau filter.")).toBeInTheDocument();
+    expect(screen.getByText("Tidak ada yang cocok di periode ini.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Hapus semua filter" }));
     expect(here()).toBe("/ledger?period=cycle");
+  });
+
+  it("offers the whole history when the period has nothing, keeping the type", async () => {
+    pages = [[]];
+    const { user } = renderPage("/ledger?period=cycle&offset=-1&type=credit");
+    await user.click(await screen.findByRole("button", { name: "Lihat semua waktu" }));
+    expect(here()).toBe("/ledger?type=credit");
+    expect(await screen.findByText("Ubah pencarian atau filter.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lihat semua waktu" })).not.toBeInTheDocument();
   });
 
   it("says nothing is recorded yet without a filter, search or period", async () => {
@@ -703,7 +739,7 @@ describe("Transaksi keys and focus", () => {
     expect(rowButton(/Tanpa keterangan/)).toHaveFocus();
     await user.keyboard("k");
     expect(first).toHaveFocus();
-    const search = screen.getByRole("searchbox", { name: "Cari nama, catatan, merchant, kategori" });
+    const search = screen.getByRole("searchbox", { name: "Cari nama, rekening, merchant, kategori" });
     await user.click(search);
     await user.keyboard("j");
     expect(search).toHaveValue("j");
