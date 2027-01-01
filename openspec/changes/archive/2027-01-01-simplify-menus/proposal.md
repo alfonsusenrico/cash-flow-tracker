@@ -1,6 +1,6 @@
 # Simplify menus
 
-Approved by the owner on 2027-01-01 as step 3 of the web improvement plan, including moving Laporan into Analisis.
+Approved by the owner on 2027-01-01 as step 3 of the web improvement plan, including moving Laporan into Analisis. Accepted by the owner on 2027-01-01.
 
 ## Why
 The owner finds some navigation redundant or hard to find. The audit confirmed it: the monthly report has a menu entry and two links on Analisis, the phone's "Lainnya" has nine rows of which two repeat the header and Pengaturan, seven of ten settings sit under "Akun", categories are reachable only from the middle of Analisis, and "Perlu dipilih" opens Tinjau from Beranda but the report from Analisis. Tinjau does not even list checked entries without a pillar.

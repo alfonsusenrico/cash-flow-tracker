@@ -1,13 +1,14 @@
 # Verification
 
-Tested on 2027-01-01 on the working tree of `feat/simpler-menus`, based on `main` at `cf552385`. All data is synthetic.
+Tested on 2027-01-01 on branch `feat/simpler-menus`, on top of `feat/find-transactions` and `main` at `a701e796`, because both changes edit the same ledger requirement. The browser checks ran before the rebase, and once more with all three steps together. All data is synthetic.
 
 | Check | Result |
 | --- | --- |
-| Web tests | 1,293 passed |
+| Web tests | 1,298 passed, with the tests of `find-transactions` |
 | Type-check, lint, production build | passed |
 | `openspec validate simplify-menus --strict` | valid |
-| Backend tests | not run, no backend file changed |
+| `openspec validate --all` after archiving | 90 passed. With `--strict`, one requirement, "Analisis Tabs in the URL", exceed 500 characters: follow-up |
+| Backend tests | 2,942 passed on `feat/find-transactions`. This change has no backend file |
 
 ## In the browser (Chromium, Indonesian, 390, 1024 and 1440 px)
 - The four tabs fit at 390 px without scrolling. Moving from Peta Aliran with the arrow key opens the report and focus stays on "Laporan". Home returns to Ringkasan.

@@ -8,8 +8,8 @@ The application SHALL provide a `/ledger` screen in the interface language that 
 - **THEN** the following required behavior and constraints hold:
 
   The application SHALL provide a dedicated `/ledger` screen with real-time filtering:
-  1. Full-text search by notes, merchant, or category name, in a field labelled "Cari catatan, merchant, kategori".
-  2. The types "Semua", "Pengeluaran", "Masuk", "Pindah saldo", "Tabungan & investasi" and "Kredit", each with the count of rows matching the other filters: in the rail's JENIS group from 1200 px, and in one horizontal type control below 1200 px.
+  1. Full-text search by name, note, merchant, category, goal, debt, and the name of the account or its parent, in a field labelled "Cari nama, rekening, merchant, kategori". A matching internal movement SHALL be one row.
+  2. The types "Semua", "Pengeluaran", "Masuk", "Kredit / Paylater", "Pindah saldo" and "Tabungan & investasi", each with the count of rows matching the other filters: in the rail's JENIS group from 1200 px, and in one horizontal type control below 1200 px.
   3. "Filter" opens the "Filter transaksi" dialog and shows the number of active filters. Every active filter, including the search text, is shown as a removable chip below the toolbar only while set. The page's "…" holds only "Gabungkan dua transaksi", because "Pilih" and "Filter" are on the toolbar.
   4. Cash flow figures for the filtered rows: the payday cycle (or labelled calendar month) and cumulative totals, or the selected period's figures, shown as the hero the chosen type calls for ("Transaksi Hero Figures"), matching active filters and independent of how many rows are loaded.
   5. Rows grouped by local day with one sticky heading per day, holding that day's Masuk, Pengeluaran (`spending`), Pindah saldo and the number of rows that are "menunggu jawaban".
@@ -45,6 +45,16 @@ The application SHALL provide a `/ledger` screen in the interface language that 
 #### Scenario: Empty result
 - **WHEN** no row matches the filters or the search
 - **THEN** the ledger SHALL say "Tidak ada transaksi yang cocok" with "Ubah pencarian atau filter.", the search text SHALL stay visible as a chip, and "Hapus semua filter" SHALL clear every filter except the period
+
+#### Scenario: Empty result within a period
+- **GIVEN** the chosen cycle has no credit transaction and an earlier one has
+- **WHEN** the owner chooses "Kredit / Paylater"
+- **THEN** the ledger SHALL say "Tidak ada yang cocok di periode ini." and "Lihat semua waktu" SHALL list the earlier transactions with the type kept
+
+#### Scenario: Searching an account name
+- **GIVEN** two purchases on "SPayLater" that do not mention it in their text, and a payment from "Jago" into it
+- **WHEN** the owner searches "spaylater"
+- **THEN** the two purchases and one row for the payment SHALL be listed, and no other owner's rows
 
 #### Scenario: Laptop width keeps the desktop rows
 - **WHEN** the owner opens Transaksi at 1024 px or 1100 px

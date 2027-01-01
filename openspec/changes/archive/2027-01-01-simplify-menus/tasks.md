@@ -14,4 +14,4 @@ Expected Result: each thing has one obvious place.
 
 ## 3. Verification and delivery
 - [x] 3.1 Web checks and the browser check at 390, 1024 and 1440 px. Evidence: `verification.md`.
-- [ ] 3.2 After the owner accepts: merge the spec text of `find-transactions` into the ledger requirement, archive, push and open the merge request.
+- [x] 3.2 After the owner accepts: merge the spec text of `find-transactions` into the ledger requirement, archive, push and open the merge request.
