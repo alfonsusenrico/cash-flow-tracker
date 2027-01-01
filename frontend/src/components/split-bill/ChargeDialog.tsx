@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { Field } from "@/components/workspace/Field";
 import { RadioSegments } from "@/components/workspace/primitives";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
@@ -57,7 +58,7 @@ export function ChargeDialog({ charge, onSave, onClose }: {
             )}
           </Field>
           <Field id={`${id}-amount`} label={t("chargeForm.amount")} error={error || undefined}>
-            {(aria) => <input {...aria} className="field-control" inputMode="numeric" autoComplete="off" value={amount} onChange={(event) => setAmount(formatNumberWithDots(event.target.value))} />}
+            {(aria) => <AmountInput {...aria} className="field-control" value={amount} onValue={setAmount} />}
           </Field>
         </div>
         <Field id={`${id}-name`} label={t("chargeForm.name")}>

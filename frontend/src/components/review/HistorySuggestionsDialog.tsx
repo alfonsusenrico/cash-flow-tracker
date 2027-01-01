@@ -188,7 +188,7 @@ export function HistorySuggestionsDialog({ open, onClose }: { open: boolean; onC
   const canStart = Boolean(estimate && estimate.eligible_count > 0) && !pending && !running;
   const problemId = `${formId}-problem`;
   return (
-    <ShellDialog
+    <ShellDialog discardable
       open={open}
       onClose={close}
       title={t("title")}

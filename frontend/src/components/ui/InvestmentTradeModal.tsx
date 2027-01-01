@@ -4,12 +4,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { MaskedMoney } from "@/components/workspace/money";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
+import { AmountInput } from "./AmountInput";
 import { api, ApiError } from "@/lib/api";
+import { FieldError } from "@/lib/formProblem";
 import { queryKeys } from "@/lib/queryKeys";
 import { listLiquidAccountChoices } from "@/lib/accountOptions";
 import { useFormat } from "@/lib/format";
 import { useSubmissionIntent } from "@/lib/submissionIntent";
-import { parseNumberFromDots } from "@/lib/utils";
+import { formatNumberWithDots, parseNumberFromDots } from "@/lib/utils";
 
 interface AccountItem {
   id: string;
@@ -39,6 +41,7 @@ interface Props {
   defaultAction?: "buy" | "sell";
 }
 
+type TradeField = "units" | "price" | "funding";
 type Instrument = "gold" | "fund" | "crypto" | "stock";
 
 /** The unit an instrument is traded in; a stock is entered in lots of 100 shares. */
@@ -74,7 +77,7 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
   const [inputPrice, setInputPrice] = useState(""); // price per lembar (stock) or per unit
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
-  const [errorField, setErrorField] = useState<"units" | "funding" | null>(null);
+  const [errorField, setErrorField] = useState<TradeField | null>(null);
   const { claim, reset } = useSubmissionIntent();
 
   const cfg = instrumentOf(pocket?.instrument_type);
@@ -143,10 +146,10 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
   const tradeMutation = useMutation({
     mutationFn: async () => {
       if (!pocket) throw new Error(t("errors.noProduct"));
-      if (tradeUnits <= 0) throw new Error(t("errors.units"));
-      if (action === "sell" && tradeUnits > currentUnits) throw new Error(t("tooMany"));
-      if (parsedPrice <= 0) throw new Error(t("errors.price"));
-      if (!fundingAccountId) throw new Error(t("errors.funding"));
+      if (tradeUnits <= 0) throw new FieldError("units", t("errors.units"));
+      if (action === "sell" && tradeUnits > currentUnits) throw new FieldError("units", t("tooMany"));
+      if (parsedPrice <= 0) throw new FieldError("price", t("errors.price"));
+      if (!fundingAccountId) throw new FieldError("funding", t("errors.funding"));
       if (tradeAmount <= 0) throw new Error(t("errors.amount"));
 
       // Buy: money flows FROM funding account TO investment pocket
@@ -185,7 +188,8 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
     },
     onError: (err: Error) => {
       const code = err instanceof ApiError && typeof err.detail !== "string" ? err.detail.code : null;
-      const field = code === "insufficient_units" ? "units" : code === "insufficient_funds" ? "funding" : null;
+      const refused = err instanceof FieldError ? (err.field as TradeField) : null;
+      const field = code === "insufficient_units" ? "units" : code === "insufficient_funds" ? "funding" : refused;
       setErrorField(field);
       setError(err.message || t("errors.failed"));
       if (field) document.getElementById(`investment-trade-${field}`)?.focus();
@@ -279,18 +283,16 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
           </div>
           <div className="field">
             <label htmlFor="investment-trade-price">{t(`priceLabel.${cfg.kind}`)}</label>
-            <input
+            <AmountInput
               id="investment-trade-price"
               name="price_per_unit"
-              type="text"
-              inputMode="numeric"
               value={inputPrice}
-              onChange={(e) => {
-                const raw = e.target.value.replace(/[^0-9]/g, "");
-                setInputPrice(raw ? parseInt(raw, 10).toLocaleString("id-ID") : "");
-              }}
+              onValue={(text) => { setInputPrice(text); setErrorField(null); setError(""); }}
+              aria-invalid={errorField === "price" || undefined}
+              aria-describedby={errorField === "price" ? "investment-trade-price-error" : undefined}
               className="field-control tabular-nums"
             />
+            {errorField === "price" && <p id="investment-trade-price-error" role="alert" className="err">{error}</p>}
             {(pocket.last_price || pocket.avg_buy_price) && (
               <p className="hint">
                 {t("quickFill")}{" "}
@@ -298,7 +300,7 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
                   <button
                     type="button"
                     className="ws-linkbtn"
-                    onClick={() => setInputPrice(Math.round(pocket.last_price!).toLocaleString("id-ID"))}
+                    onClick={() => setInputPrice(formatNumberWithDots(Math.round(pocket.last_price!)))}
                   >
                     {t("market", { price: format.money(pocket.last_price) })}
                   </button>
@@ -308,7 +310,7 @@ export function InvestmentTradeModal({ open, onClose, pocket, allAccounts, defau
                   <button
                     type="button"
                     className="ws-linkbtn"
-                    onClick={() => setInputPrice(Math.round(pocket.avg_buy_price!).toLocaleString("id-ID"))}
+                    onClick={() => setInputPrice(formatNumberWithDots(Math.round(pocket.avg_buy_price!)))}
                   >
                     {t("cost", { price: format.money(pocket.avg_buy_price) })}
                   </button>

@@ -132,8 +132,8 @@ export function AccountSelectOptions({
               {canShowParent && (
                 <option value={parentId}>
                   {parent.default_pocket_name ? labels.parentDefault(parentName, parent.default_pocket_name) : labels.parent(parentName)}
-                  {formatBalance && parent.balance !== undefined
-                    ? ` (${formatBalance(parent.balance)})`
+                  {formatBalance && spentBalance(parent, childrenByParent) !== undefined
+                    ? ` (${formatBalance(spentBalance(parent, childrenByParent)!)})`
                     : ""}
                 </option>
               )}
@@ -173,6 +173,12 @@ export function AccountSelectOptions({
       )}
     </>
   );
+}
+
+/** Choosing an account with a default pocket records to that pocket, so its balance is the one that counts. */
+function spentBalance(parent: AccountOptionItem, pockets: AccountOptionItem[]): number | undefined {
+  const pocket = pockets.find((child) => parent.default_pocket_id && String(child.id ?? child.account_id) === String(parent.default_pocket_id));
+  return pocket?.balance ?? parent.balance;
 }
 
 /** What a credit account owes as a positive amount; the API sends it, older rows fall back to the balance. */

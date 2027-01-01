@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import type { AccountItem } from "@/components/accounts/types";
 import { api } from "@/lib/api";
 import { renderWithIntl } from "@/lib/i18n/testing";
@@ -37,7 +38,7 @@ describe("DebtPaymentDialog", () => {
   it("repeats the same payment after a lost response", async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new Error("Koneksi terputus"));
     const { user, onClose } = show();
-    const save = screen.getByRole("button", { name: "Catat pembayaran manual" });
+    const save = await screen.findByRole("button", { name: "Catat pembayaran" });
     await user.click(save);
     expect(await screen.findByRole("alert")).toHaveTextContent("Koneksi terputus");
     await user.click(save);
@@ -45,5 +46,34 @@ describe("DebtPaymentDialog", () => {
     const [first, second] = vi.mocked(api.post).mock.calls.map((call) => call[1]);
     expect(second).toEqual(first);
     expect(first).toMatchObject({ amount: 100_000, obligation_id: "debt-1", idempotency_key: expect.any(String) });
+  });
+
+  it("offers the recorded transactions first and records a new one only from its own view", async () => {
+    vi.mocked(api.get).mockResolvedValue({ match_state: "single", window_days: 45, candidates: [
+      { id: "tx-1", amount: 100_000, date: "2026-10-01T03:00:00+00:00", merchant: "Toko Contoh", notes: null, account_name: "Kas contoh", exact_amount: true },
+      { id: "tx-2", amount: 80_000, date: "2026-09-28T03:00:00+00:00", merchant: "Warung Contoh", notes: null, account_name: "Kas contoh", exact_amount: false },
+    ] });
+    const { user, onClose } = show();
+    const dialog = screen.getByRole("dialog");
+    expect(await screen.findByRole("button", { name: /^Kaitkan 1 Okt.*Toko Contoh/ })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Nominal" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Catat pembayaran" })).not.toBeInTheDocument();
+    expect((await axe(dialog)).violations).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Catat pembayaran baru" }));
+    expect(screen.getByRole("heading", { name: "Catat pembayaran baru" })).toHaveFocus();
+    expect(screen.getByText("Hanya untuk pembayaran yang belum tercatat. Ini menambah transaksi baru.")).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+    await user.clear(screen.getByRole("textbox", { name: "Nominal" }));
+    await user.click(screen.getByRole("button", { name: "Catat pembayaran" }));
+    const amount = screen.getByRole("textbox", { name: "Nominal" });
+    await waitFor(() => expect(amount).toHaveAccessibleDescription("Masukkan nominal yang valid"));
+    await waitFor(() => expect(amount).toHaveFocus());
+    expect(api.post).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Kembali" }));
+    await user.click(screen.getByRole("button", { name: /^Kaitkan 1 Okt/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledExactlyOnceWith("/obligations/debt-1/payments", { transaction_id: "tx-1" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 });

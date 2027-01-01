@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { bucketName } from "@/components/beranda/words";
 import { parseAmountExpression } from "@/components/capture/amount";
 import type { CategoriesState } from "@/components/review/CategoryDialog";
@@ -13,7 +14,6 @@ import { Segmented } from "@/components/workspace/primitives";
 import { KAKEIBO_PILLARS } from "@/lib/kakeibo";
 import type { HeldNotification } from "@/lib/review";
 import { isMovementCategory } from "@/lib/systemCategories";
-import { formatNumberWithDots } from "@/lib/utils";
 
 const NAME_MAX_LENGTH = 160;
 const FOLLOW_CATEGORY = "";
@@ -159,14 +159,12 @@ export function HeldRecordDialog({ open, onClose, item, accounts, categories, on
         {asksAmount && (
           <div className="field">
             <label htmlFor={`${formId}-amount`}>{t("amount")}</label>
-            <input
+            <AmountInput
               id={`${formId}-amount`}
               className="border field-control tabular-nums"
-              inputMode="numeric"
-              autoComplete="off"
               value={amount}
               {...invalid("amount")}
-              onChange={(event) => setAmount(formatNumberWithDots(event.target.value))}
+              onValue={setAmount}
             />
             {error("amount")}
           </div>

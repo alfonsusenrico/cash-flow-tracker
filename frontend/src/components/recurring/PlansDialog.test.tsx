@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { axe } from "vitest-axe";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { renderWithIntl } from "@/lib/i18n/testing";
 import type { InvestmentScheduleDraft } from "@/lib/investmentTopups";
@@ -80,6 +80,7 @@ function renderRules(
 }
 
 describe("PlansDialog", () => {
+  afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
     vi.clearAllMocks();
     pending = [];
@@ -118,6 +119,58 @@ describe("PlansDialog", () => {
     await userEvent.setup().click(screen.getByRole("radio", { name: "Cicilan" }));
     expect(screen.getByText("Tidak ada rencana untuk saringan ini.")).toBeInTheDocument();
     expect((await axe(container)).violations).toHaveLength(0);
+  });
+
+  it("shows a field's problem under it and moves focus there", async () => {
+    const user = userEvent.setup();
+    renderRules();
+    await screen.findByRole("list", { name: "Daftar rencana" });
+    await user.click(screen.getAllByRole("button", { name: "Tambah rencana" })[0]);
+    await user.click(screen.getByRole("button", { name: "Simpan" }));
+    const name = screen.getByRole("textbox", { name: "Nama rencana" });
+    await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveAccessibleDescription(/./);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("does not ask after a saved edit, and asks before another plan drops an unsaved one", async () => {
+    const user = userEvent.setup();
+    renderRules();
+    const list = await screen.findByRole("list", { name: "Daftar rencana" });
+    await user.click(within(list).getByRole("button", { name: /Belanja mingguan/ }));
+    await user.type(screen.getByRole("textbox", { name: "Nama rencana" }), " besar");
+    await user.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Simpan" })).toBeEnabled());
+    await user.click(within(list).getByRole("button", { name: /Tabungan bulanan/ }));
+    expect(screen.getByRole("textbox", { name: "Nama rencana" })).toHaveValue("Tabungan bulanan");
+
+    await user.type(screen.getByRole("textbox", { name: "Nama rencana" }), " baru");
+    await user.click(within(list).getByRole("button", { name: /Belanja mingguan/ }));
+    expect(screen.getByRole("alertdialog", { name: "Buang isian ini?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Lanjut isi" }));
+    expect(screen.getByRole("textbox", { name: "Nama rencana" })).toHaveValue("Tabungan bulanan baru");
+  });
+
+  it("gives the form the whole dialog on a phone, with a way back to the list", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("767"), addEventListener() {}, removeEventListener() {} }));
+    const user = userEvent.setup();
+    renderRules();
+    await screen.findByRole("list", { name: "Daftar rencana" });
+    await user.click(screen.getAllByRole("button", { name: "Tambah rencana" })[0]);
+    expect(screen.queryByRole("list", { name: "Daftar rencana" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Cicilan" })).not.toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "Nama rencana" }), "Kos");
+    await user.click(screen.getByRole("button", { name: "Kembali ke daftar" }));
+    await user.click(screen.getByRole("button", { name: "Buang" }));
+    expect(screen.getByRole("list", { name: "Daftar rencana" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Nama rencana" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Belanja mingguan/ }));
+    await user.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByRole("list", { name: "Daftar rencana" })).toBeInTheDocument();
+    expect(api.patch).toHaveBeenCalledOnce();
   });
 
   it("creates a weekly liquid transfer plan without posting or payroll options", async () => {

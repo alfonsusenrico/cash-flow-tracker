@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { AccountSelectOptions } from "@/components/ui/AccountSelectOptions";
 import { BalanceStatusLine } from "@/components/capture/BalanceStatusLine";
 import { useMoney } from "@/components/workspace/money";
+import { useSaveDone } from "@/components/workspace/saveDone";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { api, splitMovement, updateMovement } from "@/lib/api";
 import { liquidBalanceState, resolveEffectiveAccount } from "@/lib/accountBalance";
@@ -113,6 +115,10 @@ export function MovementEditDialog({
   const hasBalanceError = Boolean(balanceState?.overBalance);
   const showsBalanceLine = Boolean(balanceState?.isLiquid && balanceState.available !== null);
 
+  const queryClient = useQueryClient();
+  // The page refreshes its lists in `onSaved`, which is not called once this dialog was closed.
+  const saved = useSaveDone(onSaved, () => void queryClient.invalidateQueries());
+
   const save = useMutation({
     mutationFn: async () => {
       const validation = movementFormSchema.safeParse({ sourceAccountId: sourceId, targetAccountId: targetId, amount: parsedAmount, date, notes: notes.trim() });
@@ -128,7 +134,7 @@ export function MovementEditDialog({
         date: localDatetimeToISO(validation.data.date) || new Date().toISOString(),
       });
     },
-    onSuccess: onSaved,
+    onSuccess: saved,
     onError: (failure: Error) => setError(failure.message || t("errors.saveFailed")),
   });
 
@@ -189,15 +195,12 @@ export function MovementEditDialog({
           </div>
           <div className="field">
             <label htmlFor="movement-amount">{t("amount")}</label>
-            <input
+            <AmountInput
               id="movement-amount"
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
               value={amount}
               aria-invalid={hasBalanceError ? true : undefined}
               aria-describedby={showsBalanceLine ? "movement-amount-balance" : undefined}
-              onChange={(event) => setAmount(formatNumberWithDots(event.target.value))}
+              onValue={setAmount}
               className="field-control tabular-nums"
             />
             {showsBalanceLine && (

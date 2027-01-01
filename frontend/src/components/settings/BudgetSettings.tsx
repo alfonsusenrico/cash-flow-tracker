@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { parseRegion } from "@/i18n/language";
 import { api } from "@/lib/api";
 import { useFormat } from "@/lib/format";
@@ -175,13 +176,11 @@ export function BudgetSettings() {
               hideBalances ? (
                 <input {...field} name="monthly_spending_budget" type="text" readOnly value={storedLimit != null ? bal(0, "IDR") : ""} className="field-control border tabular-nums" />
               ) : (
-                <input
+                <AmountInput
                   {...field}
                   name="monthly_spending_budget"
-                  type="text"
-                  inputMode="numeric"
                   value={budget}
-                  onChange={(event) => edit(setBudget)(format.groupDigits(event.target.value))}
+                  onValue={edit(setBudget)}
                   className="field-control border tabular-nums"
                 />
               )

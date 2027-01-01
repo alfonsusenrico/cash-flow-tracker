@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AmountInput } from "./AmountInput";
 import { api } from "@/lib/api";
 import { listLiquidAccountChoices } from "@/lib/accountOptions";
 import { InvestmentAccount, InvestmentScheduleDraft, InvestmentTopup } from "@/lib/investmentTopups";
+import { FieldError, useFormProblem } from "@/lib/formProblem";
 import { queryKeys } from "@/lib/queryKeys";
 import { useSubmissionIntent } from "@/lib/submissionIntent";
 import { formatNumberWithDots, localDatetimeToISO, parseNumberFromDots, toDatetimeLocal } from "@/lib/utils";
@@ -21,6 +23,8 @@ interface Props {
   onSchedule?: (draft: InvestmentScheduleDraft) => void;
 }
 
+type TopupField = "amount" | "source" | "date";
+const FIELD_IDS: Record<TopupField, string> = { amount: "topup-amount", source: "topup-source", date: "topup-date" };
 const FORM_ID = "investment-topup-form";
 
 /**
@@ -36,7 +40,8 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");
   const [notes, setNotes] = useState("");
-  const [error, setError] = useState("");
+  const problem = useFormProblem(FIELD_IDS);
+  const clearProblem = problem.clear;
   const { claim, reset } = useSubmissionIntent();
   const initialized = useRef<string | null>(null);
   const funding = useMemo(
@@ -55,12 +60,12 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
     setAmount(editingTopup ? formatNumberWithDots(editingTopup.amount) : "");
     setDate(toDatetimeLocal(editingTopup?.date ?? new Date().toISOString()));
     setNotes(editingTopup?.notes ?? "");
-    setError("");
+    clearProblem();
     const parent = allAccounts.find((account) => account.id === product.parent_id);
     const preferred = [product.default_funding_account_id, parent?.default_funding_account_id]
       .find((id) => funding.some((account) => account.id === id));
     setSourceId(editingTopup?.source_account_id ?? preferred ?? "");
-  }, [open, product, allAccounts, funding, editingTopup, reset]);
+  }, [open, product, allAccounts, funding, editingTopup, reset, clearProblem]);
 
   const refresh = () => {
     [queryKeys.accounts, queryKeys.transactions.all, queryKeys.dashboard.all, queryKeys.pulse,
@@ -71,20 +76,26 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
       if (remove && editingTopup) return api.del(`/investment-topups/${editingTopup.id}`);
       const parsedAmount = parseNumberFromDots(amount);
       const isoDate = localDatetimeToISO(date);
-      if (!Number.isSafeInteger(parsedAmount) || parsedAmount <= 0) throw new Error(t("errors.amount"));
-      if (!isoDate) throw new Error(t("errors.date"));
-      if (!product || !sourceId) throw new Error(t("errors.source"));
+      if (!Number.isSafeInteger(parsedAmount) || parsedAmount <= 0) throw new FieldError("amount", t("errors.amount"));
+      if (!isoDate) throw new FieldError("date", t("errors.date"));
+      if (!product || !sourceId) throw new FieldError("source", t("errors.source"));
       const correction = { amount: parsedAmount, date: isoDate, notes: notes.trim() };
       if (editingTopup) return api.patch(`/investment-topups/${editingTopup.id}`, correction);
       const topup = { ...correction, source_account_id: sourceId, target_account_id: product.id };
       return api.post(`/investment-topups`, { ...topup, idempotency_key: claim(topup).retryId });
     },
     onSuccess: () => { reset(); refresh(); onClose(); },
-    onError: (failure: Error) => setError(failure.message || t("errors.failed")),
+    onError: (failure: Error) => problem.show(failure, t("errors.failed")),
   });
   if (!product) return null;
   const busy = mutation.isPending;
   const close = () => { if (!busy) onClose(); };
+
+  const errorLine = (field: TopupField) => problem.of(field) && <p id={`${FIELD_IDS[field]}-error`} role="alert" className="err">{problem.of(field)}</p>;
+  const described = (field: TopupField, hint?: string) => ({
+    "aria-invalid": problem.of(field) ? (true as const) : undefined,
+    "aria-describedby": [problem.of(field) && `${FIELD_IDS[field]}-error`, hint].filter(Boolean).join(" ") || undefined,
+  });
 
   const footer = (
     <>
@@ -121,23 +132,22 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
         id={FORM_ID}
         className="form-stack"
         noValidate
-        onSubmit={(event) => { event.preventDefault(); setError(""); mutation.mutate(false); }}
+        onSubmit={(event) => { event.preventDefault(); problem.clear(); mutation.mutate(false); }}
       >
         <div className="field">
           <label htmlFor="topup-amount">{t("amount")}</label>
-          <input
+          <AmountInput
             id="topup-amount"
             name="amount"
-            type="text"
-            inputMode="numeric"
             className="field-control ws-money-input h-14 text-xl leading-5 font-semibold tabular-nums tracking-[-0.01em]"
             value={amount}
-            onChange={(event) => setAmount(formatNumberWithDots(event.target.value))}
+            onValue={setAmount}
             placeholder="112.590"
-            aria-describedby="topup-amount-hint"
+            {...described("amount", "topup-amount-hint")}
             required
             disabled={busy}
           />
+          {errorLine("amount")}
           <p id="topup-amount-hint" className="hint">{t("amountHint")}</p>
         </div>
         <div className="field">
@@ -149,17 +159,19 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
           ) : (
             <>
               <label htmlFor="topup-source">{t("from")}</label>
-              <select id="topup-source" className="field-control" value={sourceId} onChange={(event) => setSourceId(event.target.value)} required disabled={busy}>
+              <select id="topup-source" className="field-control" value={sourceId} onChange={(event) => setSourceId(event.target.value)} required disabled={busy} {...described("source")}>
                 <option value="">{t("chooseSource")}</option>
                 {funding.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
               </select>
+              {errorLine("source")}
             </>
           )}
         </div>
         <div className="form-grid">
           <div className="field">
             <label htmlFor="topup-date">{t("date")}</label>
-            <input id="topup-date" type="datetime-local" step="1" className="field-control tabular-nums" value={date} onChange={(event) => setDate(event.target.value)} required disabled={busy} />
+            <input id="topup-date" type="datetime-local" step="1" className="field-control tabular-nums" value={date} onChange={(event) => setDate(event.target.value)} required disabled={busy} {...described("date")} />
+            {errorLine("date")}
           </div>
           <div className="field">
             <label htmlFor="topup-notes">{t("note")}</label>
@@ -179,7 +191,7 @@ export function InvestmentTopupModal({ open, onClose, product, allAccounts, edit
           </button>
         )}
         <p className="t-meta">{editingTopup ? t("editNote") : t("createNote")}</p>
-        {error && <p role="alert" className="form-alert">{error}</p>}
+        {problem.form && <p role="alert" className="form-alert">{problem.form}</p>}
       </form>
     </ShellDialog>
   );

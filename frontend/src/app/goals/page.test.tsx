@@ -537,6 +537,24 @@ describe("goal dialogs", () => {
 });
 
 describe("debt dialogs", () => {
+  it("shows what a new goal still needs under its field", async () => {
+    const user = userEvent.setup();
+    fixture.goals = [];
+    renderGoals();
+    await user.click(await screen.findByRole("button", { name: "Tambah target" }));
+    const dialog = await screen.findByRole("dialog", { name: "Buat target tabungan baru" });
+    await user.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    const name = within(dialog).getByRole("textbox", { name: "Nama target" });
+    await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+    await waitFor(() => expect(name).toHaveFocus());
+    await user.type(name, "Laptop");
+    await user.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    const target = within(dialog).getByRole("textbox", { name: "Target" });
+    await waitFor(() => expect(target).toHaveAttribute("aria-invalid", "true"));
+    expect(name).not.toHaveAttribute("aria-invalid");
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it("validates a debt against the final total and remaining amounts", async () => {
     const user = userEvent.setup();
     renderGoals();
@@ -577,8 +595,9 @@ describe("debt dialogs", () => {
     const dialog = await openDebt(user, "Kartu Kredit Lama");
     await user.click(within(dialog).getByRole("button", { name: "Kaitkan atau catat pembayaran" }));
     const pay = await screen.findByRole("dialog", { name: "Pembayaran: Kartu Kredit Lama" });
+    await user.click(await within(pay).findByRole("button", { name: "Catat pembayaran baru" }));
     expect(within(pay).getByRole("textbox", { name: "Nominal" })).toHaveValue("500.000");
-    await user.click(within(pay).getByRole("button", { name: "Catat pembayaran manual" }));
+    await user.click(within(pay).getByRole("button", { name: "Catat pembayaran" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/transactions", expect.objectContaining({
       account_id: "bca", type: "expense", amount: 500_000, obligation_id: "kartu", notes: "Bayar tagihan: Kartu Kredit Lama",
     })));

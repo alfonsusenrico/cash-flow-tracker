@@ -16,6 +16,7 @@ import {
 } from "@/lib/capture";
 import { useFormat } from "@/lib/format";
 import { queryKeys } from "@/lib/queryKeys";
+import { useWhileMounted } from "@/lib/whileMounted";
 import { jakartaToday } from "./creditTerms";
 import { CAPTURE_EXAMPLE_KEYS } from "./examples";
 import type { FooterState } from "./types";
@@ -58,6 +59,7 @@ export function SentenceView({
   const [error, setError] = useState("");
   const clientId = useRef(newId());
   const inputRef = useRef<HTMLInputElement>(null);
+  const recordedHere = useWhileMounted(onRecorded);
   const questionRef = useRef<HTMLDivElement>(null);
 
   // Only a named account needs the list, to say that a credit purchase is paid later (D11).
@@ -104,12 +106,12 @@ export function SentenceView({
 
   useEffect(() => {
     if (!active) return;
-    onFooter({ label: submitting ? t("sentence.recording") : t("sentence.record"), disabled: !canRecord, hidden: Boolean(capture) });
+    onFooter({ label: submitting ? t("sentence.recording") : t("sentence.record"), disabled: !canRecord, hidden: Boolean(capture), saving: submitting });
   }, [active, canRecord, capture, onFooter, submitting, t]);
 
   const finish = (recorded: Capture) => {
     refresh();
-    onRecorded();
+    recordedHere.run();
     const { amount, description, time_label: when } = recorded.summary;
     const label = [description, amount !== null ? money(amount) : null].filter(Boolean).join(" ");
     const undoOpen = undoStillOpen(recorded.undo_until);

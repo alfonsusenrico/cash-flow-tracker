@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
 import { formatNumberWithDots } from "@/lib/utils";
@@ -128,12 +129,8 @@ export function BatchReconcileDialog({
     mutation.mutate();
   };
 
-  const setAmount = (accountId: string, raw: string) => {
-    const digits = raw.replace(/[^0-9]/g, "");
-    setValues((current) => ({
-      ...current,
-      [accountId]: digits ? formatNumberWithDots(digits) : "",
-    }));
+  const setAmount = (accountId: string, amount: string) => {
+    setValues((current) => ({ ...current, [accountId]: amount }));
     if (error) setError("");
   };
 
@@ -195,21 +192,20 @@ export function BatchReconcileDialog({
                     </span>
                   </div>
                   <div className="batch-rec-input-wrap">
-                    <input
-                      type="text"
-                      inputMode="numeric"
+                    <AmountInput
+                      id={`batch-actual-${account.id}`}
                       className="field-control tabular-nums"
                       value={rawValue}
                       placeholder={t("batchAdjust.actualPlaceholder")}
                       aria-label={t("batchAdjust.actualLabel", { name: label })}
-                      onChange={(event) => setAmount(account.id, event.target.value)}
+                      onValue={(text) => setAmount(account.id, text)}
                     />
                     {account.balance >= 0 && (
                       <button
                         type="button"
                         className="ws-btn ws-btn-quiet"
                         aria-label={t("batchAdjust.matchLabel", { name: label })}
-                        onClick={() => setAmount(account.id, String(account.balance))}
+                        onClick={() => setAmount(account.id, formatNumberWithDots(account.balance))}
                       >
                         {t("batchAdjust.matchButton")}
                       </button>

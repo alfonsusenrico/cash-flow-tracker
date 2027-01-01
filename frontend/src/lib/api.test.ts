@@ -3,6 +3,22 @@ import { api } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe("a request without a connection", () => {
+  it("fails with one clear message", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(api.post("/transactions", {})).rejects.toMatchObject({
+      status: 0,
+      message: "Tidak tersambung. Coba lagi setelah koneksi kembali.",
+      detail: { code: "connection_failed" },
+    });
+  });
+
+  it("keeps a cancelled request as it is", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("Aborted", "AbortError")));
+    await expect(api.get("/transactions")).rejects.toMatchObject({ name: "AbortError" });
+  });
+});
+
 describe("API financial errors", () => {
   it("explains a settled request rejected for insufficient funds", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({

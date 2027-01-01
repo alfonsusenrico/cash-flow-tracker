@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { api } from "@/lib/api";
 import { useFormat } from "@/lib/format";
@@ -44,7 +45,6 @@ export function BudgetDialog({ open, onClose }: { open: boolean; onClose: () => 
     ),
     [data],
   );
-  const grouped = (value: number | null) => (value && value > 0 ? format.groupDigits(value) : "");
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   useEffect(() => {
@@ -71,7 +71,7 @@ export function BudgetDialog({ open, onClose }: { open: boolean; onClose: () => 
 
   const footer = (
     <>
-      <button type="button" className="ws-btn" onClick={onClose}>{common("cancel")}</button>
+      <button type="button" className="ws-btn" onClick={onClose} disabled={save.isPending}>{common("cancel")}</button>
       <button type="submit" form={FORM_ID} className="ws-btn ws-btn-ink" disabled={save.isPending || isLoading}>
         {save.isPending ? t("saving") : t("save")}
       </button>
@@ -79,7 +79,7 @@ export function BudgetDialog({ open, onClose }: { open: boolean; onClose: () => 
   );
 
   return (
-    <ShellDialog open={open} onClose={onClose} title={t("title")} meta={t("help")} width={560} closeLabel={common("close")} footer={footer}>
+    <ShellDialog open={open} onClose={() => { if (!save.isPending) onClose(); }} title={t("title")} meta={t("help")} width={560} closeLabel={common("close")} footer={footer}>
       <form
         id={FORM_ID}
         className="form-stack"
@@ -99,12 +99,10 @@ export function BudgetDialog({ open, onClose }: { open: boolean; onClose: () => 
               <span className="budget-input">
                 {/* Budgets are stored in rupiah whatever the display currency. */}
                 <span aria-hidden="true" className="budget-unit">{t("unit")}</span>
-                <input
+                <AmountInput
                   id={`budget-${row.id}`}
-                  inputMode="numeric"
-                  autoComplete="off"
                   value={values[row.id] ?? ""}
-                  onChange={(event) => setValues((current) => ({ ...current, [row.id]: grouped(Number(digits(event.target.value)) || null) }))}
+                  onValue={(text) => setValues((current) => ({ ...current, [row.id]: text }))}
                   placeholder={t("none")}
                   className="field-control tabular-nums"
                 />

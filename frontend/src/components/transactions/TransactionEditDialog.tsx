@@ -3,11 +3,13 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { AccountSelectOptions } from "@/components/ui/AccountSelectOptions";
 import { BalanceStatusLine } from "@/components/capture/BalanceStatusLine";
 import { DebtAllocationEditor, allocationIssue, totalDebtPayments, type DebtAllocationValue } from "@/components/ui/DebtAllocationEditor";
 import { useMoney } from "@/components/workspace/money";
 import { RadioSegments } from "@/components/workspace/primitives";
+import { useSaveDone } from "@/components/workspace/saveDone";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { api, uploadTransactionReceipt } from "@/lib/api";
 import { creditLimitState, liquidBalanceState, resolveEffectiveAccount } from "@/lib/accountBalance";
@@ -172,6 +174,9 @@ export function TransactionEditDialog({
     return { method: "put", body: { installment_count: chosenCount, first_due_date: firstDueDate } };
   };
 
+  // The page refreshes its lists in `onSaved`, which is not called once this dialog was closed.
+  const saved = useSaveDone(onSaved, () => void queryClient.invalidateQueries());
+
   const save = useMutation({
     mutationFn: async () => {
       const value = parseInt(amount.replace(/[^0-9]/g, ""), 10);
@@ -224,7 +229,7 @@ export function TransactionEditDialog({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.tags.all });
-      onSaved();
+      saved();
     },
     onError: (failure: Error) => {
       if (tagErrorCode(failure)) {
@@ -242,7 +247,7 @@ export function TransactionEditDialog({
       if (!receipt) throw new Error(t("errors.chooseReceipt"));
       return uploadTransactionReceipt(tx.id, receipt);
     },
-    onSuccess: onSaved,
+    onSuccess: saved,
     onError: (failure: Error) => fail(t("errors.receiptRetryFailed", { error: failure.message })),
   });
 
@@ -319,6 +324,10 @@ export function TransactionEditDialog({
           <p className="hint">{convertible ? t("typeHintTopup") : t("typeHint")}</p>
         </div>
         <div className="form-grid">
+          <div className="field full-row">
+            <label htmlFor="tx-edit-name">{t("name")}</label>
+            <input id="tx-edit-name" type="text" autoComplete="off" maxLength={500} value={name} onChange={(event) => setName(event.target.value)} placeholder={t("namePlaceholder")} className="field-control" />
+          </div>
           <div className="field">
             <label htmlFor="tx-edit-account">{kind === "expense" ? t("payFrom") : t("paidInto")}</label>
             <select id="tx-edit-account" required value={accountId} className="field-control" onChange={(event) => {
@@ -334,16 +343,14 @@ export function TransactionEditDialog({
           </div>
           <div className="field">
             <label htmlFor="tx-edit-amount">{debtLinked ? t("total") : t("amount")}</label>
-            <input
+            <AmountInput
               id="tx-edit-amount"
-              type="text"
-              inputMode="numeric"
               required
               value={amount}
               readOnly={debtLinked}
               aria-invalid={hasBalanceError ? true : undefined}
               aria-describedby={showsBalanceLine ? "tx-edit-amount-balance" : undefined}
-              onChange={(event) => setAmount(formatNumberWithDots(event.target.value))}
+              onValue={setAmount}
               className="field-control tabular-nums"
             />
             {showsBalanceLine && (
@@ -475,10 +482,6 @@ export function TransactionEditDialog({
             <label htmlFor="tx-edit-merchant">{t("merchant")}</label>
             <input id="tx-edit-merchant" type="text" autoComplete="off" maxLength={MERCHANT_MAX_LENGTH} value={merchant}
               onChange={(event) => setMerchant(event.target.value)} placeholder={t("merchantPlaceholder")} className="field-control" />
-          </div>
-          <div className="field">
-            <label htmlFor="tx-edit-name">{t("name")}</label>
-            <input id="tx-edit-name" type="text" autoComplete="off" maxLength={500} value={name} onChange={(event) => setName(event.target.value)} placeholder={t("namePlaceholder")} className="field-control" />
           </div>
           <div className="field">
             <label htmlFor="tx-edit-note">{t("note")}</label>

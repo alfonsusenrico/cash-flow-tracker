@@ -127,4 +127,27 @@ describe("AccountSelectOptions", () => {
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
     expect((await axe(container)).violations).toHaveLength(0);
   });
+
+  it("shows the default pocket's balance where it is the one spent, and the account's total as heading", () => {
+    render(
+      <select aria-label="Rekening">
+        <AccountSelectOptions
+          liquidOnly
+          allowParentSelection
+          formatBalance={(amount) => `Rp ${amount.toLocaleString("id-ID")}`}
+          accounts={[{
+            id: "bca", name: "BCA", type: "bank", balance: 17_000_000, default_pocket_id: "utama", default_pocket_name: "Utama",
+            children: [
+              { id: "utama", name: "Utama", type: "bank", parent_id: "bca", balance: 6_000_000 },
+              { id: "dana", name: "Dana", type: "bank", parent_id: "bca", balance: 11_000_000 },
+            ],
+          }]}
+        />
+      </select>,
+    );
+    const [parent] = screen.getAllByRole("option");
+    expect(parent).toHaveTextContent("Rp 6.000.000");
+    expect(parent).not.toHaveTextContent("17.000.000");
+    expect(screen.getByRole("group")).toHaveAttribute("label", expect.stringContaining("17.000.000"));
+  });
 });

@@ -73,13 +73,23 @@ function normalizeApiErrorDetail(detail: unknown): string | ApiErrorDetail {
   return JSON.stringify(detail);
 }
 
+/** A request that never got an answer. The browser's own text is English and technical, so the owner reads ours. */
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (failure) {
+    const message = failure instanceof TypeError ? errorMessage("connection_failed") : null;
+    throw message ? new ApiError(0, { code: "connection_failed", message }) : failure;
+  }
+}
+
 async function request<T>(
   method: string,
   path: string,
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await send(`${BASE}${path}`, {
     method,
     credentials: "include",
     headers: body !== undefined ? { "Content-Type": "application/json" } : {},
@@ -100,7 +110,7 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
   del: <T>(path: string) => request<T>("DELETE", path),
   upload: async <T>(path: string, body: FormData): Promise<T> => {
-    const res = await fetch(`${BASE}${path}`, {
+    const res = await send(`${BASE}${path}`, {
       method: "POST",
       credentials: "include",
       body,

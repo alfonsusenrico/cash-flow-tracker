@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { Icon } from "@/components/ui/Icon";
 import { Field } from "@/components/workspace/Field";
 import { SectionHeader } from "@/components/workspace/lists";
@@ -10,7 +11,7 @@ import { useFormat } from "@/lib/format";
 import { formatNumberWithDots, parseNumberFromDots } from "@/lib/utils";
 import { toggleShare, withCharge, withLine, type BillCharge, type BillLine, type SplitBill } from "@/lib/splitBills";
 import { ChargeDialog } from "./ChargeDialog";
-import { CommitInput } from "./CommitInput";
+import { CommitAmountInput } from "./CommitAmountInput";
 import { ItemDialog } from "./ItemDialog";
 import { PersonChip } from "./PersonChip";
 import type { BillChange } from "./useBillEditor";
@@ -155,8 +156,8 @@ function NewItem({ onAdd }: { onAdd: (item: BillLine) => void }) {
       </Field>
       <Field id={`${id}-amount`} label={t("items.newAmount")}>
         {(aria) => (
-          <input {...aria} className="field-control" inputMode="numeric" autoComplete="off" enterKeyHint="done" value={amount}
-            onChange={(event) => setAmount(formatNumberWithDots(event.target.value))} />
+          <AmountInput {...aria} className="field-control" enterKeyHint="done" value={amount}
+            onValue={setAmount} />
         )}
       </Field>
       <button type="submit" className="ws-btn" disabled={value <= 0}>{t("items.add")}</button>
@@ -177,9 +178,8 @@ function Total({ bill, settled, onChange }: { bill: SplitBill; settled: boolean;
     <>
       <Field id={`${id}-total`} label={t("total.label")} hint={hint} className="sb-total">
         {(aria) => (
-          <CommitInput {...aria} className="field-control input-money" inputMode="numeric" autoComplete="off" enterKeyHint="done"
+          <CommitAmountInput {...aria} className="field-control input-money" enterKeyHint="done"
             value={bill.printed_total === null ? "" : formatNumberWithDots(bill.printed_total)}
-            format={formatNumberWithDots}
             onCommit={(text) => onChange((current) => ({ ...current, printed_total: parseNumberFromDots(text) || null }))} />
         )}
       </Field>

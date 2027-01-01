@@ -58,6 +58,13 @@
   },
   "common": {
     "close": "Tutup",
+    "savedAfterClosing": "Catatan yang tadi ditutup sudah tersimpan.",
+    "amountUnclear": "Nominal belum jelas. Tulis misalnya {whole} atau {short}.",
+    "leaveForm": {
+      "question": "Buang isian ini?",
+      "keep": "Lanjut isi",
+      "discard": "Buang"
+    },
     "cancel": "Batal",
     "confirm": "Ya, lanjutkan",
     "undo": "Urungkan",
@@ -1715,6 +1722,7 @@
     "invalid_language": "Bahasa ini tidak didukung.",
     "invalid_region": "Wilayah ini tidak didukung.",
     "form_invalid": "Isian belum valid. Periksa lalu coba lagi.",
+    "connection_failed": "Tidak tersambung. Coba lagi setelah koneksi kembali.",
     "amount_product_required": "Top up nominal memerlukan produk reksadana tanpa pencatatan unit.",
     "amount_product_trade_not_supported": "Produk ini dicatat berdasarkan nominal. Gunakan Top up atau Perbarui nilai.",
     "amount_valuation_required": "Gunakan Perbarui nilai untuk memperbarui modal atau nilai produk ini.",
@@ -3142,7 +3150,8 @@
       "listLabel": "Daftar rencana",
       "empty": "Belum ada rencana.",
       "emptyFilter": "Tidak ada rencana untuk saringan ini.",
-      "newTitle": "Rencana baru"
+      "newTitle": "Rencana baru",
+      "back": "Kembali ke daftar"
     },
     "filter": {
       "label": "Saring rencana",
@@ -3431,15 +3440,18 @@
       "linkTitle": "Kaitkan transaksi yang sudah tercatat",
       "linkRule": "Pengeluaran {days, plural, other {# hari}} terakhir yang belum terkait tagihan. Sisa tagihan berkurang sekali; tidak ada transaksi baru.",
       "loading": "Memuat transaksi…",
-      "none": "Belum ada pengeluaran yang bisa dikaitkan.",
+      "none": "Belum ada pengeluaran yang bisa dikaitkan, jadi pembayaran dicatat sebagai transaksi baru.",
       "ambiguous": "Beberapa transaksi bernominal sama dengan cicilan. Pilih yang benar.",
       "link": "Kaitkan",
       "linkLabel": "Kaitkan {candidate}",
       "exact": "nominal cicilan",
-      "manualTitle": "Tidak tertangkap ponsel? Catat manual",
+      "recordNew": "Catat pembayaran baru",
+      "recordNote": "Hanya untuk pembayaran yang belum tercatat. Ini menambah transaksi baru.",
+      "back": "Kembali",
+      "loadFailed": "Transaksi tercatat gagal dimuat. Periksa dulu sebelum mencatat yang baru.",
       "from": "Bayar dari",
       "amount": "Nominal",
-      "record": "Catat pembayaran manual",
+      "record": "Catat pembayaran",
       "recording": "Memproses…",
       "invalid": "Masukkan nominal yang valid",
       "chooseAccount": "Pilih rekening sumber",

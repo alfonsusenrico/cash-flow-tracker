@@ -361,6 +361,47 @@ describe("Catat transaksi (manual view)", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
+  it("shows the name outside Detail tambahan", async () => {
+    renderCapture();
+    await screen.findByRole("option", { name: /BCA/ });
+    const details = document.querySelector("details.capture-details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    const name = screen.getByRole("textbox", { name: /^Nama/ });
+    expect(details).not.toContainElement(name);
+    expect(amountField().compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("does not close a form opened after a slow save, and says the first one was saved", async () => {
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(api.post).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const closeFirst = vi.fn();
+    const closeSecond = vi.fn();
+    const show = (key: string, onClose: () => void) => (
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <CaptureDialog key={key} request={{ view: "manual", mode: "expense" }} onClose={onClose} />
+        </ToastProvider>
+      </QueryClientProvider>
+    );
+    const user = userEvent.setup();
+    const view = render(show("first", closeFirst));
+    await screen.findByRole("option", { name: /BCA/ });
+    await user.type(amountField(), "12000");
+    await user.click(submitButton("Simpan transaksi"));
+    // Closing no longer cancels the save, so the button says so and nothing is asked.
+    const leave = screen.getAllByRole("button", { name: "Tutup" }).at(-1)!;
+    await user.click(leave);
+    expect(closeFirst).toHaveBeenCalledOnce();
+    view.rerender(show("second", closeSecond));
+    await user.type(amountField(), "7000");
+    answer({ ok: true, transaction_id: "transaction-1" });
+    expect(await screen.findByText("Catatan yang tadi ditutup sudah tersimpan.")).toBeInTheDocument();
+    expect(closeFirst).toHaveBeenCalledOnce();
+    expect(closeSecond).not.toHaveBeenCalled();
+    expect(amountField()).toHaveValue("7.000");
+  });
+
   it("shows the save confirmation without the zoom animation, then closes", async () => {
     const { user, onClose } = renderCapture();
     await screen.findByRole("option", { name: /BCA/ });

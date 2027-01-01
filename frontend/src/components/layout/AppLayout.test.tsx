@@ -187,7 +187,7 @@ describe("global movement entry point", () => {
     // N types into the field; it never opens a second dialog (D16).
     await user.keyboard("n");
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    await user.keyboard("{Escape}");
+    await user.keyboard("{Backspace}{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tulis transaksi" })).not.toBeInTheDocument());
   });
 

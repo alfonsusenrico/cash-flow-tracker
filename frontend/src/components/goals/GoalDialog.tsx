@@ -3,15 +3,18 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { useAppCtx } from "@/components/layout/AppLayout";
 import type { AccountItem } from "@/components/accounts/types";
 import { Field } from "@/components/workspace/Field";
 import { ProgressBar } from "@/components/workspace/figures";
 import { MaskedMoney } from "@/components/workspace/money";
 import { RadioSegments } from "@/components/workspace/primitives";
+import { useSaveDone } from "@/components/workspace/saveDone";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { api } from "@/lib/api";
 import { useFormat } from "@/lib/format";
+import { FieldError, useFormProblem } from "@/lib/formProblem";
 import { queryKeys } from "@/lib/queryKeys";
 import { cn, formatNumberWithDots, parseNumberFromDots } from "@/lib/utils";
 import { goalPercent } from "./GoalsSection";
@@ -83,7 +86,8 @@ export function GoalDialog({
   const [accountIds, setAccountIds] = useState<string[]>(startingIds);
   const [source, setSource] = useState<Source>(startingIds.length ? "auto" : "manual");
   const [backingConfirmed, setBackingConfirmed] = useState(false);
-  const [error, setError] = useState("");
+  const problem = useFormProblem({ name: "goal-name", target: "goal-target-amount" });
+  const saved = useSaveDone(onClose);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const archiveButton = useRef<HTMLButtonElement>(null);
 
@@ -107,8 +111,8 @@ export function GoalDialog({
   const save = useMutation({
     mutationFn: async () => {
       const trimmed = name.trim();
-      if (!trimmed) throw new Error(t("goalForm.nameRequired"));
-      if (targetValue <= 0) throw new Error(t("goalForm.targetPositive"));
+      if (!trimmed) throw new FieldError("name", t("goalForm.nameRequired"));
+      if (targetValue <= 0) throw new FieldError("target", t("goalForm.targetPositive"));
       const accountBacked = accountIds.length > 0;
       const payload = {
         name: trimmed,
@@ -126,9 +130,9 @@ export function GoalDialog({
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.goals });
       qc.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-      onClose();
+      saved();
     },
-    onError: (failure: Error) => setError(failure.message || t("goalForm.failed")),
+    onError: (failure: Error) => problem.show(failure, t("goalForm.failed")),
   });
   const archive = useMutation({
     mutationFn: (id: string) => api.del(`/goals/${id}`),
@@ -145,7 +149,7 @@ export function GoalDialog({
       setBackingConfirmed(true);
       return;
     }
-    setError("");
+    problem.clear();
     save.mutate();
   };
 
@@ -232,22 +236,22 @@ export function GoalDialog({
         </div>
       )}
       <form id="goal-form" className="form-stack" noValidate onSubmit={submit}>
-        {error && (
+        {problem.form && (
           <p role="alert" className="form-alert">
-            {error}
+            {problem.form}
           </p>
         )}
         <div className="form-grid">
-          <Field id="goal-name" label={t("goalForm.name")} className="full-row">
+          <Field id="goal-name" label={t("goalForm.name")} error={problem.of("name")} className="full-row">
             {(aria) => (
               <input {...aria} name="name" type="text" value={name} onChange={(event) => setName(event.target.value)}
                 placeholder={t("goalForm.namePlaceholder")} className="field-control" />
             )}
           </Field>
-          <Field id="goal-target-amount" label={t("goalForm.target")} hint={approx(targetValue)}>
+          <Field id="goal-target-amount" label={t("goalForm.target")} error={problem.of("target")} hint={approx(targetValue)}>
             {(aria) => (
-              <input {...aria} name="target_amount" type="text" inputMode="numeric" value={target}
-                onChange={(event) => setTarget(formatNumberWithDots(event.target.value))}
+              <AmountInput {...aria} name="target_amount" value={target}
+                onValue={setTarget}
                 placeholder={t("goalForm.targetPlaceholder", { amount: format.integer(20_000_000) })} className="field-control tabular-nums" />
             )}
           </Field>
@@ -303,8 +307,8 @@ export function GoalDialog({
         ) : (
           <Field id="goal-current-amount" label={t("goalForm.startProgress")} hint={approx(parseNumberFromDots(current)) ?? t("goalForm.startProgressHint")}>
             {(aria) => (
-              <input {...aria} name="current_amount" type="text" inputMode="numeric" value={current}
-                onChange={(event) => setCurrent(formatNumberWithDots(event.target.value))} placeholder="0" className="field-control tabular-nums" />
+              <AmountInput {...aria} name="current_amount" value={current}
+                onValue={setCurrent} placeholder="0" className="field-control tabular-nums" />
             )}
           </Field>
         )}

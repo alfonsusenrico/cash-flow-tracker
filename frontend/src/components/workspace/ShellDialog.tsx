@@ -1,13 +1,29 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { type ButtonHTMLAttributes, createContext, type ReactNode, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Icon } from "@/components/ui/Icon";
-import { focusableIn, releaseDialog, syncDialog, useEscapeLayer, useFocusTrap, useScrollLock } from "./layers";
+import { changedFields, focusableIn, releaseDialog, syncDialog, useEscapeLayer, useFocusTrap, useScrollLock } from "./layers";
+
+/** Runs a step that drops the open form, asking first when the owner changed something in it. */
+const LeaveForm = createContext<(leave: () => void) => void>((leave) => leave());
+
+/** A footer button that leaves the form without saving, such as going back to a list; it asks like closing does. */
+export function LeaveFormButton({ onLeave, ...button }: { onLeave: () => void } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type">) {
+  const leave = useContext(LeaveForm);
+  return <button type="button" {...button} onClick={() => leave(onLeave)} />;
+}
+
+/** Gives a part of the body, such as a list beside the form, the same question before it drops the form. */
+export function LeaveFormScope({ children }: { children: (leave: (step: () => void) => void) => ReactNode }) {
+  return <>{children(useContext(LeaveForm))}</>;
+}
 
 /**
  * A shell dialog (Lainnya, Bantuan & pintasan, Rincian): the prototype's `.dialog` at `--dw`, a bottom sheet below 768 px.
  * Modal through the native <dialog>; Tab is trapped, Esc and the close button call `onClose`, and the caller
  * returns focus to whatever opened it: the dialog is closed first, so the rest of the page is no longer inert.
+ * Esc, the close button and a tap outside ask first when a field was changed; a caller's own "Batal" does not.
  */
 export function ShellDialog({
   open,
@@ -22,6 +38,8 @@ export function ShellDialog({
   fullHeight = false,
   scrollFocusable = false,
   initialFocus,
+  discardable = false,
+  savePoint,
   children,
 }: {
   open: boolean;
@@ -51,15 +69,50 @@ export function ShellDialog({
    * heading. Focusing it here, after the body is committed, cannot be overtaken by this effect.
    */
   initialFocus?: string;
+  /** What is typed here costs nothing to lose, as in a search or a filter, or is being saved already. */
+  discardable?: boolean;
+  /** For a form that stays open: when this changes, it was saved or shows another record, so earlier changes are done. */
+  savePoint?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const questionId = useId();
+  const t = useTranslations("common");
+  const fields = useMemo(() => changedFields(), []);
+  // What to do once the owner agrees to drop the form.
+  const [leaving, setLeaving] = useState<{ step: () => void } | null>(null);
+  // A tap outside takes focus away before it asks, so the last field is remembered here.
+  const lastField = useRef<HTMLElement | null>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const pressedOutside = useRef(true);
   const close = useCallback(() => {
     syncDialog(ref.current, false);
     onClose();
   }, [onClose]);
+  const leave = useCallback((step: () => void) => {
+    if (discardable || !fields.any()) step();
+    else setLeaving({ step });
+  }, [discardable, fields]);
+  const keep = useCallback(() => {
+    setLeaving(null);
+    lastField.current?.focus();
+  }, []);
+  const requestClose = useCallback(() => {
+    if (leaving) keep();
+    else leave(close);
+  }, [close, keep, leave, leaving]);
+
+  useEffect(() => {
+    if (leaving) keepButton.current?.focus();
+  }, [leaving]);
+  useEffect(() => {
+    if (open) return;
+    setLeaving(null);
+    fields.forget();
+  }, [fields, open]);
+  useEffect(() => fields.forget(), [fields, savePoint]);
 
   useEffect(() => {
     syncDialog(ref.current, open);
@@ -81,7 +134,7 @@ export function ShellDialog({
     return () => releaseDialog(dialog);
   }, []);
   useFocusTrap(ref, open);
-  useEscapeLayer(open, close);
+  useEscapeLayer(open, requestClose);
   useScrollLock(open);
 
   return (
@@ -92,14 +145,18 @@ export function ShellDialog({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        close();
+        requestClose();
+      }}
+      // A text selection dragged past the edge ends as a click on the dialog itself, so the press must start there too.
+      onPointerDown={(event) => {
+        pressedOutside.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) close();
+        if (event.target === event.currentTarget && pressedOutside.current && !leaving) leave(close);
       }}
     >
       {open && (
-        <>
+        <LeaveForm.Provider value={leave}>
           <span className="sheet-grab" aria-hidden="true" />
           <div className="dlg-h">
             <div className="dlg-t">
@@ -108,7 +165,7 @@ export function ShellDialog({
               </h2>
               {meta && <p className="t-meta">{meta}</p>}
             </div>
-            <button type="button" className="ws-icon-btn" aria-label={closeLabel} onClick={close}>
+            <button type="button" className="ws-icon-btn" aria-label={closeLabel} onClick={() => leave(close)}>
               <Icon name="x" className="h-4 w-4" />
             </button>
           </div>
@@ -118,11 +175,32 @@ export function ShellDialog({
             tabIndex={scrollFocusable ? 0 : undefined}
             role={scrollFocusable ? "region" : undefined}
             aria-labelledby={scrollFocusable ? titleId : undefined}
+            onFocusCapture={(event) => {
+              lastField.current = event.target;
+              fields.note(event.target);
+            }}
+            onChangeCapture={(event) => fields.note(event.target)}
           >
             {children}
           </div>
-          {footer && <div className="dlg-f">{footer}</div>}
-        </>
+          {leaving ? (
+            <div className="dlg-f dlg-leave" role="alertdialog" aria-labelledby={questionId}>
+              <p id={questionId} className="t-strong grow">{t("leaveForm.question")}</p>
+              <button ref={keepButton} type="button" className="ws-btn" onClick={keep}>{t("leaveForm.keep")}</button>
+              <button
+                type="button"
+                className="ws-btn ws-btn-quiet c-expense"
+                onClick={() => {
+                  setLeaving(null);
+                  fields.forget();
+                  leaving.step();
+                }}
+              >
+                {t("leaveForm.discard")}
+              </button>
+            </div>
+          ) : footer && <div className="dlg-f">{footer}</div>}
+        </LeaveForm.Provider>
       )}
     </dialog>
   );

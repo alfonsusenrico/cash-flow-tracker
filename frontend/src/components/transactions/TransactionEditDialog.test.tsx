@@ -46,6 +46,15 @@ describe("Ubah transaksi (D15)", () => {
     vi.mocked(api.del).mockResolvedValue({ ok: true });
   });
 
+  it("shows the name before the account and the amount", async () => {
+    renderDialog(row({}));
+    const dialog = await screen.findByRole("dialog", { name: "Ubah transaksi" });
+    const name = within(dialog).getByRole("textbox", { name: /^Nama/ });
+    for (const later of [within(dialog).getByRole("combobox", { name: "Bayar dari" }), within(dialog).getByRole("textbox", { name: /^Nominal/ })]) {
+      expect(name.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it("offers credit for an expense, drops the debt link on it, and keeps it out of an income", async () => {
     const user = userEvent.setup();
     renderDialog(row({}));
