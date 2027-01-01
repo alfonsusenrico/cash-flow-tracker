@@ -236,6 +236,27 @@ LOGICAL_MOVEMENT_TYPES = (None, "movement", "investment", "saving", "credit")
 FLOW_JOIN_TYPES = ("saving", "credit")
 
 
+def text_match(row: str, text: str) -> tuple[str, list[str]]:
+    """Whether a ledger row carries the searched text itself or through what it is linked to, account included.
+
+    The subqueries do not depend on the row, so each runs once per query.
+    """
+    return f"""(
+        {row}.name ILIKE %s OR {row}.note ILIKE %s OR {row}.merchant ILIKE %s
+        OR {row}.category_id IN (SELECT id FROM categories WHERE name ILIKE %s)
+        OR {row}.goal_id IN (SELECT id FROM goals WHERE name ILIKE %s)
+        OR {row}.obligation_id IN (SELECT id FROM obligations WHERE name ILIKE %s)
+        OR {row}.id IN (
+            SELECT a.transaction_id FROM transaction_obligation_allocations a
+            JOIN obligations debt ON debt.id = a.obligation_id WHERE debt.name ILIKE %s
+        )
+        OR {row}.account_id IN (
+            SELECT holder.id FROM accounts holder LEFT JOIN accounts parent ON parent.id = holder.parent_id
+            WHERE holder.name ILIKE %s OR parent.name ILIKE %s
+        )
+    )""", [f"%{text.strip()}%"] * 9
+
+
 def ledger_saving_net(cur, user_id: str, start: datetime | None, end: datetime | None) -> int:
     """Beranda's "Ditabung & investasi" over the window, from the function its figure comes from (D28).
 
@@ -421,25 +442,32 @@ def list_transactions(
                 conditions.append("t.date <= %s")
                 params.append(to_date)
             if q:
-                search_pattern = f"%{q.strip()}%"
-                conditions.append("(t.name ILIKE %s OR t.note ILIKE %s OR t.merchant ILIKE %s OR c.name ILIKE %s OR g.name ILIKE %s OR o.name ILIKE %s OR EXISTS (SELECT 1 FROM transaction_obligation_allocations a JOIN obligations debt ON debt.id = a.obligation_id WHERE a.transaction_id = t.id AND debt.name ILIKE %s))")
-                params.extend([search_pattern] * 7)
+                match_sql, match_params = text_match("t", q)
+                conditions.append(match_sql)
+                params.extend(match_params)
 
             # Filtered views retain individual legs: either side may match independently. A period or date
             # window and the Pindah saldo, Investasi, Tabungan & investasi and Kredit tabs keep one row per
             # movement (its outbound leg, or the only leg), so Transaksi's tab and day counts match its rows.
+            # A search does too: the inbound leg is listed only when the outbound leg does not match.
             if logical_movements and not any((
                 account_id, category_id, goal_id, obligation_id, type not in LOGICAL_MOVEMENT_TYPES,
-                kakeibo_type, source, review_status, q, uncategorized, possible_duplicates, waiting, tag,
+                kakeibo_type, source, review_status, uncategorized, possible_duplicates, waiting, tag,
             )):
+                outbound_match = ""
+                if q:
+                    match_sql, match_params = text_match("outbound", q)
+                    outbound_match = f"AND {match_sql}"
+                    params.extend(match_params)
                 conditions.append(
-                    """(
+                    f"""(
                         t.movement_role IS DISTINCT FROM 'inbound'
                         OR NOT EXISTS (
                             SELECT 1 FROM transactions outbound
                             WHERE outbound.user_id = t.user_id
                               AND outbound.movement_id = t.movement_id
                               AND outbound.movement_role = 'outbound'
+                              {outbound_match}
                         )
                     )"""
                 )

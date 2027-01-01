@@ -413,6 +413,7 @@ describe("Account detail dialog", () => {
     expect(within(dialog).getByRole("button", { name: "Ubah rekening" })).toBeInTheDocument();
     const recent = await within(dialog).findByText("−Rp 30.000");
     expect(recent).toHaveClass("c-expense");
+    expect(within(dialog).getByRole("link", { name: "Lihat di Transaksi" })).toHaveAttribute("href", expect.stringMatching(/^\/ledger\?account=/));
     await user.click(within(dialog).getByRole("button", { name: "Tindakan lain untuk BCA" }));
     const menu = screen.getByRole("menu", { name: "Lainnya" });
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Sesuaikan saldo", "Tambah kantong", "Arsipkan"]);

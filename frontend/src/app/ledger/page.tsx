@@ -173,7 +173,7 @@ function LedgerPageContent() {
   const apiQuery = useMemo(() => {
     const query = ledgerApiParams(filters);
     if (appliedSearch) query.set("q", appliedSearch);
-    if (listsLogicalMovements(filters, appliedSearch)) query.set("logical_movements", "true");
+    if (listsLogicalMovements(filters)) query.set("logical_movements", "true");
     query.set("include", "daily_totals,type_counts");
     query.set("limit", String(PAGE_SIZE));
     return query.toString();
@@ -193,8 +193,8 @@ function LedgerPageContent() {
   const first = pages[0];
   const loadedRows = useMemo(() => uniqueRows(pages.map((page) => page.transactions)), [pages]);
   const shownRows = useMemo(
-    () => consolidateLedgerMovements(loadedRows, listsLogicalMovements(filters, appliedSearch)),
-    [loadedRows, filters, appliedSearch],
+    () => consolidateLedgerMovements(loadedRows, listsLogicalMovements(filters)),
+    [loadedRows, filters],
   );
   const dayTotals = useMemo(() => {
     const merged = new Map<string, DailyTotal>();
@@ -583,12 +583,17 @@ function LedgerPageContent() {
             {first && shownRows.length === 0 && (
               <div className="tx-empty">
                 <p className="t-strong">{nothingSet ? t("transactions.states.emptyTitle") : t("transactions.states.noMatchTitle")}</p>
-                <p className="t-body">{nothingSet ? t("transactions.states.emptyLine") : t("transactions.states.noMatchLine")}</p>
-                {chips.length > 0 ? (
-                  <button type="button" className="ws-btn" onClick={clearAll}>{t("transactions.states.clearAll")}</button>
-                ) : openCapture ? (
-                  <button type="button" className="ws-btn" onClick={openCapture}>{t("transactions.states.add")}</button>
-                ) : null}
+                <p className="t-body">{nothingSet ? t("transactions.states.emptyLine") : periodScoped ? t("transactions.states.noMatchPeriodLine") : t("transactions.states.noMatchLine")}</p>
+                <div className="tx-empty-actions">
+                  {periodScoped && (
+                    <button type="button" className="ws-btn" onClick={() => updateFilters({ period: "all", offset: 0, from: null, to: null })}>{t("transactions.states.allTime")}</button>
+                  )}
+                  {chips.length > 0 ? (
+                    <button type="button" className={periodScoped ? "ws-btn ws-btn-quiet" : "ws-btn"} onClick={clearAll}>{t("transactions.states.clearAll")}</button>
+                  ) : openCapture ? (
+                    <button type="button" className={periodScoped ? "ws-btn ws-btn-quiet" : "ws-btn"} onClick={openCapture}>{t("transactions.states.add")}</button>
+                  ) : null}
+                </div>
               </div>
             )}
             {shownRows.length > 0 && (

@@ -747,13 +747,13 @@
     },
     "types": {
       "all": "All",
-      "credit": "Credit"
+      "credit": "Credit / Pay later"
     },
     "periods": {
       "all": "All time"
     },
     "toolbar": {
-      "search": "Search names, notes, merchants, categories",
+      "search": "Search name, account, merchant, category",
       "select": "Select",
       "filter": "Filter",
       "filterCount": "Filter · {n}",
@@ -774,6 +774,7 @@
     "filter": {
       "title": "Filter transactions",
       "close": "Close filters",
+      "type": "Transaction type",
       "account": "Account",
       "allAccounts": "All accounts",
       "category": "Category",
@@ -906,6 +907,8 @@
       "emptyLine": "Transactions from the phone and those added manually appear here.",
       "noMatchTitle": "No matching transactions",
       "noMatchLine": "Change the search or filters.",
+      "noMatchPeriodLine": "Nothing matches in this period.",
+      "allTime": "Show all time",
       "clearAll": "Clear all filters",
       "add": "Add transaction"
     },
@@ -3655,6 +3658,8 @@
       "themeSystem": "Theme: System",
       "help": "Help & shortcuts"
     },
+    "creditLedger": "Credit / pay later transactions",
+    "creditWords": "credit paylater pay later installment card",
     "searchFor": "Search “{query}” in Transactions",
     "searchPlain": "Open Transactions list",
     "empty": "No matching commands.",

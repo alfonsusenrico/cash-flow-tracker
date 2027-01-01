@@ -6,7 +6,7 @@ export type LedgerPeriod = "all" | "cycle" | "month";
  * "movement" is Pindah saldo, "saving" Tabungan & investasi, "credit" Kredit. Each is also the API's `type` value
  * and the `type_counts` key.
  */
-export const LEDGER_TYPES = ["all", "expense", "income", "movement", "saving", "credit"] as const;
+export const LEDGER_TYPES = ["all", "expense", "income", "credit", "movement", "saving"] as const;
 export type LedgerTypeFilter = (typeof LEDGER_TYPES)[number];
 
 /**
@@ -166,13 +166,13 @@ export function hasDateRange(filters: LedgerFilters): boolean {
 }
 
 /**
- * Whether the list may show one row per movement. A period, a date range and the Pindah saldo,
+ * Whether the list may show one row per movement. A period, a date range, a search and the Pindah saldo,
  * Tabungan & investasi and Kredit types keep it; any other filter lists both legs, because either side may match
  * on its own.
  */
-export function listsLogicalMovements(filters: LedgerFilters, search: string): boolean {
+export function listsLogicalMovements(filters: LedgerFilters): boolean {
   const tabKeepsMovements = filters.type !== "expense" && filters.type !== "income";
-  return tabKeepsMovements && !search.trim() && filters.category === "all" && filters.kakeibo === "all"
+  return tabKeepsMovements && filters.category === "all" && filters.kakeibo === "all"
     && filters.account === "all" && filters.review === "all" && !filters.dup && filters.source === "all" && !filters.waiting
     && filters.tags.length === 0;
 }

@@ -32,7 +32,7 @@ describe("ledger URL filters", () => {
     expect(ledgerApiParams(filters).getAll("tag")).toEqual([first, second]);
     expect(ledgerHref({ tags: [first] })).toBe(`/ledger?tag=${first}`);
     expect(activeFilterCount(filters)).toBe(1);
-    expect(listsLogicalMovements(filters, "")).toBe(false);
+    expect(listsLogicalMovements(filters)).toBe(false);
   });
 
   it("falls back to all for invalid or missing values", () => {
@@ -90,7 +90,7 @@ describe("ledger URL filters", () => {
       expect(filters.type).toBe(type);
       expect(ledgerFilterQuery(filters)).toBe(`type=${type}`);
       expect(ledgerApiParams(filters).get("type")).toBe(type);
-      expect(listsLogicalMovements(filters, "")).toBe(true);
+      expect(listsLogicalMovements(filters)).toBe(true);
     }
     expect(parseLedgerFilters(new URLSearchParams("type=savings")).type).toBe("all");
     expect(activeFilterCount({ ...DEFAULT_LEDGER_FILTERS, q: "kopi", type: "expense", period: "cycle" })).toBe(0);
@@ -98,10 +98,10 @@ describe("ledger URL filters", () => {
 
   it("keeps one row per movement only without row filters", () => {
     const parse = (query: string) => parseLedgerFilters(new URLSearchParams(query));
-    expect(listsLogicalMovements(parse("period=cycle&type=saving"), "")).toBe(true);
-    expect(listsLogicalMovements(parse("period=cycle"), "kopi")).toBe(false);
-    expect(listsLogicalMovements(parse("type=expense"), "")).toBe(false);
-    expect(listsLogicalMovements(parse("waiting=1"), "")).toBe(false);
+    expect(listsLogicalMovements(parse("period=cycle&type=saving"))).toBe(true);
+    expect(listsLogicalMovements(parse("period=cycle&q=kopi"))).toBe(true);
+    expect(listsLogicalMovements(parse("type=expense"))).toBe(false);
+    expect(listsLogicalMovements(parse("waiting=1"))).toBe(false);
   });
 
   it("reads an old Investasi link as Tabungan & investasi and writes it back as saving (improve-ledger-readability D3)", () => {

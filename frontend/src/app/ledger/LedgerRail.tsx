@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
+import { ledgerTypeName } from "@/components/transactions/rows";
 import { Rail, RailItem, RailLabel, RailRule } from "@/components/workspace/rail";
 import type { Format } from "@/lib/format";
 import { LEDGER_TYPES, type LedgerPeriod, type LedgerTypeFilter } from "@/lib/ledgerFilters";
@@ -9,25 +11,9 @@ export type TypeCounts = Partial<Record<LedgerTypeFilter, number>>;
 
 const PERIODS: LedgerPeriod[] = ["cycle", "month", "all"];
 
-/** Each type's name, from the one ordered list the rail and the type control share (D5, D6, D28, D30). */
 export function useTypeLabel(): (type: LedgerTypeFilter) => string {
   const t = useTranslations();
-  return (type) => {
-    switch (type) {
-      case "all":
-        return t("transactions.types.all");
-      case "expense":
-        return t("terms.spending");
-      case "income":
-        return t("terms.income");
-      case "movement":
-        return t("terms.transfer");
-      case "saving":
-        return t("terms.savingsAndInvestments");
-      case "credit":
-        return t("transactions.types.credit");
-    }
-  };
+  return (type) => ledgerTypeName(t, type);
 }
 
 export function usePeriodLabel(): (period: LedgerPeriod) => string {
@@ -73,12 +59,18 @@ export function LedgerRail({ types = LEDGER_TYPES, type, counts, format, onType,
   );
 }
 
-/** Below 1200 px: the same types as one scrolling segmented control above the toolbar (D6). */
+/** Below 1200 px: the same types as one segmented control above the toolbar (D6), which scrolls on a phone. */
 export function LedgerTypeControl({ types = LEDGER_TYPES, type, counts, format, onType }: ControlProps) {
   const t = useTranslations("transactions.rail");
   const typeLabel = useTypeLabel();
+  const strip = useRef<HTMLDivElement>(null);
+  // The chosen type is brought into view by moving the strip only: scrollIntoView could move the page as well.
+  useEffect(() => {
+    const chosen = strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (strip.current && chosen) strip.current.scrollLeft = chosen.offsetLeft - (strip.current.clientWidth - chosen.offsetWidth) / 2;
+  }, [type, counts]);
   return (
-    <div className="ws-seg tx-types" role="group" aria-label={t("types")}>
+    <div ref={strip} className="ws-seg tx-types" role="group" aria-label={t("types")}>
       {types.map((value) => {
         const count = counts?.[value];
         return (
@@ -86,7 +78,7 @@ export function LedgerTypeControl({ types = LEDGER_TYPES, type, counts, format, 
             {typeLabel(value)}
             {count !== undefined && (
               <>
-                <span className="muted" aria-hidden="true">{format.integer(count)}</span>
+                <span className="muted n" aria-hidden="true">{format.integer(count)}</span>
                 <span className="sr-only">{t("count", { count })}</span>
               </>
             )}

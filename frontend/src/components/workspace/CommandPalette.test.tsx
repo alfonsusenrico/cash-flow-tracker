@@ -134,6 +134,37 @@ describe("CommandPalette", () => {
     expect(navigation.push).toHaveBeenCalledWith("/accounts?akun=gopay");
   });
 
+  it("lists a pocket once although the server lists it twice, and drops old results while typing", async () => {
+    const makan = { id: "makan", name: "Makan", type: "bank", parent_id: "jago", balance: 500_000, is_archived: false };
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path === "/accounts"
+      ? { accounts: [{ id: "jago", name: "Jago", type: "bank", balance: 1_500_000, is_archived: false, children: [makan] }, makan] }
+      : { ok: true, tags: [] }));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { user } = renderPalette();
+    const dialog = await screen.findByRole("dialog", { name: "Palet perintah" });
+    expect(await within(dialog).findAllByRole("option", { name: /Makan/ })).toHaveLength(1);
+    await user.type(within(dialog).getByRole("combobox"), "makan jago");
+    expect(within(dialog).getAllByRole("option").map((option) => option.textContent)).toEqual([expect.stringContaining("Jago · Makan"), expect.stringContaining("makan jago")]);
+    await user.type(within(dialog).getByRole("combobox"), " x");
+    expect(within(dialog).getAllByRole("option")).toHaveLength(1);
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
+    errors.mockRestore();
+  });
+
+  it("finds credit transactions and credit accounts by paylater", async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path === "/accounts"
+      ? { accounts: [{ id: "kv", name: "Kredivo Contoh", type: "credit", balance: -250_000, is_archived: false }, { id: "bca", name: "BCA", type: "bank", balance: 1, is_archived: false }] }
+      : { ok: true, tags: [] }));
+    const { user } = renderPalette();
+    const dialog = await screen.findByRole("dialog", { name: "Palet perintah" });
+    await within(dialog).findByRole("option", { name: /Kredivo Contoh/ });
+    await user.type(within(dialog).getByRole("combobox"), "paylater");
+    expect(within(dialog).getByRole("option", { name: /Kredivo Contoh/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: /BCA/ })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("option", { name: "Transaksi kredit / paylater" }));
+    expect(navigation.push).toHaveBeenCalledWith("/ledger?type=credit");
+  });
+
   it("falls back to transaction search when query matches no command or entity", async () => {
     const { user, onClose } = renderPalette();
     const dialog = await screen.findByRole("dialog", { name: "Palet perintah" });
