@@ -5,11 +5,9 @@ import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@/components/ui/Icon";
-import { THEME_CHOICES } from "@/lib/theme";
 import { sameRouteClick } from "@/lib/urlState";
 import { useWorkspace } from "./context";
 import { closeEnclosingDialog } from "./layers";
-import { MenuPanel } from "./Menu";
 import {
   LEDGER_SEARCH_HREF,
   MORE_LINKS,
@@ -21,9 +19,9 @@ import {
   isActivePath,
   type NavLink,
 } from "./navigation";
-import { NotificationBell, NotificationsPanel } from "./Notifications";
+import { NotificationBell } from "./Notifications";
 import { ShellDialog } from "./ShellDialog";
-import { HideBalancesButton, useThemeEntries } from "./TopBar";
+import { HideBalancesButton } from "./TopBar";
 import { useBadgeWords } from "./useBadgeWords";
 
 function tabLink(href: string): NavLink {
@@ -50,17 +48,14 @@ export function PhoneHeader() {
   );
 }
 
-type PhoneLayer = "more" | "notifications" | "theme" | null;
-
 /** The 64 px tab bar below 768 px: Beranda, Tinjau, Catat, Transaksi and Lainnya (D5). */
 export function PhoneTabBar() {
   const pathname = usePathname();
   const t = useTranslations();
   const badgeWords = useBadgeWords();
   const { reviewAttention, openCapture } = useWorkspace();
-  const [layer, setLayer] = useState<PhoneLayer>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const themeEntries = useThemeEntries();
   const [home, review, ledger] = PHONE_TAB_HREFS.map(tabLink);
   const inMore = !PHONE_TAB_HREFS.some((href) => isActivePath(pathname, href));
 
@@ -87,8 +82,8 @@ export function PhoneTabBar() {
     );
   };
 
-  const closeTo = () => {
-    setLayer(null);
+  const closeMore = () => {
+    setMoreOpen(false);
     moreButton.current?.focus();
   };
 
@@ -108,40 +103,28 @@ export function PhoneTabBar() {
           ref={moreButton}
           type="button"
           aria-haspopup="dialog"
-          aria-expanded={layer === "more"}
+          aria-expanded={moreOpen}
           aria-current={inMore ? "page" : undefined}
-          onClick={() => setLayer("more")}
+          onClick={() => setMoreOpen(true)}
         >
           <Icon name="more" className="h-5 w-5" />
           <span>{t("nav.more")}</span>
         </button>
       </nav>
-      <MoreSheet open={layer === "more"} onClose={closeTo} onOpenLayer={setLayer} />
-      <NotificationsPanel open={layer === "notifications"} anchorRef={moreButton} onClose={() => setLayer(null)} />
-      <MenuPanel
-        open={layer === "theme"}
-        anchorRef={moreButton}
-        onClose={() => setLayer(null)}
-        label={t("common.theme.label")}
-        heading={t("common.theme.label")}
-        entries={themeEntries}
-        width={220}
-      />
+      <MoreSheet open={moreOpen} onClose={closeMore} />
     </>
   );
 }
 
 /**
- * Lainnya (D5): the pages outside the tab bar in the sidebar's order, then Notifikasi and Tema. "Keluar" moved to the
- * end of Pengaturan's rail (owner decision 7, apply-markas-pengaturan D5). Modal: focus stays inside.
+ * Lainnya (D5): the pages outside the tab bar in the sidebar's order, then the command palette. Notifications are on
+ * the header's bell and the theme is in Pengaturan (simplify-menus), as is "Keluar". Modal: focus stays inside.
  */
-export function MoreSheet({ open, onClose, onOpenLayer }: { open: boolean; onClose: () => void; onOpenLayer: (layer: PhoneLayer) => void }) {
+export function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const t = useTranslations();
   const badgeWords = useBadgeWords();
-  const { reportBadge, unreadIds, themeChoice, openCommandPalette } = useWorkspace();
-  const theme = THEME_CHOICES.find((choice) => choice.value === themeChoice)!;
-  const unread = unreadIds.size;
+  const { reportBadge, openCommandPalette } = useWorkspace();
 
   return (
     <ShellDialog open={open} onClose={onClose} title={t("nav.more")} width={480} closeLabel={t("nav.closeMore")}>
@@ -171,38 +154,6 @@ export function MoreSheet({ open, onClose, onOpenLayer }: { open: boolean; onClo
             </li>
           );
         })}
-        <li>
-          <button
-            type="button"
-            className="more-row"
-            aria-haspopup="dialog"
-            onClick={(event) => {
-              closeEnclosingDialog(event.currentTarget);
-              onOpenLayer("notifications");
-            }}
-          >
-            <Icon name="bell" className="h-5 w-5" />
-            <span className="r-title t-strong">{t("shell.notifications")}</span>
-            {unread > 0 && <span className="t-meta">{t("nav.newCount", { n: String(unread) })}</span>}
-            <Icon name="chevron-right" className="h-4 w-4 chev" />
-          </button>
-        </li>
-        <li>
-          <button
-            type="button"
-            className="more-row"
-            aria-haspopup="menu"
-            onClick={(event) => {
-              closeEnclosingDialog(event.currentTarget);
-              onOpenLayer("theme");
-            }}
-          >
-            <Icon name="sun" className="h-5 w-5" />
-            <span className="r-title t-strong">{t("common.theme.label")}</span>
-            <span className="t-meta">{t(`common.theme.${theme.value}`)}</span>
-            <Icon name="chevron-right" className="h-4 w-4 chev" />
-          </button>
-        </li>
         {openCommandPalette && (
           <li>
             <button

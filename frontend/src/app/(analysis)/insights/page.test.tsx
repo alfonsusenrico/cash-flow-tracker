@@ -5,14 +5,15 @@ import { axe } from "vitest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { renderWithIntl } from "@/lib/i18n/testing";
+import AnalysisLayout from "../layout";
 import AnalyticsPage from "./page";
 
 vi.mock("@/lib/api", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn() } }));
-const navigation = vi.hoisted(() => ({ params: new URLSearchParams() }));
+const navigation = vi.hoisted(() => ({ push: vi.fn(), params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => navigation.params,
   usePathname: () => "/insights",
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push: navigation.push }),
 }));
 const urlState = vi.hoisted(() => ({ replaceSearch: vi.fn() }));
 vi.mock("@/lib/urlState", () => urlState);
@@ -186,7 +187,7 @@ function queryClient() {
 }
 
 function renderPage() {
-  return render(<QueryClientProvider client={queryClient()}><AnalyticsPage /></QueryClientProvider>);
+  return render(<QueryClientProvider client={queryClient()}><AnalysisLayout><AnalyticsPage /></AnalysisLayout></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -202,13 +203,13 @@ beforeEach(() => {
 });
 
 describe("Analisis tabs", () => {
-  it("selects Ringkasan for an old link or an unknown tab and links the monthly report", async () => {
+  it("selects Ringkasan for an old link or an unknown tab and has the report as its last tab", async () => {
     navigation.params = new URLSearchParams("tab=grafik");
     renderPage();
     const tabs = screen.getByRole("tablist", { name: "Bagian analisis" });
     expect(within(tabs).getByRole("tab", { name: "Ringkasan" })).toHaveAttribute("aria-selected", "true");
     expect(within(tabs).getByRole("tab", { name: "Kalender" })).toHaveAttribute("tabindex", "-1");
-    expect(screen.getByRole("link", { name: "Baca Laporan Bulanan" })).toHaveAttribute("href", "/laporan");
+    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Ringkasan", "Kalender", "Peta Aliran", "Laporan"]);
     expect(await screen.findByRole("tabpanel")).toHaveAttribute("aria-labelledby", "analysis-tab-ringkasan");
   });
 
@@ -226,13 +227,14 @@ describe("Analisis tabs", () => {
     expect(urlState.replaceSearch).toHaveBeenLastCalledWith("/insights?tab=ringkasan&from=beranda");
     expect(screen.getByRole("tab", { name: "Ringkasan" })).toHaveFocus();
     await user.keyboard("{End}");
-    expect(urlState.replaceSearch).toHaveBeenLastCalledWith("/insights?tab=aliran&from=beranda");
+    expect(navigation.push).toHaveBeenLastCalledWith("/laporan?basis=month");
+    expect(screen.getByRole("tab", { name: "Laporan" })).toHaveFocus();
   });
 
   it("names the period from its dates in English and keeps the basis segment", async () => {
     app.cycleOffset = -1;
     const user = userEvent.setup();
-    renderWithIntl(<QueryClientProvider client={queryClient()}><AnalyticsPage /></QueryClientProvider>, { language: "en" });
+    renderWithIntl(<QueryClientProvider client={queryClient()}><AnalysisLayout><AnalyticsPage /></AnalysisLayout></QueryClientProvider>, { language: "en" });
     const stepper = await screen.findByRole("group", { name: "Period" });
     await waitFor(() => expect(stepper).toHaveTextContent("Oct 2026"));
     expect(stepper).not.toHaveTextContent("Oktober");
@@ -254,13 +256,13 @@ describe("Analisis tabs", () => {
     };
     const served = vi.mocked(api.get).getMockImplementation()!;
     vi.mocked(api.get).mockImplementation(async (path: string) => (path.startsWith("/reports/monthly/periods?") ? cyclePeriods : served(path)));
-    const first = renderWithIntl(<QueryClientProvider client={queryClient()}><AnalyticsPage /></QueryClientProvider>, { language: "en" });
+    const first = renderWithIntl(<QueryClientProvider client={queryClient()}><AnalysisLayout><AnalyticsPage /></AnalysisLayout></QueryClientProvider>, { language: "en" });
     const stepper = await screen.findByRole("group", { name: "Period" });
     await waitFor(() => expect(stepper).toHaveTextContent("30 Oct – 29 Nov"));
     expect(stepper).not.toHaveTextContent("since");
     first.unmount();
     app.cycleOffset = -1;
-    renderWithIntl(<QueryClientProvider client={queryClient()}><AnalyticsPage /></QueryClientProvider>, { language: "en" });
+    renderWithIntl(<QueryClientProvider client={queryClient()}><AnalysisLayout><AnalyticsPage /></AnalysisLayout></QueryClientProvider>, { language: "en" });
     const previous = await screen.findByRole("group", { name: "Period" });
     await waitFor(() => expect(previous).toHaveTextContent("30 Sep – 30 Oct"));
   });
@@ -403,7 +405,7 @@ describe("Ringkasan", () => {
     await user.click(within(dialog).getByRole("button", { name: "Jadikan rencana: Musik Contoh" }));
     expect(screen.getByRole("dialog", { name: "Rencana baru" })).toHaveTextContent("Musik Contoh 54990");
     expect(api.post).not.toHaveBeenCalled();
-    expect(within(panel).getByRole("link", { name: /Laporan Oktober 2026 siap dibaca/ })).toHaveAttribute("href", "/laporan?basis=month&start=2026-10-01");
+    expect(within(panel).queryByRole("link", { name: /Laporan/ })).not.toBeInTheDocument();
   });
 
   it("leaves the report block out while no report is ready", async () => {
@@ -439,7 +441,7 @@ describe("Ringkasan", () => {
   });
 
   it("reads in English with the same figures", async () => {
-    const { container } = renderWithIntl(<QueryClientProvider client={queryClient()}><AnalyticsPage /></QueryClientProvider>, { language: "en" });
+    const { container } = renderWithIntl(<QueryClientProvider client={queryClient()}><AnalysisLayout><AnalyticsPage /></AnalysisLayout></QueryClientProvider>, { language: "en" });
     const hero = await screen.findByRole("region", { name: "Spending · Nov 2026 so far" });
     expect(hero.querySelector(".hero-fig")).toHaveTextContent("Rp 3.502.990");
     expect(hero).toHaveTextContent("64% of the total for Oktober 2026");

@@ -107,8 +107,8 @@ function ReportView() {
   const shownStart = shown?.start_date ?? null;
   const position = Math.max(0, ordered.findIndex((item) => item.start_date === shownStart));
   const options: { value: ReportBasis; label: string }[] = [
-    { value: "month", label: terms("calendarMonth") },
     { value: "cycle", label: terms("payCycle") },
+    { value: "month", label: terms("calendarMonth") },
   ];
 
   const controls = (

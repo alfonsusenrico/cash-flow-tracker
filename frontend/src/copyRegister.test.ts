@@ -134,7 +134,7 @@ const TRANSLATED_ROOTS = [
   // Transaksi (apply-markas-transaksi D20).
   "app/ledger", "components/transactions", "components/ui/ExpenseTopupConversionModal.tsx", "lib/ledgerFilters.ts", "lib/ledgerDays.ts",
   // Analisis (apply-markas-analisis D22).
-  "app/insights", "components/analysis", "components/categories", "components/charts",
+  "app/(analysis)", "components/analysis", "components/categories", "components/charts",
   // Rekening & Kantong and its money dialogs (apply-markas-rekening D16).
   "app/accounts", "components/accounts", "components/ui/InvestmentTradeModal.tsx", "components/ui/InvestmentTopupModal.tsx",
   "components/ui/AmountTrackingSwitchModal.tsx",
@@ -145,7 +145,7 @@ const TRANSLATED_ROOTS = [
   // Split bill (split-bill D9).
   "app/split-bill", "components/split-bill", "lib/splitBills.ts",
   // Laporan (apply-markas-laporan D19).
-  "app/laporan", "components/report",
+  "components/report",
   // Pengaturan and its dialogs (apply-markas-pengaturan D19).
   "app/settings", "components/settings", "components/ui/Switch.tsx", "lib/deviceHealth.ts", "lib/habits.ts",
   // Catat and its shared movement checks (apply-markas-catat D18).
@@ -245,7 +245,7 @@ describe("catalogue copy register", () => {
   it("keeps Beranda's approved Indonesian labels, lines and captions in the catalogue", () => {
     const values = messages(idCatalogue).map(([, value]) => value).join("\n");
     const BERANDA_STRINGS = [
-      "Tidak ada yang perlu dijawab.", "Perlu dipilih di Tinjau", "Lihat transaksi ", "hari lagi sampai gajian",
+      "Tidak ada yang perlu dijawab.", "Lihat transaksi ", "hari lagi sampai gajian",
       "Tanggal gaji berikutnya belum diketahui", "Gaji baru belum tercatat", "Sumber gaji belum diatur", "Siklus gaji belum ada",
       "Tabungan bertambah", "Tabungan berkurang", "sejak gaji", "Buka Tinjau",
       "Belum ada transaksi hari ini dan kemarin.", "Daftar Tinjau belum bisa dimuat.", "Aktivitas belum bisa dimuat.",

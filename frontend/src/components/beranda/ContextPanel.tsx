@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type EmergencyRunway, essentialBasisText } from "@/components/dashboard/EmergencyCoverage";
+import { classifyHref } from "@/components/analysis/url";
 import { Panel, PanelBlock, SectionHeader } from "@/components/workspace/lists";
 import { MaskedMoney } from "@/components/workspace/money";
 import { useFormat } from "@/lib/format";
@@ -104,8 +105,8 @@ function KakeiboBlock({ summary, bal }: { summary: CycleSummary; bal: (amount: n
             )}
             <MaskedMoney text={bal(line.amount)} className="t-amt" />
             {unclassified && line.amount > 0 ? (
-              <Link href="/review" className="t-meta c-accent kk-note">
-                {t("home.chooseInReview")}
+              <Link href={classifyHref(summary.period.basis, summary.period.start_date)} className="t-meta c-accent kk-note">
+                {t("analysis.kakeibo.needsPillar")}
               </Link>
             ) : (
               <span className="prog" aria-hidden="true">

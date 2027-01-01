@@ -134,7 +134,7 @@
     "searchTransactions": "Cari transaksi",
     "searchPlaceholder": "Cari atau lompat ke…",
     "openCommandPalette": "Buka palet perintah",
-    "commandPalette": "Perintah cepat",
+    "commandPalette": "Palet perintah",
     "add": "Catat",
     "addTransaction": "Catat transaksi",
     "hideBalances": "Sembunyikan saldo",
@@ -277,7 +277,6 @@
     "safetyNetLoadError": "Ketahanan Dana belum bisa dimuat.",
     "cannotCalculate": "Belum bisa dihitung",
     "kakeiboPeriod": "{period, select, cycle {Kakeibo siklus ini} other {Kakeibo bulan ini}}",
-    "chooseInReview": "Perlu dipilih di Tinjau",
     "creditBill": "Tagihan {account}",
     "creditMark": "Kredit",
     "creditWhen": "{when} · Kredit",
@@ -728,8 +727,6 @@
     "page": {
       "subtitle": "Semua uang masuk, pengeluaran, dan pindah saldo",
       "more": "Tindakan lain",
-      "bulkStart": "Pilih banyak transaksi",
-      "bulkStop": "Selesai memilih",
       "mergeStart": "Gabungkan dua transaksi",
       "mergeStop": "Batal gabungkan",
       "filter": "Filter transaksi"
@@ -1304,8 +1301,8 @@
   "settings": {
     "nav": {
       "label": "Bagian pengaturan",
-      "groupDevices": "Perangkat",
-      "groupAppearance": "Tampilan",
+      "groupNotifications": "Notifikasi",
+      "groupFinance": "Keuangan",
       "groupAccount": "Akun"
     },
     "sections": {
@@ -1348,6 +1345,10 @@
       "sesi-uji": {
         "title": "Sesi uji",
         "description": "Notifikasi selama sesi disimpan untuk pengujian tanpa dicatat ke transaksi."
+      },
+      "kategori": {
+        "title": "Kategori",
+        "description": "Kategori pengeluaran dan pemasukan, pilar dan anggarannya."
       }
     },
     "common": {
@@ -2663,7 +2664,7 @@
       "overview": "Ringkasan",
       "calendar": "Kalender",
       "flow": "Peta Aliran",
-      "readReport": "Baca Laporan Bulanan"
+      "report": "Laporan"
     },
     "hero": {
       "label": "Pengeluaran · {period}",
@@ -2753,11 +2754,6 @@
       "empty": "Belum ada tagihan berulang yang terlihat.",
       "loadFailed": "Tagihan rutin belum dapat dimuat.",
       "close": "Tutup"
-    },
-    "report": {
-      "title": "Laporan bulanan",
-      "ready": "Laporan {period} siap dibaca",
-      "about": "Empat pertanyaan Kakeibo, satu per bagian"
     },
     "calendar": {
       "heroLabel": "Pengeluaran periode ini",
@@ -2968,7 +2964,6 @@
   },
   "report": {
     "page": {
-      "subtitle": "Laporan bulanan Kakeibo",
       "basis": "Dasar laporan",
       "documentTitle": "Laporan {period}",
       "context": "Konteks laporan"

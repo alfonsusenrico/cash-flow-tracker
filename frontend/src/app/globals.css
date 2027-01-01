@@ -1502,7 +1502,7 @@ button.hbar:hover { background: var(--surface); }
 /* A straight 2 px bar under a square tab (the selection bar rule). */
 .tab[aria-selected="true"]::after { content: ""; position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--accent); }
 .tab:focus-visible { outline-offset: -2px; }
-.an-tabs .btn-link { flex: none; }
+.an-tabs .tab .t-meta { margin-left: var(--sp-4); }
 
 /* Comparison and Kakeibo rows: label · amount · meta · bar or the previous amount */
 .cmp { margin-top: var(--sp-24); }
@@ -1639,6 +1639,7 @@ button.hbar:hover { background: var(--surface); }
 .mgr-groups .form-alert + * { margin-top: var(--sp-16); }
 .mgr-row .r-actions { display: flex; flex: none; align-items: center; gap: var(--sp-4); }
 .mgr-back { margin-bottom: var(--sp-16); }
+.mgr-page-actions { margin-top: var(--sp-24); }
 .choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--sp-8); }
 .choice { display: flex; align-items: center; gap: var(--sp-8); min-height: 40px; padding: 0 var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-control); color: var(--muted); font-size: var(--fs-14); text-align: left; transition: background-color var(--t-state), border-color var(--t-state), color var(--t-state); }
 .choice:hover { background: var(--surface); color: var(--text); }

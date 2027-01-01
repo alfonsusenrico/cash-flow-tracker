@@ -75,11 +75,15 @@ The system SHALL support dynamic currency conversion and formatting between `IDR
 - **THEN** all balances and metrics immediately re-render in Indonesian Rupiah with "Rp" prefix and dot thousand separators without conversion loss
 
 ### Requirement: Sectioned Settings Page
-Settings SHALL be the page `/settings`, not a dialog, with nine sections in this order: HP & perangkat and Kebiasaan (group Perangkat), Tampilan (group Tampilan), then Profil, Gaji & siklus, Mata uang & anggaran, Pemetaan notifikasi, Nama pengirim and Sesi uji (group Akun). Each section SHALL have its own address. From 768 px the grouped rail SHALL sit beside the section; below it, above the section. `/settings` SHALL show HP & perangkat.
+Settings SHALL be the page `/settings`, not a dialog, with eleven sections in this order: HP & perangkat, Pemetaan notifikasi, Nama pengirim, Kebiasaan and Sesi uji (group Notifikasi), Gaji & siklus, Mata uang & anggaran, Kategori and Tag (group Keuangan), then Profil and Tampilan (group Akun). Each section SHALL have its own address. From 768 px the grouped rail SHALL sit beside the section; below it, above the section. `/settings` SHALL show HP & perangkat.
 
 #### Scenario: Section addresses
 - **WHEN** a section is opened
-- **THEN** its address SHALL be `/settings/perangkat`, `/settings/kebiasaan`, `/settings/tampilan`, `/settings/profil`, `/settings/gaji`, `/settings/anggaran`, `/settings/pemetaan`, `/settings/pengirim` or `/settings/sesi-uji`, in the order of the rail
+- **THEN** its address SHALL be `/settings/perangkat`, `/settings/pemetaan`, `/settings/pengirim`, `/settings/kebiasaan`, `/settings/sesi-uji`, `/settings/gaji`, `/settings/anggaran`, `/settings/kategori`, `/settings/tag`, `/settings/profil` or `/settings/tampilan`, in the order of the rail
+
+#### Scenario: Managing categories in Pengaturan
+- **WHEN** the owner opens `/settings/kategori`
+- **THEN** the categories SHALL be listed by pillar, with the income and archived ones, and SHALL be added, changed, archived and restored there exactly as in "Kelola kategori" on Analisis
 
 #### Scenario: Choosing a section on desktop
 - **GIVEN** a 1280 px wide window with the sidebar open on `/settings`

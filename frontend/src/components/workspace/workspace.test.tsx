@@ -138,17 +138,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("navigation model", () => {
-  it("groups the eight pages under HARIAN, RINGKASAN and SIMPANAN with every href unchanged", () => {
+  it("groups the seven pages under HARIAN, RINGKASAN and SIMPANAN with every href unchanged", () => {
     expect(NAV_GROUPS.map((group) => [t(`nav.groups.${group.key}`), group.links.map((link) => t(`nav.${link.key}`))])).toEqual([
       ["Harian", ["Beranda", "Tinjau", "Transaksi"]],
-      ["Ringkasan", ["Analisis", "Laporan"]],
+      ["Ringkasan", ["Analisis"]],
       ["Simpanan", ["Rekening & Kantong", "Target & Tagihan", "Split bill"]],
     ]);
-    expect(NAV_LINKS.map((link) => link.href)).toEqual(["/", "/review", "/ledger?period=cycle", "/insights", "/laporan", "/accounts", "/goals", "/split-bill"]);
+    expect(NAV_LINKS.map((link) => link.href)).toEqual(["/", "/review", "/ledger?period=cycle", "/insights", "/accounts", "/goals", "/split-bill"]);
   });
 
   it("orders Lainnya like the sidebar, then Pengaturan", () => {
-    expect(MORE_LINKS.map((link) => t(`nav.${link.key}`))).toEqual(["Analisis", "Laporan", "Rekening & Kantong", "Target & Tagihan", "Split bill", "Pengaturan"]);
+    expect(MORE_LINKS.map((link) => t(`nav.${link.key}`))).toEqual(["Analisis", "Rekening & Kantong", "Target & Tagihan", "Split bill", "Pengaturan"]);
   });
 
   it("keeps isActivePath", () => {
@@ -156,6 +156,8 @@ describe("navigation model", () => {
     expect(isActivePath("/ledger", "/ledger?period=cycle")).toBe(true);
     expect(isActivePath("/settings/tampilan", "/settings/perangkat")).toBe(true);
     expect(isActivePath("/review", "/")).toBe(false);
+    // The monthly report is a tab of Analisis at its own address (simplify-menus D1).
+    expect(isActivePath("/laporan", "/insights")).toBe(true);
   });
 
   it("gives Transaksi and Pengaturan the 1040 frame and every other page 1200", () => {
@@ -183,7 +185,7 @@ describe("SideNav", () => {
     ]);
     expect(within(groups[0]).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/", "/review", "/ledger?period=cycle"]);
     expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
-      "/", "/review", "/ledger?period=cycle", "/insights", "/laporan", "/accounts", "/goals", "/split-bill",
+      "/", "/review", "/ledger?period=cycle", "/insights", "/accounts", "/goals", "/split-bill",
     ]);
     const current = within(nav).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
     expect(current.map((link) => link.getAttribute("aria-label"))).toEqual(["Transaksi"]);
@@ -204,18 +206,18 @@ describe("SideNav", () => {
     expect(screen.getByRole("link", { name: "Pengaturan" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("shows the Tinjau and Laporan counts as muted text and announces them in words", () => {
+  it("shows the Tinjau and Analisis counts as muted text and announces them in words", () => {
     const { rerenderWith, container } = renderShell(<SideNav />);
     const review = screen.getByRole("link", { name: "Tinjau, 3 perlu ditinjau" });
     expect(review).toHaveAttribute("href", "/review");
     expect(within(review).getByText("3")).toHaveClass("count");
     expect(within(review).getByText("3")).toHaveAttribute("aria-hidden", "true");
-    expect(screen.getByRole("link", { name: "Laporan, laporan baru siap" })).toHaveTextContent("1");
+    expect(screen.getByRole("link", { name: "Analisis, laporan baru siap" })).toHaveTextContent("1");
     expect(container.querySelector(".ws-count, .ws-rail-count")).toBeNull();
 
     rerenderWith({ reviewAttention: 0, reportBadge: false });
     expect(screen.getByRole("link", { name: "Tinjau" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Laporan" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Analisis" })).toBeInTheDocument();
     expect(container.querySelector(".nav-item .count")).toBeNull();
   });
 
@@ -237,7 +239,7 @@ describe("SideNav", () => {
   it("gives every rail item an accessible name with its count and a hidden tooltip with its label", () => {
     const { container } = renderShell(<SideNav />, { collapsed: true });
     const items = Array.from(container.querySelectorAll<HTMLElement>(".nav-item"));
-    expect(items).toHaveLength(9);
+    expect(items).toHaveLength(8);
     for (const item of items) {
       const name = item.getAttribute("aria-label")!;
       const tip = item.querySelector(".nav-tip")!;
@@ -642,17 +644,17 @@ describe("Phone shell", () => {
     expect(screen.getByRole("button", { name: "Lainnya" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("Reaching every page on a phone: Lainnya lists the pages in the sidebar order, Notifikasi and Tema", async () => {
+  it("Reaching every page on a phone: Lainnya lists the pages in the sidebar order, then Palet perintah", async () => {
     const { user, baseElement } = renderShell(<PhoneTabBar />, { themeChoice: "dark" });
     const more = screen.getByRole("button", { name: "Lainnya" });
     await user.click(more);
     expect(more).toHaveAttribute("aria-expanded", "true");
     const sheet = screen.getByRole("dialog", { name: "Lainnya" });
     const rows = within(sheet).getAllByRole("listitem").map((row) => row.textContent);
-    expect(rows).toEqual(["Analisis", "Laporan1 baru", "Rekening & Kantong", "Target & Tagihan", "Split bill", "Pengaturan", "Notifikasi2 baru", "TemaGelap", "Perintah cepat"]);
-    expect(within(sheet).getByRole("link", { name: "Laporan, laporan baru siap" })).toHaveAttribute("href", "/laporan");
+    expect(rows).toEqual(["Analisis1 baru", "Rekening & Kantong", "Target & Tagihan", "Split bill", "Pengaturan", "Palet perintah"]);
+    expect(within(sheet).getByRole("link", { name: "Analisis, laporan baru siap" })).toHaveAttribute("href", "/insights");
     // Keluar lives at the end of Pengaturan's rail since apply-markas-pengaturan D5.
-    expect(within(sheet).queryByText(/Tanya|Bantuan|Keluar/)).not.toBeInTheDocument();
+    expect(within(sheet).queryByText(/Tanya|Bantuan|Keluar|Notifikasi|Tema/)).not.toBeInTheDocument();
     expect(sheet).toContainElement(document.activeElement as HTMLElement);
     expect((await axe(baseElement)).violations).toHaveLength(0);
     await user.keyboard("{Escape}");
@@ -674,24 +676,6 @@ describe("Phone shell", () => {
     expect(more).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("opens Notifikasi and Tema from Lainnya as sheets and returns focus to Lainnya", async () => {
-    stubMatchMedia(true);
-    const { user, value } = renderShell(<PhoneTabBar />);
-    const more = screen.getByRole("button", { name: "Lainnya" });
-    await user.click(more);
-    await user.click(within(screen.getByRole("dialog", { name: "Lainnya" })).getByRole("button", { name: /Notifikasi/ }));
-    expect(screen.getByRole("dialog", { name: "Notifikasi" })).toHaveClass("is-sheet");
-    await user.keyboard("{Escape}");
-    expect(more).toHaveFocus();
-
-    await user.click(more);
-    await user.click(within(screen.getByRole("dialog", { name: "Lainnya" })).getByRole("button", { name: /Tema/ }));
-    const menu = screen.getByRole("menu", { name: "Tema" });
-    expect(menu).toHaveClass("is-sheet");
-    await user.click(within(menu).getByRole("menuitemradio", { name: "Gelap" }));
-    expect(value.setThemeChoice).toHaveBeenCalledWith("dark");
-    expect(more).toHaveFocus();
-  });
 });
 
 describe("AppLayout wiring", () => {
@@ -763,7 +747,7 @@ describe("AppLayout wiring", () => {
     showLayout();
     const side = await screen.findByRole("complementary", { name: "Navigasi samping" });
     expect(await within(side).findByRole("link", { name: "Tinjau, 4 perlu ditinjau" })).toBeInTheDocument();
-    expect(await within(side).findByRole("link", { name: "Laporan, laporan baru siap" })).toBeInTheDocument();
+    expect(await within(side).findByRole("link", { name: "Analisis, laporan baru siap" })).toBeInTheDocument();
     const tabs = screen.getByRole("navigation", { name: "Navigasi ponsel" });
     expect(within(tabs).getByRole("link", { name: "Tinjau, 4 perlu ditinjau" })).toBeInTheDocument();
     // The top bar and the phone header both carry the bell; CSS shows one of them per width.
@@ -874,7 +858,7 @@ describe("the shell in English (add-language-system)", () => {
     expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Review, 3 need review" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Transactions" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Reports, new report ready" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Analysis, new report ready" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Accounts & Pockets" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Goals & Bills" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Sidebar navigation" })).toBeInTheDocument();
@@ -935,9 +919,9 @@ describe("the shell in English (add-language-system)", () => {
     expect(within(tabs).getByRole("link", { name: "Transactions" })).toBeInTheDocument();
     await user.click(within(tabs).getByRole("button", { name: "More" }));
     const more = screen.getByRole("dialog", { name: "More" });
-    expect(within(more).getByRole("link", { name: "Reports, new report ready" })).toHaveTextContent("1 new");
-    expect(within(more).getByRole("button", { name: /Notifications/ })).toHaveTextContent("2 new");
-    expect(within(more).getByRole("button", { name: /Theme/ })).toHaveTextContent("Match system");
+    expect(within(more).getByRole("link", { name: "Analysis, new report ready" })).toHaveTextContent("1 new");
+    expect(within(more).getByRole("button", { name: "Command palette" })).toBeInTheDocument();
+    expect(within(more).queryByText(/Notifications|Theme/)).not.toBeInTheDocument();
     expect(within(more).queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
     expect(within(more).getByRole("button", { name: "Close More" })).toBeInTheDocument();
   });
@@ -1007,7 +991,7 @@ describe("every page in the interface language (apply-markas-cleanup D1)", () =>
 
   const ROUTES: [string, string, string][] = [
     ["/", "Home", "Beranda"], ["/review", "Review", "Tinjau"], ["/ledger", "Transactions", "Transaksi"],
-    ["/insights", "Analysis", "Analisis"], ["/laporan", "Reports", "Laporan"], ["/accounts", "Accounts & Pockets", "Rekening & Kantong"],
+    ["/insights", "Analysis", "Analisis"], ["/laporan", "Analysis", "Analisis"], ["/accounts", "Accounts & Pockets", "Rekening & Kantong"],
     ["/goals", "Goals & Bills", "Target & Tagihan"], ["/settings/profil", "Settings", "Pengaturan"], ["/settings/perangkat", "Settings", "Pengaturan"],
   ];
   it.each(ROUTES.flatMap(([route, en, id]) => [[route, "en", en], [route, "id", id]] as [string, "en" | "id", string][]))(

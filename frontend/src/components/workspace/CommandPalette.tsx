@@ -12,7 +12,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import type { AccountItem, AccountsResponse } from "@/components/accounts/types";
 import { WorkspaceContext } from "./context";
 import { MaskedMoney, useMoney } from "./money";
-import { LEDGER_HREF, NAV_LINKS, SETTINGS_LINK } from "./navigation";
+import { LEDGER_HREF, NAV_LINKS, REPORT_LINK, SETTINGS_LINK } from "./navigation";
 import { ShellDialog } from "./ShellDialog";
 
 interface CommandItem {
@@ -161,7 +161,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       );
     }
 
-    for (const link of [...NAV_LINKS, SETTINGS_LINK]) {
+    for (const link of [...NAV_LINKS, REPORT_LINK, SETTINGS_LINK]) {
       const label = t(`nav.${link.key}`);
       all.push({
         id: `page-${link.key}`,

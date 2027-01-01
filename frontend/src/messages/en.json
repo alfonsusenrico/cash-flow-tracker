@@ -277,7 +277,6 @@
     "safetyNetLoadError": "Safety net could not be loaded.",
     "cannotCalculate": "Cannot be calculated yet",
     "kakeiboPeriod": "{period, select, cycle {Kakeibo this cycle} other {Kakeibo this month}}",
-    "chooseInReview": "Choose in Review",
     "creditBill": "{account} bill",
     "creditMark": "Credit",
     "creditWhen": "{when} · Credit",
@@ -728,8 +727,6 @@
     "page": {
       "subtitle": "All income, spending and transfers",
       "more": "More actions",
-      "bulkStart": "Select multiple transactions",
-      "bulkStop": "Done selecting",
       "mergeStart": "Merge two transactions",
       "mergeStop": "Cancel merge",
       "filter": "Filter transactions"
@@ -1304,8 +1301,8 @@
   "settings": {
     "nav": {
       "label": "Settings sections",
-      "groupDevices": "Devices",
-      "groupAppearance": "Appearance",
+      "groupNotifications": "Notifications",
+      "groupFinance": "Money",
       "groupAccount": "Account"
     },
     "sections": {
@@ -1348,6 +1345,10 @@
       "sesi-uji": {
         "title": "Test session",
         "description": "During a session, notifications are saved for testing and not recorded as transactions."
+      },
+      "kategori": {
+        "title": "Categories",
+        "description": "Spending and income categories, with their pillar and budget."
       }
     },
     "common": {
@@ -2663,7 +2664,7 @@
       "overview": "Overview",
       "calendar": "Calendar",
       "flow": "Money flow",
-      "readReport": "Read the monthly report"
+      "report": "Report"
     },
     "hero": {
       "label": "Spending · {period}",
@@ -2753,11 +2754,6 @@
       "empty": "No repeating bills seen yet.",
       "loadFailed": "Repeating bills could not be loaded.",
       "close": "Close"
-    },
-    "report": {
-      "title": "Monthly report",
-      "ready": "Report ready: {period}",
-      "about": "Four Kakeibo questions, one per section"
     },
     "calendar": {
       "heroLabel": "Spending this period",
@@ -2968,7 +2964,6 @@
   },
   "report": {
     "page": {
-      "subtitle": "Monthly Kakeibo report",
       "basis": "Report basis",
       "documentTitle": "Report for {period}",
       "context": "Report context"

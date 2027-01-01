@@ -30,12 +30,12 @@ function pillarKey(value: string | null | undefined): KakeiboPillar | "none" {
 }
 
 /**
- * "Kelola kategori" (apply-markas-analisis D9): the categories by pillar, the income categories and the archived ones
- * in one 640 px dialog; the form replaces the list inside the same dialog. Every request is the one the former
+ * The categories by pillar, the income categories and the archived ones; the form replaces the list in the same place.
+ * Shared by "Kelola kategori" and Pengaturan's Kategori (simplify-menus D4). Every request is the one the former
  * Analisis section sent: `POST /categories`, `PATCH /categories/{id}`, `DELETE /categories/{id}` (archive) and
  * `PATCH {is_archived: false}` (restore).
  */
-export function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function useCategoryManager(open: boolean) {
   const t = useTranslations("analysis.manager");
   const terms = useTranslations("terms");
   const common = useTranslations("common");
@@ -213,7 +213,7 @@ export function CategoryManagerDialog({ open, onClose }: { open: boolean; onClos
     );
   }
 
-  const footer = view.mode === "form" ? (
+  const actions = view.mode === "form" ? (
     <>
       <button type="button" className="ws-btn" onClick={back}>{common("cancel")}</button>
       <button type="submit" form={CATEGORY_FORM_ID} className="ws-btn ws-btn-ink" disabled={save.isPending}>
@@ -228,8 +228,16 @@ export function CategoryManagerDialog({ open, onClose }: { open: boolean; onClos
   );
 
   const title = view.mode === "form" ? (view.category ? t("edit", { name: view.category.name }) : view.kind === "income" ? t("addIncome") : t("add")) : t("title");
+  return { mode: view.mode, title, body, actions };
+}
+
+/** "Kelola kategori" (apply-markas-analisis D9): the manager in one 640 px dialog. */
+export function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useTranslations("analysis.manager");
+  const common = useTranslations("common");
+  const { mode, title, body, actions } = useCategoryManager(open);
   return (
-    <ShellDialog open={open} onClose={onClose} title={title} meta={view.mode === "list" ? t("meta") : undefined} width={640} closeLabel={common("close")} footer={footer}>
+    <ShellDialog open={open} onClose={onClose} title={title} meta={mode === "list" ? t("meta") : undefined} width={640} closeLabel={common("close")} footer={actions}>
       {body}
     </ShellDialog>
   );

@@ -1,6 +1,9 @@
 /** Response shapes of the Analisis endpoints (redesign-analysis-and-reports D3, D6, D8, D9). Amounts are integer rupiah. */
 
+/** The views of `/insights`. */
 export type AnalysisTab = "ringkasan" | "kalender" | "aliran";
+/** Every tab of Analisis: the views and the monthly report at `/laporan` (simplify-menus D1). */
+export type AnalysisSection = AnalysisTab | "laporan";
 export type FlowView = "peta" | "tabel";
 export type PeriodBasis = "cycle" | "month";
 export type KakeiboBucket = "need" | "want" | "culture" | "unexpected" | "saving" | "unclassified";

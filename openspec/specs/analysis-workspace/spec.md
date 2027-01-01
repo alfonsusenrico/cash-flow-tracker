@@ -6,7 +6,7 @@ Give one place to study a period's money through three views, Ringkasan, Kalende
 ## Requirements
 
 ### Requirement: Analisis Tabs in the URL
-`/insights` SHALL show the tabs Ringkasan, Kalender and Peta Aliran as an ARIA tab list with arrow-key, Home and End navigation, drawn as underline tabs with a 2 px bar under the selected one. The selected tab SHALL be the query parameter `tab` (`ringkasan`, `kalender`, `aliran`); a missing or unknown value SHALL select Ringkasan. Changing the tab, the day (`day`) or the flow view (`view`) SHALL update the URL without a round trip and keep every other parameter.
+`/insights` and `/laporan` SHALL show the tabs Ringkasan, Kalender, Peta Aliran and Laporan as one ARIA tab list with arrow-key, Home and End navigation, drawn as underline tabs with a 2 px bar under the selected one. Laporan SHALL be selected on `/laporan`. On `/insights` the selected tab SHALL be the query parameter `tab` (`ringkasan`, `kalender`, `aliran`); a missing or unknown value SHALL select Ringkasan. Changing the tab, the day (`day`) or the flow view (`view`) SHALL update the URL without a round trip and keep every other parameter.
 
 #### Scenario: Old link
 - **WHEN** the owner opens `/insights`
@@ -25,9 +25,22 @@ Give one place to study a period's money through three views, Ringkasan, Kalende
 - **WHEN** the owner selects Ringkasan
 - **THEN** the URL SHALL become `/insights?tab=ringkasan` and the Ringkasan panel SHALL render
 
+#### Scenario: Opening the report of a finished period
+- **GIVEN** October 2026 is finished and is the period shown on Ringkasan
+- **WHEN** the owner selects Laporan
+- **THEN** `/laporan?basis=month&start=2026-10-01` SHALL open with focus still on the tab, and returning to Ringkasan SHALL show October again
+
+#### Scenario: Opening the report during a running period
+- **WHEN** the running period is shown and the owner selects Laporan
+- **THEN** the latest finished report of that basis SHALL open
+
+#### Scenario: A new report
+- **WHEN** the latest report is ready and fresh
+- **THEN** the Laporan tab SHALL show a muted 1 and announce "laporan baru siap"
+
 #### Scenario: Underline tabs and the report link
 - **WHEN** Analisis is shown at 1440 px
-- **THEN** the selected tab SHALL carry a 2 px accent bar under it, the others none, and "Baca Laporan Bulanan" SHALL sit at the right of the tabs and open `/laporan`; at 390 px the link SHALL be hidden and the tabs SHALL be at least 44 px high
+- **THEN** the selected tab SHALL carry a 2 px accent bar under it and the others none; at 390 px the four tabs SHALL be at least 44 px high and fit without scrolling
 
 ### Requirement: Period Basis for All Analisis Tabs
 Analisis SHALL offer the Siklus gaji / Bulan kalender segment and the period stepper in its title block, and both SHALL apply to all three tabs. The stepper SHALL name the period from its dates in the interface language. Analisis SHALL use only the cycle and month bases. When the shared period is a rolling window, Analisis SHALL show the current cycle, SHALL say so, and SHALL NOT change the shared value.
@@ -134,7 +147,7 @@ From 1200 CSS pixels Ringkasan and Kalender SHALL show a 352 px context panel be
 - **THEN** Ringkasan SHALL say "Belum ada pengeluaran di periode ini." and show no Rp 0 figure as a result
 
 ### Requirement: Ringkasan Context Panel
-Ringkasan's context panel SHALL show "Tagihan & langganan" with the detected charges' count and monthly-equivalent total, the four largest charges as rows that open their ledger rows, "Lihat semua" opening a centered dialog with every charge and its plan state, and "Jadikan rencana". It SHALL then link to the latest closed monthly report while one is ready.
+Ringkasan's context panel SHALL show "Tagihan & langganan" with the detected charges' count and monthly-equivalent total, the four largest charges as rows that open their ledger rows, "Lihat semua" opening a centered dialog with every charge and its plan state, and "Jadikan rencana". The monthly report SHALL be reached through its tab only.
 
 #### Scenario: Bills panel
 - **GIVEN** eight detected charges with a monthly equivalent of Rp 2.428.990
@@ -144,7 +157,7 @@ Ringkasan's context panel SHALL show "Tagihan & langganan" with the detected cha
 #### Scenario: Report link
 - **GIVEN** the October 2026 report is ready
 - **WHEN** Ringkasan is shown
-- **THEN** the panel SHALL link "Laporan Oktober 2026 siap dibaca" to that report, and without a ready report the block SHALL be absent
+- **THEN** the panel SHALL hold no link to the report
 
 #### Scenario: One Rincian per page
 - **WHEN** Ringkasan is shown

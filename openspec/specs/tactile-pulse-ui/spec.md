@@ -13,7 +13,7 @@ The web application SHALL offer one short page list shared by the desktop sideba
 - **THEN** the following required behavior and constraints hold:
 
   The web application SHALL offer one short page list:
-  1. Pages, in this order: HARIAN `Beranda` `/`, `Tinjau` `/review`, `Transaksi` `/ledger`; RINGKASAN `Analisis` `/insights`, `Laporan` `/laporan`; SIMPANAN `Rekening & Kantong` `/accounts`, `Target & Tagihan` `/goals` and `Split bill` `/split-bill`, with `Pengaturan` (`/settings`) apart at the foot. There SHALL be no Tanya page and no separate Bantuan entry; help opens with `?`.
+  1. Pages, in this order: HARIAN `Beranda` `/`, `Tinjau` `/review`, `Transaksi` `/ledger`; RINGKASAN `Analisis` `/insights`, whose tabs include the monthly report at `/laporan`; SIMPANAN `Rekening & Kantong` `/accounts`, `Target & Tagihan` `/goals` and `Split bill` `/split-bill`, with `Pengaturan` (`/settings`) apart at the foot. There SHALL be no Tanya page and no separate Bantuan entry; help opens with `?`.
   2. From 768 px the list SHALL appear in the sidebar with its group labels (`executive-sidebar-layout`).
   3. Below 768 px a bottom tab bar SHALL offer Beranda, Tinjau, Catat (opens capture), Transaksi and Lainnya; Lainnya SHALL reach every other page in the same order.
 
@@ -28,7 +28,7 @@ The web application SHALL offer one short page list shared by the desktop sideba
 
 #### Scenario: Same order everywhere
 - **WHEN** the sidebar at 1440 px and the Lainnya sheet at 390 px are read
-- **THEN** the pages SHALL appear in the same relative order, with Analisis before Laporan and Rekening & Kantong before Target & Tagihan in both
+- **THEN** the pages SHALL appear in the same relative order, with Analisis before Rekening & Kantong and Rekening & Kantong before Target & Tagihan in both
 
 ### Requirement: 3-Second Rapid Transaction Capture Pad
 The application SHALL provide a prominent capture entry: "+ Catat" in the workspace top bar, the Catat button of the phone tab bar, and the `N` key while single-key shortcuts are on. The manual form SHALL offer Pengeluaran, Pemasukan and Perpindahan, a 56 px amount field, quick-add chips, and categories grouped by Kakeibo pillar.

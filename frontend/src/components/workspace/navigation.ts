@@ -24,6 +24,9 @@ export interface GroupedNavLink extends NavLink {
 }
 
 export const REVIEW_HREF = "/review";
+export const ANALYSIS_HREF = "/insights";
+/** The monthly report: a tab of Analisis with its own address (simplify-menus D1). */
+export const REPORT_HREF = "/laporan";
 export const LEDGER_HREF = "/ledger";
 /** What the Transaksi entry opens: this cycle (OD20). Plain `/ledger` and every other link keep all time. */
 export const LEDGER_NAV_HREF = "/ledger?period=cycle";
@@ -35,8 +38,7 @@ export const NAV_LINKS: GroupedNavLink[] = [
   { href: "/", key: "home", icon: "home", group: "daily" },
   { href: REVIEW_HREF, key: "review", icon: "inbox", group: "daily", badge: "review" },
   { href: LEDGER_NAV_HREF, key: "transactions", icon: "list", group: "daily" },
-  { href: "/insights", key: "analysis", icon: "chart", group: "overview" },
-  { href: "/laporan", key: "reports", icon: "file", group: "overview", badge: "report" },
+  { href: ANALYSIS_HREF, key: "analysis", icon: "chart", group: "overview", badge: "report" },
   { href: "/accounts", key: "accounts", icon: "wallet", group: "money" },
   { href: "/goals", key: "goals", icon: "target", group: "money" },
   { href: "/split-bill", key: "splitBill", icon: "receipt", group: "money" },
@@ -48,6 +50,9 @@ export const NAV_GROUPS: { key: NavGroup; links: GroupedNavLink[] }[] = GROUP_OR
   key,
   links: NAV_LINKS.filter((link) => link.group === key),
 }));
+
+/** Not in a menu, but the command palette still finds it by name. */
+export const REPORT_LINK: NavLink = { href: REPORT_HREF, key: "reports", icon: "file" };
 
 export const SETTINGS_LINK: NavLink = { href: SETTINGS_HOME, key: "settings", icon: "settings" };
 
@@ -64,6 +69,7 @@ export function isActivePath(pathname: string, href: string): boolean {
   href = href.split("?")[0];
   if (href === "/") return pathname === "/";
   if (href.startsWith("/settings")) return pathname.startsWith("/settings");
+  if (href === ANALYSIS_HREF && pathname === REPORT_HREF) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

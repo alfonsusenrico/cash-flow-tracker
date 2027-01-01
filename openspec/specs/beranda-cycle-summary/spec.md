@@ -288,7 +288,7 @@ Beside the reading column from 1200 px, and after it below, Beranda SHALL show o
 
 #### Scenario: Unclassified spending
 - **WHEN** "Belum diklasifikasi" holds Rp 40.000
-- **THEN** the Kakeibo block SHALL list it with its amount, its label SHALL link to the ledger with `kakeibo=unclassified` for the period, and "Perlu dipilih di Tinjau" SHALL link to Tinjau
+- **THEN** the Kakeibo block SHALL list it with its amount, its label SHALL link to the ledger with `kakeibo=unclassified` for the period, and "Perlu dipilih" SHALL open the classification of that period, the same window as on Analisis, listing checked entries too
 
 #### Scenario: Panel position
 - **WHEN** Beranda is shown at 1440 px and at 1100 px

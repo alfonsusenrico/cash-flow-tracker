@@ -162,14 +162,3 @@ export function BillsPanel({ money }: { money: Money }) {
     </PanelBlock>
   );
 }
-
-/** The latest closed report as one whole-block link, while one is ready (apply-markas-analisis D10). */
-export function ReportLink({ label, url }: { label: string; url: string }) {
-  const t = useTranslations("analysis.report");
-  return (
-    <PanelBlock heading={t("title")} href={url}>
-      <p className="t-body">{t("ready", { period: label })}</p>
-      <p className="t-meta">{t("about")}</p>
-    </PanelBlock>
-  );
-}
