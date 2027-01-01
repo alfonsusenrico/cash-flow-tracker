@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { api, type ApiErrorDetail } from "@/lib/api";
 import { useFormat } from "@/lib/format";
 import { queryKeys } from "@/lib/queryKeys";
@@ -768,7 +769,7 @@ export function useAccountDialogs() {
 
   const accountFooter = (
     <>
-      <button type="button" className="ws-btn" onClick={closeAccountForm}>{t("form.cancel")}</button>
+      <button type="button" className="ws-btn" onClick={closeAccountForm} disabled={saveAccountMutation.isPending}>{t("form.cancel")}</button>
       <button type="submit" form="account-form" className="ws-btn ws-btn-ink" disabled={saveAccountMutation.isPending}>
         {saveAccountMutation.isPending ? t("form.saving") : editingAccount ? t("form.save") : t("form.create")}
       </button>
@@ -933,15 +934,15 @@ export function useAccountDialogs() {
             {!editingAccount && (
               <Field id="account-initial-balance" label={t("form.owedNow")} hint={t("form.owedNowHint")} error={accErrors.balance}>
                 {(aria) => (
-                  <input {...aria} name="initial_balance" type="text" inputMode="numeric" value={accInitBal}
-                    onChange={(event) => setAccInitBal(formatNumberWithDots(event.target.value))} placeholder="0" className="field-control tabular-nums" />
+                  <AmountInput {...aria} name="initial_balance" value={accInitBal}
+                    onValue={setAccInitBal} placeholder="0" className="field-control tabular-nums" />
                 )}
               </Field>
             )}
             <Field id="account-credit-limit" label={t("form.limit")} hint={t("form.limitHint")} error={accErrors.limit}>
               {(aria) => (
-                <input {...aria} name="credit_limit" type="text" inputMode="numeric" value={accCreditLimit}
-                  onChange={(event) => setAccCreditLimit(formatNumberWithDots(event.target.value))}
+                <AmountInput {...aria} name="credit_limit" value={accCreditLimit}
+                  onValue={setAccCreditLimit}
                   placeholder={t("form.instrument.example", { value: format.integer(2_000_000) })} className="field-control tabular-nums" />
               )}
             </Field>
@@ -976,8 +977,8 @@ export function useAccountDialogs() {
           error={accErrors.balance}
         >
           {(aria) => (
-            <input {...aria} name="initial_balance" type="text" inputMode="numeric" value={accInitBal}
-              onChange={(event) => setAccInitBal(formatNumberWithDots(event.target.value))} placeholder="0" className="field-control tabular-nums" />
+            <AmountInput {...aria} name="initial_balance" value={accInitBal}
+              onValue={setAccInitBal} placeholder="0" className="field-control tabular-nums" />
           )}
         </Field>
       )}
@@ -1066,8 +1067,8 @@ export function useAccountDialogs() {
         error={pocketErrors.balance}
       >
         {(aria) => (
-          <input {...aria} name="initial_balance" type="text" inputMode="numeric" value={pocketInitBal}
-            onChange={(event) => setPocketInitBal(formatNumberWithDots(event.target.value))} placeholder="0" className="field-control tabular-nums" />
+          <AmountInput {...aria} name="initial_balance" value={pocketInitBal}
+            onValue={setPocketInitBal} placeholder="0" className="field-control tabular-nums" />
         )}
       </Field>
     </form>
@@ -1085,7 +1086,7 @@ export function useAccountDialogs() {
     <>
       <ShellDialog
         open={accountModalOpen}
-        onClose={closeAccountForm}
+        onClose={() => { if (!saveAccountMutation.isPending) closeAccountForm(); }}
         title={accountTitle}
         meta={editingAccount ? editingAccount.name : t("form.subtitleNew")}
         width={560}
@@ -1097,13 +1098,13 @@ export function useAccountDialogs() {
 
       <ShellDialog
         open={pocketModalOpen && Boolean(pocketParentAccount)}
-        onClose={closePocketForm}
+        onClose={() => { if (!savePocketMutation.isPending) closePocketForm(); }}
         title={t("pocketForm.title", { parent: pocketParentAccount?.name ?? "" })}
         width={560}
         closeLabel={tc("close")}
         footer={(
           <>
-            <button type="button" className="ws-btn" onClick={closePocketForm}>{t("form.cancel")}</button>
+            <button type="button" className="ws-btn" onClick={closePocketForm} disabled={savePocketMutation.isPending}>{t("form.cancel")}</button>
             <button type="submit" form="pocket-form" className="ws-btn ws-btn-ink" disabled={savePocketMutation.isPending}>
               {savePocketMutation.isPending ? t("form.saving") : t("pocketForm.create")}
             </button>
@@ -1115,14 +1116,14 @@ export function useAccountDialogs() {
 
       <ShellDialog
         open={Boolean(valuationAccount)}
-        onClose={closeValuation}
+        onClose={() => { if (!valuationMutation.isPending) closeValuation(); }}
         title={t("valuation.title")}
         meta={valuationAccount?.name}
         width={520}
         closeLabel={tc("close")}
         footer={(
           <>
-            <button type="button" className="ws-btn" onClick={closeValuation}>{t("form.cancel")}</button>
+            <button type="button" className="ws-btn" onClick={closeValuation} disabled={valuationMutation.isPending}>{t("form.cancel")}</button>
             <button type="submit" form="valuation-form" className="ws-btn ws-btn-ink" disabled={valuationMutation.isPending}>
               {valuationMutation.isPending ? t("form.saving") : t("valuation.save")}
             </button>
@@ -1159,15 +1160,15 @@ export function useAccountDialogs() {
             </dl>
             <Field id="valuation-current-value" label={t("valuation.value")} hint={t("valuation.valueHint")}>
               {(aria) => (
-                <input {...aria} name="current_balance" type="text" inputMode="numeric" value={valCurrentBalStr}
-                  onChange={(event) => setValCurrentBalStr(formatNumberWithDots(event.target.value))}
+                <AmountInput {...aria} name="current_balance" value={valCurrentBalStr}
+                  onValue={setValCurrentBalStr}
                   placeholder={t("form.instrument.example", { value: format.integer(10_450_000) })} className="field-control tabular-nums" />
               )}
             </Field>
             <Field id="valuation-cost-basis" label={t("valuation.cost")} hint={t("valuation.costHint")}>
               {(aria) => (
-                <input {...aria} name="cost_basis" type="text" inputMode="numeric" value={valCostBasisStr}
-                  onChange={(event) => setValCostBasisStr(formatNumberWithDots(event.target.value))}
+                <AmountInput {...aria} name="cost_basis" value={valCostBasisStr}
+                  onValue={setValCostBasisStr}
                   placeholder={t("form.instrument.example", { value: format.integer(10_000_000) })} className="field-control tabular-nums" />
               )}
             </Field>
@@ -1187,14 +1188,14 @@ export function useAccountDialogs() {
 
       <ShellDialog
         open={Boolean(reconcileAccount)}
-        onClose={closeReconcile}
+        onClose={() => { if (!reconcileMutation.isPending) closeReconcile(); }}
         title={t("adjust.title")}
         meta={reconcileAccount?.name}
         width={520}
         closeLabel={tc("close")}
         footer={(
           <>
-            <button type="button" className="ws-btn" onClick={closeReconcile}>{t("form.cancel")}</button>
+            <button type="button" className="ws-btn" onClick={closeReconcile} disabled={reconcileMutation.isPending}>{t("form.cancel")}</button>
             <button type="submit" form="reconcile-form" className="ws-btn ws-btn-ink" disabled={reconcileMutation.isPending}>
               {reconcileMutation.isPending ? t("adjust.saving") : t("adjust.save")}
             </button>
@@ -1218,8 +1219,8 @@ export function useAccountDialogs() {
             </dl>
             <Field id="reconcile-actual-balance" label={t("adjust.actual")} error={reconcileError || undefined}>
               {(aria) => (
-                <input {...aria} name="actual_balance" type="text" inputMode="numeric" value={actualBalStr}
-                  onChange={(event) => { setActualBalStr(formatNumberWithDots(event.target.value)); setReconcileError(""); }}
+                <AmountInput {...aria} name="actual_balance" value={actualBalStr}
+                  onValue={(text) => { setActualBalStr(text); setReconcileError(""); }}
                   placeholder={t("form.instrument.example", { value: format.integer(10_000_000) })} className="field-control tabular-nums" />
               )}
             </Field>

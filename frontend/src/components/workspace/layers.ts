@@ -112,6 +112,27 @@ export function useScrollLock(active: boolean) {
   }, [active]);
 }
 
+type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+const valueOf = (control: FormControl) => (control instanceof HTMLInputElement && control.type === "checkbox" ? String(control.checked) : control.value);
+
+/**
+ * Which fields of a form hold something else than when the owner first reached them. Values are compared rather than
+ * counted, so a form that was saved and went away, or a value typed and restored, does not count.
+ */
+export function changedFields() {
+  const first = new Map<FormControl, string>();
+  return {
+    /** Keeps a field's value the first time the owner reaches it; a change without focus falls back to its default. */
+    note(target: EventTarget) {
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) return;
+      if (target.type === "search" || first.has(target)) return;
+      first.set(target, valueOf(target));
+    },
+    any: () => [...first].some(([control, value]) => control.isConnected && valueOf(control) !== value),
+    forget: () => first.clear(),
+  };
+}
+
 /** Below 768 px the phone shell and the phone page layouts apply (apply-markas-shell D2). */
 export const PHONE_QUERY = "(max-width: 767px)";
 

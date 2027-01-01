@@ -3,14 +3,17 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { useAppCtx } from "@/components/layout/AppLayout";
 import { Field } from "@/components/workspace/Field";
 import { MaskedMoney } from "@/components/workspace/money";
+import { useSaveDone } from "@/components/workspace/saveDone";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { api } from "@/lib/api";
 import { useFormat } from "@/lib/format";
+import { FieldError, useFormProblem } from "@/lib/formProblem";
 import { queryKeys } from "@/lib/queryKeys";
-import { formatNumberWithDots, parseNumberFromDots } from "@/lib/utils";
+import { parseNumberFromDots } from "@/lib/utils";
 import type { GoalItem } from "./types";
 
 /**
@@ -24,21 +27,22 @@ export function GoalProgressDialog({ goal, onClose }: { goal: GoalItem; onClose:
   const { currency } = useAppCtx();
   const qc = useQueryClient();
   const [amount, setAmount] = useState("");
-  const [error, setError] = useState("");
+  const problem = useFormProblem({ amount: "goal-progress-adjustment" });
+  const saved = useSaveDone(onClose);
   const value = parseNumberFromDots(amount);
 
   const adjust = useMutation({
     mutationFn: async () => {
-      if (value <= 0) throw new Error(t("invalid"));
+      if (value <= 0) throw new FieldError("amount", t("invalid"));
       if (goal.linked_accounts?.length) throw new Error(t("linked"));
       return api.post(`/goals/${goal.id}/adjust`, { amount: value });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.goals });
       qc.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-      onClose();
+      saved();
     },
-    onError: (failure: Error) => setError(failure.message || t("failed")),
+    onError: (failure: Error) => problem.show(failure, t("failed")),
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -65,20 +69,21 @@ export function GoalProgressDialog({ goal, onClose }: { goal: GoalItem; onClose:
       }
     >
       <form id="goal-progress-form" className="form-stack" noValidate onSubmit={submit}>
-        {error && (
+        {problem.form && (
           <p role="alert" className="form-alert">
-            {error}
+            {problem.form}
           </p>
         )}
         <p className="t-body muted">{t("note")}</p>
         <Field
           id="goal-progress-adjustment"
           label={t("amount")}
+          error={problem.of("amount")}
           hint={currency === "USD" && value > 0 ? <MaskedMoney text={format.money(value)} /> : undefined}
         >
           {(aria) => (
-            <input {...aria} name="amount" type="text" inputMode="numeric" value={amount}
-              onChange={(event) => setAmount(formatNumberWithDots(event.target.value))}
+            <AmountInput {...aria} name="amount" value={amount}
+              onValue={setAmount}
               placeholder={t("placeholder", { amount: format.integer(500_000) })} className="field-control tg-amount-input tabular-nums" />
           )}
         </Field>

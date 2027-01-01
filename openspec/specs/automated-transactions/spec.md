@@ -149,7 +149,7 @@ The owner SHALL be able to undo a link from a due-plan view where automatic link
 - **THEN** the plan's next due date SHALL move to the first later occurrence that is not resolved
 
 ### Requirement: Plans Dialog
-"Rencana & Pengingat" SHALL be one centered 880 px dialog (a full sheet below 768 px) with a filter ("Semua", "Cicilan", "Rutin"), the plans as whole rows (name, status in words, next date, schedule, amount) and the chosen plan's form beside them, plus "Tambah rencana". It SHALL send today's plan requests only, SHALL never post a transaction, and SHALL open the same way from every page that opens it today.
+"Rencana & Pengingat" SHALL be one centered 880 px dialog (a full sheet below 768 px) with a filter ("Semua", "Cicilan", "Rutin"), the plans as whole rows (name, status in words, next date, schedule, amount) and the chosen plan's form beside them, plus "Tambah rencana". Below 768 px the form SHALL take the place of the filter and the list, with "Kembali ke daftar" to return. It SHALL send today's plan requests only, SHALL never post a transaction, and SHALL open the same way from every page that opens it today.
 
 #### Scenario: Editing a plan
 - **WHEN** the owner opens "Rencana & Pengingat" from Target & Tagihan, chooses "Token Listrik PLN" and changes its amount
@@ -163,3 +163,7 @@ The owner SHALL be able to undo a link from a due-plan view where automatic link
 #### Scenario: Same entry points
 - **WHEN** the dialog is opened from Rekening & Kantong, Analisis with a detected charge, Beranda, the "Rencana jatuh tempo" view or a top-up's "Buat rencana bulanan"
 - **THEN** it SHALL open with the same prefilled draft as before the redesign, and closing it SHALL return focus to its opener
+
+#### Scenario: Adding a plan on a phone
+- **WHEN** the owner chooses "Tambah rencana" at 390 px
+- **THEN** only the new plan's form SHALL be shown, and "Kembali ke daftar" SHALL show the list again, asking first when something was typed

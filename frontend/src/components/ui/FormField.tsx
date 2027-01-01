@@ -1,5 +1,6 @@
 import { useId } from "react";
-import { cn, formatNumberWithDots } from "@/lib/utils";
+import { AmountInput } from "./AmountInput";
+import { cn } from "@/lib/utils";
 
 interface FormFieldProps {
   id?: string;
@@ -80,14 +81,12 @@ export function MonetaryInput({
   return (
     <FormField id={id} label={label} description={description} error={error} required={required}>
       {(field) => (
-        <input
+        <AmountInput
           {...field}
           name={name}
-          type="text"
-          inputMode="numeric"
           required={required}
           value={value}
-          onChange={(event) => onChange(formatNumberWithDots(event.target.value))}
+          onValue={onChange}
           placeholder={placeholder}
           className={cn(
             // Money input (SPEC §7): 56 px, Inter 20/600 tabular, -0.01em.

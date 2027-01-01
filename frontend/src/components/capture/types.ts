@@ -6,6 +6,8 @@ export interface FooterState {
   disabled: boolean;
   /** No primary action, such as while a follow-up question waits for its answer. */
   hidden?: boolean;
+  /** A save is on its way: closing no longer cancels it. */
+  saving?: boolean;
 }
 
 /** How the capture dialog opens (apply-markas-catat D2). */

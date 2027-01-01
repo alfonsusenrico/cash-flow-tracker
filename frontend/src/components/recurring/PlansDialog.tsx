@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { api } from "@/lib/api";
 import { useFormat } from "@/lib/format";
+import { FieldError, useFormProblem } from "@/lib/formProblem";
 import { queryKeys } from "@/lib/queryKeys";
 import { listCreditAccountChoices, listLiquidAccountChoices } from "@/lib/accountOptions";
 import { parseRecurringRuleForm } from "@/lib/recurringForm";
@@ -17,9 +19,22 @@ import { jakartaDay, useAccountOptionLabels } from "@/components/transactions/ro
 import { ListRow } from "@/components/workspace/lists";
 import { MaskedMoney } from "@/components/workspace/money";
 import { RadioSegments } from "@/components/workspace/primitives";
-import { ShellDialog } from "@/components/workspace/ShellDialog";
+import { LeaveFormButton, LeaveFormScope, ShellDialog } from "@/components/workspace/ShellDialog";
 import { PHONE_QUERY, useMediaQuery } from "@/components/workspace/layers";
 import { DuePlanActions } from "./DuePlanActions";
+
+/** The form's fields by the names the shared rule uses for them. */
+const FIELD_IDS = {
+  name: "recurring-name",
+  amount: "recurring-amount",
+  sourceAccountId: "recurring-source",
+  targetAccountId: "recurring-target",
+  categoryId: "recurring-category",
+  obligationId: "recurring-obligation",
+  scheduleDay: "recurring-schedule-day",
+  notes: "recurring-notes",
+};
+type PlanField = keyof typeof FIELD_IDS;
 
 interface Props {
   open: boolean;
@@ -62,6 +77,7 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
 
   const [filter, setFilter] = useState<Filter>("all");
   const [selection, setSelection] = useState<Selection>(null);
+  const [saves, setSaves] = useState(0);
 
   const [name, setName] = useState("");
   const [type, setType] = useState<RecurringRule["type"]>("transfer");
@@ -76,7 +92,7 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
   const [legacyPaydaySchedule, setLegacyPaydaySchedule] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [notes, setNotes] = useState("");
-  const [formError, setFormError] = useState("");
+  const problem = useFormProblem<PlanField>(FIELD_IDS);
   const [listError, setListError] = useState("");
 
   const editingRuleId = selection !== null && selection !== "new" ? selection : null;
@@ -140,7 +156,7 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
     setLegacyPaydaySchedule(false);
     setIsActive(true);
     setNotes("");
-    setFormError("");
+    problem.clear();
   };
 
   const choose = (rule: RecurringRule) => {
@@ -157,7 +173,7 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
     setLegacyPaydaySchedule(rule.schedule_type === "payday");
     setIsActive(rule.is_active);
     setNotes(rule.notes ?? "");
-    setFormError("");
+    problem.clear();
   };
 
   const startNewRule = () => {
@@ -165,7 +181,7 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
     setSelection("new");
   };
 
-  // On the phone the detail sits under the list, so focus follows the choice there.
+  // On the phone the form takes the list's place, so focus follows the choice there.
   useEffect(() => {
     if (phone && detailOpen) detailHeading.current?.focus();
   }, [phone, detailOpen, selection]);
@@ -279,7 +295,7 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      setFormError("");
+      problem.clear();
       const input = {
         name,
         type,
@@ -295,7 +311,10 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
         notes: notes.trim(),
       };
       const validation = parseRecurringRuleForm(input);
-      if (!validation.success) throw new Error(issueText(validation.error.issues[0]?.path[0], input));
+      if (!validation.success) {
+        const field = validation.error.issues[0]?.path[0];
+        throw new FieldError(String(field ?? ""), issueText(field, input));
+      }
       const rule = validation.data;
       const payload = {
         name: rule.name,
@@ -316,13 +335,14 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
       qc.invalidateQueries({ queryKey: queryKeys.recurring.all });
       // Plans feed dashboard commitments and the "sudah ada rencana" marks on detected charges.
       qc.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-      // An edited plan stays open; a new one returns to the list, as the old form did.
-      if (!editingRuleId) {
+      setSaves((count) => count + 1);
+      // An edited plan stays open beside the list; a new one returns to it, and so does any on a phone.
+      if (!editingRuleId || phone) {
         resetForm();
         setSelection(null);
       }
     },
-    onError: (error: unknown) => setFormError(errorText(error, t("errors.saveFailed"))),
+    onError: (error: unknown) => problem.show(error instanceof Error ? error : new Error(errorText(error, "")), t("errors.saveFailed")),
   });
 
   const toggleMutation = useMutation({
@@ -381,11 +401,11 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
       {filteredRules.length === 0 ? (
         <p className="t-body muted">{rules.length === 0 ? t("dialog.empty") : t("dialog.emptyFilter")}</p>
       ) : (
-        <ul className="list" aria-label={t("dialog.listLabel")}>
+        <LeaveFormScope>{(leave) => <ul className="list" aria-label={t("dialog.listLabel")}>
           {filteredRules.map((rule) => (
             <li key={rule.id}>
               <ListRow
-                onClick={() => choose(rule)}
+                onClick={() => leave(() => choose(rule))}
                 current={rule.id === editingRuleId}
                 rowKey={`plan-${rule.id}`}
                 title={rule.name}
@@ -394,11 +414,13 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
               />
             </li>
           ))}
-        </ul>
+        </ul>}</LeaveFormScope>
       )}
     </div>
   );
 
+  const errorLine = (field: PlanField) => problem.of(field) && <p id={`${FIELD_IDS[field]}-error`} role="alert" className="err">{problem.of(field)}</p>;
+  const described = (field: PlanField) => (problem.of(field) ? { "aria-invalid": true as const, "aria-describedby": `${FIELD_IDS[field]}-error` } : {});
   const isTransfer = type === "transfer" || type === "investment_topup";
   const statusLine = editingRule && (
     <>
@@ -443,9 +465,9 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
           if (!saveMutation.isPending) saveMutation.mutate();
         }}
       >
-        {formError && (
+        {problem.form && (
           <p role="alert" aria-live="assertive" className="form-alert full-row">
-            {formError}
+            {problem.form}
           </p>
         )}
         <div className="field full-row">
@@ -460,7 +482,9 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
             onChange={(event) => setName(event.target.value)}
             placeholder={t("form.namePlaceholder")}
             className="field-control"
+            {...described("name")}
           />
+          {errorLine("name")}
         </div>
         <div className="field">
           <label htmlFor="recurring-type">{t("form.kind")}</label>
@@ -473,28 +497,29 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
         </div>
         <div className="field">
           <label htmlFor="recurring-amount">{t("form.amount")}</label>
-          <input
+          <AmountInput
             id="recurring-amount"
             name="amount"
-            type="text"
-            inputMode="numeric"
             value={amountText}
-            onChange={(event) => setAmountText(format.groupDigits(event.target.value))}
+            onValue={setAmountText}
             placeholder={t("form.amountPlaceholder", { amount: format.groupDigits(1_500_000) })}
             className="field-control tabular-nums"
+            {...described("amount")}
           />
+          {errorLine("amount")}
         </div>
         <div className="field">
           <label htmlFor="recurring-source">{type === "income" ? t("form.into") : t("form.from")}</label>
-          <select id="recurring-source" name="source_account_id" value={sourceAccountId} onChange={(event) => setSourceAccountId(event.target.value)} className="field-control">
+          <select id="recurring-source" name="source_account_id" value={sourceAccountId} onChange={(event) => setSourceAccountId(event.target.value)} className="field-control" {...described("sourceAccountId")}>
             <option value="">{t("form.chooseAccount")}</option>
             <AccountSelectOptions accounts={accounts} allowParentSelection liquidOnly includeCredit={type === "expense"} labels={accountLabels} />
           </select>
+          {errorLine("sourceAccountId")}
         </div>
         {isTransfer ? (
           <div className="field">
             <label htmlFor="recurring-target">{type === "investment_topup" ? t("form.targetProduct") : t("form.target")}</label>
-            <select id="recurring-target" name="target_account_id" value={targetAccountId} onChange={(event) => setTargetAccountId(event.target.value)} className="field-control">
+            <select id="recurring-target" name="target_account_id" value={targetAccountId} onChange={(event) => setTargetAccountId(event.target.value)} className="field-control" {...described("targetAccountId")}>
               <option value="">{t("form.chooseTarget")}</option>
               {type === "investment_topup" ? (
                 investmentProducts.map((product) => (
@@ -506,11 +531,12 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
                 <AccountSelectOptions accounts={accounts} allowParentSelection excludeAccountId={sourceAccountId} liquidOnly labels={accountLabels} />
               )}
             </select>
+            {errorLine("targetAccountId")}
           </div>
         ) : (
           <div className="field">
             <label htmlFor="recurring-category">{type === "expense" ? t("form.categoryExpense") : t("form.categoryIncome")}</label>
-            <select id="recurring-category" name="category_id" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className="field-control">
+            <select id="recurring-category" name="category_id" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className="field-control" {...described("categoryId")}>
               <option value="">{t("form.chooseCategory")}</option>
               {categories
                 .filter((category: any) => category.kind === type && !category.is_archived)
@@ -520,6 +546,7 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
                   </option>
                 ))}
             </select>
+            {errorLine("categoryId")}
           </div>
         )}
         {type === "transfer" && <p className="hint t-meta full-row">{t("form.transferHint")}</p>}
@@ -593,13 +620,16 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
                 value={scheduleDay}
                 onChange={(event) => setScheduleDay(Number(event.target.value))}
                 className="field-control tabular-nums"
+                {...described("scheduleDay")}
               />
+              {errorLine("scheduleDay")}
             </div>
           ))}
 
         <div className="field full-row">
           <label htmlFor="recurring-notes">{t("form.notes")}</label>
-          <input id="recurring-notes" name="notes" type="text" value={notes} onChange={(event) => setNotes(event.target.value)} className="field-control" />
+          <input id="recurring-notes" name="notes" type="text" value={notes} onChange={(event) => setNotes(event.target.value)} className="field-control" {...described("notes")} />
+          {errorLine("notes")}
         </div>
         {editingRuleId && (
           <label className="field-check full-row">
@@ -639,11 +669,24 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
     </div>
   );
 
-  const footer = (
+  const formOnly = phone && detailOpen;
+  const backToList = () => {
+    setSelection(null);
+    resetForm();
+    window.setTimeout(() => document.querySelector<HTMLElement>(".plans-dialog .rc-list button, .plans-dialog .rc-add")?.focus(), 0);
+  };
+  const footer = formOnly ? (
     <>
-      <button type="button" className="ws-btn ws-btn-quiet rc-add" onClick={startNewRule}>
-        {t("dialog.add")}
+      <LeaveFormButton className="ws-btn" onLeave={backToList}>{t("dialog.back")}</LeaveFormButton>
+      <button type="submit" form={FORM_ID} className="ws-btn ws-btn-ink" disabled={saveMutation.isPending}>
+        {saveMutation.isPending ? t("dialog.saving") : t("dialog.save")}
       </button>
+    </>
+  ) : (
+    <>
+      <LeaveFormButton className="ws-btn ws-btn-quiet rc-add" onLeave={startNewRule}>
+        {t("dialog.add")}
+      </LeaveFormButton>
       <span className="grow" />
       <button type="button" className="ws-btn" onClick={onClose}>
         {t("dialog.close")}
@@ -666,11 +709,12 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
       closeLabel={t("dialog.closeLabel")}
       className="plans-dialog"
       fullHeight
+      savePoint={`${selection}-${saves}`}
       initialFocus={planId ? `[data-row="plan-${planId}"]` : undefined}
       footer={footer}
     >
-      <p className="t-body muted">{t("dialog.intro")}</p>
-      <RadioSegments
+      {!formOnly && <p className="t-body muted">{t("dialog.intro")}</p>}
+      {!formOnly && <RadioSegments
         label={t("filter.label")}
         className="rc-filter"
         value={filter}
@@ -680,9 +724,9 @@ export function PlansDialog({ open, onClose, investmentDraft, expenseDraft, plan
           { value: "debt", label: t("filter.installments") },
           { value: "routine", label: t("filter.routine") },
         ]}
-      />
+      />}
       <div className={cn("rc-grid", detailOpen && "has-detail")}>
-        {list}
+        {!formOnly && list}
         {detail}
       </div>
     </ShellDialog>

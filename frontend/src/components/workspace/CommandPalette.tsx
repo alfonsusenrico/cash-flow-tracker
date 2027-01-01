@@ -261,7 +261,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   };
 
   return (
-    <ShellDialog
+    <ShellDialog discardable
       open={open}
       onClose={onClose}
       title={t("commandPalette.title")}

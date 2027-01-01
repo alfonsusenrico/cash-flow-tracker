@@ -127,7 +127,7 @@ export function LedgerFilterDialog({
   );
 
   return (
-    <ShellDialog open={open} onClose={onClose} title={t("title")} width={640} closeLabel={t("close")} footer={footer}>
+    <ShellDialog discardable open={open} onClose={onClose} title={t("title")} width={640} closeLabel={t("close")} footer={footer}>
       <form id={FORM_ID} className="form-stack" onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="ledger-filter-account">{t("account")}</label>

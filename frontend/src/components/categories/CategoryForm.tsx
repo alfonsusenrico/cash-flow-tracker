@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { Icon } from "@/components/ui/Icon";
 import { RadioSegments } from "@/components/workspace/primitives";
 import { useFormat } from "@/lib/format";
@@ -170,15 +171,13 @@ export function CategoryForm({
       {kind === "expense" && (
         <div className="field">
           <label htmlFor="category-budget">{t("budget")}</label>
-          <input
+          <AmountInput
             id="category-budget"
             className="field-control tabular-nums"
-            inputMode="numeric"
-            autoComplete="off"
             value={budget}
             placeholder={t("budgetNone")}
             aria-describedby="category-budget-hint"
-            onChange={(event) => setBudget(format.groupDigits(event.target.value))}
+            onValue={setBudget}
           />
           <p id="category-budget-hint" className="hint">{t("budgetHint")}</p>
         </div>

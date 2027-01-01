@@ -77,7 +77,7 @@ export default function CaptureDialog({ request, onClose }: { request: CaptureRe
         </button>
       )}
       <span className="grow" />
-      <button type="button" className="ws-btn" onClick={onClose}>{common("cancel")}</button>
+      <button type="button" className="ws-btn" onClick={onClose}>{footerState.saving ? common("close") : common("cancel")}</button>
       {!footerState.hidden && (
         <button type="submit" form={view === "sentence" ? sentenceFormId : manualFormId} className="ws-btn ws-btn-ink" disabled={footerState.disabled}>
           {footerState.label}
@@ -106,6 +106,7 @@ export default function CaptureDialog({ request, onClose }: { request: CaptureRe
       className="capture-dialog"
       footer={footer}
       focusTitle={phone}
+      discardable={footerState.saving}
       initialFocus={request.view === "sentence" ? "[data-capture-field]" : initialManualFocus}
     >
       {sentenceVisited && (

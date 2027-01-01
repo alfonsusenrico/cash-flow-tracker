@@ -3,33 +3,37 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { Field } from "@/components/workspace/Field";
 import { ProgressBar } from "@/components/workspace/figures";
 import { MaskedMoney } from "@/components/workspace/money";
+import { useSaveDone } from "@/components/workspace/saveDone";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
 import { api, ApiError } from "@/lib/api";
 import { useFormat } from "@/lib/format";
+import { FieldError, useFormProblem } from "@/lib/formProblem";
 import { queryKeys } from "@/lib/queryKeys";
 import { formatNumberWithDots, parseNumberFromDots } from "@/lib/utils";
 import type { ObligationItem } from "./types";
 
 type DebtField = "name" | "total" | "remaining" | "due";
 
-class FieldError extends Error {
-  constructor(public field: DebtField, message: string) {
-    super(message);
-  }
-}
+const FIELD_IDS: Record<DebtField, string> = {
+  name: "obligation-name",
+  total: "obligation-total",
+  remaining: "obligation-remaining",
+  due: "obligation-due-date",
+};
 
-/** The field a refused save points at: the form's own checks name it, a server error by its code or message. */
-function fieldOf(failure: Error): DebtField {
-  if (failure instanceof FieldError) return failure.field;
+/** The field a server error points at by its code or message; none when it names no field. */
+function fieldOf(failure: Error): DebtField | undefined {
+  if (failure instanceof FieldError) return undefined;
   const code = failure instanceof ApiError && typeof failure.detail !== "string" ? failure.detail.code ?? "" : "";
   const text = `${code} ${failure.message}`.toLowerCase();
   if (text.includes("remaining") || text.includes("sisa")) return "remaining";
   if (text.includes("total")) return "total";
   if (text.includes("due") || text.includes("date") || text.includes("tempo")) return "due";
-  return "name";
+  return undefined;
 }
 
 /**
@@ -59,15 +63,10 @@ export function DebtDialog({
   const [due, setDue] = useState(debt?.due_date ?? "");
   const [minimum, setMinimum] = useState(debt?.minimum_payment ? formatNumberWithDots(debt.minimum_payment) : "");
   const [notes, setNotes] = useState(debt?.notes ?? "");
-  const [error, setError] = useState("");
+  const problem = useFormProblem(FIELD_IDS);
+  const saved = useSaveDone(onClose);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const archiveButton = useRef<HTMLButtonElement>(null);
-  const refs = {
-    name: useRef<HTMLInputElement>(null),
-    total: useRef<HTMLInputElement>(null),
-    remaining: useRef<HTMLInputElement>(null),
-    due: useRef<HTMLInputElement>(null),
-  };
 
   const totalValue = parseNumberFromDots(total);
   const remainingValue = remaining.trim() ? parseNumberFromDots(remaining) : totalValue;
@@ -91,12 +90,9 @@ export function DebtDialog({
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.obligations });
       qc.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-      onClose();
+      saved();
     },
-    onError: (failure: Error) => {
-      setError(failure.message || t("debtForm.failed"));
-      refs[fieldOf(failure)].current?.focus();
-    },
+    onError: (failure: Error) => problem.show(failure, t("debtForm.failed"), fieldOf(failure)),
   });
   const archive = useMutation({
     mutationFn: (id: string) => api.del(`/obligations/${id}`),
@@ -107,7 +103,7 @@ export function DebtDialog({
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setError("");
+    problem.clear();
     save.mutate();
   };
 
@@ -189,30 +185,30 @@ export function DebtDialog({
         </div>
       )}
       <form id="debt-form" className="form-stack" noValidate onSubmit={submit}>
-        {error && (
+        {problem.form && (
           <p role="alert" className="form-alert">
-            {error}
+            {problem.form}
           </p>
         )}
         {!debt && <p className="t-body muted">{t("debtForm.intro")}</p>}
         <div className="form-grid">
-          <Field id="obligation-name" label={t("debtForm.name")} className="full-row">
+          <Field id="obligation-name" label={t("debtForm.name")} error={problem.of("name")} className="full-row">
             {(aria) => (
-              <input {...aria} ref={refs.name} name="name" type="text" value={name} onChange={(event) => setName(event.target.value)}
+              <input {...aria} name="name" type="text" value={name} onChange={(event) => setName(event.target.value)}
                 placeholder={t("debtForm.namePlaceholder")} className="field-control" />
             )}
           </Field>
-          <Field id="obligation-total" label={t("debtForm.total")}>
+          <Field id="obligation-total" label={t("debtForm.total")} error={problem.of("total")}>
             {(aria) => (
-              <input {...aria} ref={refs.total} name="total_amount" type="text" inputMode="numeric" value={total}
-                onChange={(event) => setTotal(formatNumberWithDots(event.target.value))} placeholder={amountPlaceholder(15_000_000)}
+              <AmountInput {...aria} name="total_amount" value={total}
+                onValue={setTotal} placeholder={amountPlaceholder(15_000_000)}
                 className="field-control tabular-nums" />
             )}
           </Field>
-          <Field id="obligation-remaining" label={t("debtForm.remaining")} hint={t("debtForm.remainingHint")} error={exceeds ? t("debtForm.remainingOverTotal") : undefined}>
+          <Field id="obligation-remaining" label={t("debtForm.remaining")} hint={t("debtForm.remainingHint")} error={exceeds ? t("debtForm.remainingOverTotal") : problem.of("remaining")}>
             {(aria) => (
-              <input {...aria} ref={refs.remaining} name="remaining_amount" type="text" inputMode="numeric" value={remaining}
-                onChange={(event) => setRemaining(formatNumberWithDots(event.target.value))} className="field-control tabular-nums" />
+              <AmountInput {...aria} name="remaining_amount" value={remaining}
+                onValue={setRemaining} className="field-control tabular-nums" />
             )}
           </Field>
           {totalValue > 0 && !exceeds && (
@@ -222,13 +218,13 @@ export function DebtDialog({
           )}
           <Field id="obligation-minimum-payment" label={t("debtForm.minimum")}>
             {(aria) => (
-              <input {...aria} name="minimum_payment" type="text" inputMode="numeric" value={minimum}
-                onChange={(event) => setMinimum(formatNumberWithDots(event.target.value))} placeholder={amountPlaceholder(1_000_000)}
+              <AmountInput {...aria} name="minimum_payment" value={minimum}
+                onValue={setMinimum} placeholder={amountPlaceholder(1_000_000)}
                 className="field-control tabular-nums" />
             )}
           </Field>
-          <Field id="obligation-due-date" label={t("debtForm.due")}>
-            {(aria) => <input {...aria} ref={refs.due} name="due_date" type="date" value={due} onChange={(event) => setDue(event.target.value)} className="field-control" />}
+          <Field id="obligation-due-date" label={t("debtForm.due")} error={problem.of("due")}>
+            {(aria) => <input {...aria} name="due_date" type="date" value={due} onChange={(event) => setDue(event.target.value)} className="field-control" />}
           </Field>
           <Field id="obligation-notes" label={t("debtForm.notes")} className="full-row">
             {(aria) => <textarea {...aria} name="notes" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} className="field-control tg-notes" />}

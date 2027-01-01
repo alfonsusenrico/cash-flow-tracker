@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { useAppCtx } from "@/components/layout/AppLayout";
 import { bucketName, maskedTag, useAccountOptionLabels } from "@/components/transactions/rows";
 import { AccountSelectOptions } from "@/components/ui/AccountSelectOptions";
@@ -11,6 +12,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useMoney } from "@/components/workspace/money";
 import { useToast } from "@/components/workspace/overlays";
 import { RadioSegments } from "@/components/workspace/primitives";
+import { useSaveDone } from "@/components/workspace/saveDone";
 import { api, ApiError, createMovement, uploadTransactionReceipt, type CreateMovementPayload } from "@/lib/api";
 import { liquidBalanceState } from "@/lib/accountBalance";
 import { defaultMovementTargetId, listCreditAccountChoices, listLiquidAccountChoices } from "@/lib/accountOptions";
@@ -78,7 +80,7 @@ const FIELD_ID: Record<FieldKey, string> = {
 };
 const SPLIT_ERROR = { positive: "errors.positive", total: "errors.total" } as const;
 /** Fields inside "Detail tambahan", which opens itself when one of them holds an error (D7). */
-const DETAIL_FIELDS = new Set<FieldKey>(["time", "name", "note", "tags", "goal", "debt"]);
+const DETAIL_FIELDS = new Set<FieldKey>(["time", "note", "tags", "goal", "debt"]);
 
 function accountId(account: { id?: unknown; account_id?: unknown }): string {
   return String(account.id ?? account.account_id ?? "");
@@ -352,6 +354,7 @@ export function ManualView({
   };
 
   const intent = useSubmissionIntent();
+  const saved = useSaveDone(onSaved);
   const mutation = useMutation({
     mutationFn: async (submission: Submission) => {
       if (submission.kind === "movement") {
@@ -435,7 +438,7 @@ export function ManualView({
       closeTimerRef.current = setTimeout(() => {
         closeTimerRef.current = null;
         setIsSuccess(false);
-        onSaved();
+        saved();
       }, 450);
     },
     onError: (failure: Error) => {
@@ -524,8 +527,8 @@ export function ManualView({
   else if (savedTransactionId && receipt) label = t("manual.retryUpload");
   const disabled = parsedAmount <= 0 || hasBalanceError || isSuccess || mutation.isPending;
   useEffect(() => {
-    if (active) onFooter({ label, disabled });
-  }, [active, disabled, label, onFooter]);
+    if (active) onFooter({ label, disabled, saving: mutation.isPending });
+  }, [active, disabled, label, mutation.isPending, onFooter]);
 
   // The bill line in the dialog's meta (D12), rebuilt only when one of its parts changes.
   const billAccount = targetAccount ? String(targetAccount.name ?? "") : null;
@@ -566,22 +569,16 @@ export function ManualView({
   const amountField = (
     <div className="field">
       <label htmlFor={FIELD_ID.amount}>{hasSelectedDebt ? t("fields.amountTotal") : t("fields.amount")}</label>
-      <input
+      <AmountInput
         id={FIELD_ID.amount}
         name="amount"
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
+        allowSum
         placeholder="0"
         value={amountStr}
         readOnly={hasSelectedDebt}
         aria-invalid={errorOf("amount") || hasBalanceError ? true : undefined}
         aria-describedby={described("amount", showsAmountHint && "capture-amount-hint", showsBalanceLine && "capture-amount-balance")}
-        onChange={(event) => {
-          clearError("amount");
-          const value = event.target.value;
-          setAmountStr(isExpression(value) ? value : formatNumberWithDots(value));
-        }}
+        onValue={(text) => { setAmountStr(text); clearError("amount"); }}
         className="field-control input-money"
       />
       {errorLine("amount")}
@@ -769,6 +766,8 @@ export function ManualView({
         />
       )}
 
+      {nameField}
+
       {type === "expense" && (
         <>
           {creditAccount && (
@@ -868,7 +867,6 @@ export function ManualView({
                   </div>
                 </fieldset>
               )}
-              {nameField}
               {noteField}
               {tagField}
               {receiptField}
@@ -902,7 +900,6 @@ export function ManualView({
             </div>
           )}
           {timeField("time")}
-          {nameField}
           {noteField}
           {tagField}
           {receiptField}
@@ -914,15 +911,14 @@ export function ManualView({
           {targetIsCredit && (
             <div className="field">
               <label htmlFor={FIELD_ID.fee}>{t("fields.fee")}</label>
-              <input id={FIELD_ID.fee} name="fee" type="text" inputMode="numeric" autoComplete="off" placeholder="0" value={feeStr}
+              <AmountInput id={FIELD_ID.fee} name="fee" placeholder="0" value={feeStr}
                 aria-invalid={errorOf("fee") ? true : undefined} aria-describedby={described("fee", "capture-fee-hint")}
-                onChange={(event) => { setFeeStr(formatNumberWithDots(event.target.value)); clearError("fee"); }} className="field-control tabular-nums" />
+                onValue={(text) => { setFeeStr(text); clearError("fee"); }} className="field-control tabular-nums" />
               {errorLine("fee")}
               <p id="capture-fee-hint" className="hint">{t("hints.fee")}</p>
             </div>
           )}
           {timeField("transferTime")}
-          {nameField}
         </>
       )}
 

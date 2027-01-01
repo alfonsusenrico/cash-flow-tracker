@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "./AmountInput";
 import { MaskedMoney } from "@/components/workspace/money";
 import { formatNumberWithDots, stripGrouping } from "@/lib/utils";
 
@@ -88,9 +89,8 @@ export function DebtAllocationEditor({
   };
 
   const updateAmount = (index: number, amount: string) => {
-    const formatted = formatNumberWithDots(amount.replace(/[^0-9]/g, ""));
     onChange(rows.map((row, rowIndex) => rowIndex === index
-      ? { ...row, amount: formatted }
+      ? { ...row, amount }
       : row));
   };
 
@@ -131,7 +131,7 @@ export function DebtAllocationEditor({
             {row.obligation_id && (editingAmounts ? (
               <div className="min-w-0">
                 <label htmlFor={`${selectId}-amount`} className="mb-1 block text-xs text-[var(--muted)]">{t("paidFor", { n: String(index + 1) })}</label>
-                <input id={`${selectId}-amount`} name={`${idPrefix}-payment-${index}`} type="text" inputMode="numeric" autoComplete="off" value={row.amount} onChange={(event) => updateAmount(index, event.target.value)} className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-3 text-sm tabular-nums text-[var(--text)]" />
+                <AmountInput id={`${selectId}-amount`} name={`${idPrefix}-payment-${index}`} value={row.amount} onValue={(text) => updateAmount(index, text)} className="min-h-11 w-full rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-3 text-sm tabular-nums text-[var(--text)]" />
               </div>
             ) : (
               <p className="text-sm tabular-nums text-[var(--text)]">{t.rich("paid", { amount: () => <MaskedMoney text={currency(Number(stripGrouping(row.amount)) || 0)} /> })}</p>

@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { Icon } from "@/components/ui/Icon";
 import { Field } from "@/components/workspace/Field";
 import { ShellDialog } from "@/components/workspace/ShellDialog";
@@ -55,7 +56,7 @@ export function ItemDialog({ line, members, onSave, onClose }: {
             {(aria) => <input {...aria} className="field-control" inputMode="decimal" autoComplete="off" value={quantity} onChange={(event) => setQuantity(formatDecimalInput(event.target.value))} />}
           </Field>
           <Field id={`${id}-amount`} label={t("itemForm.amount")}>
-            {(aria) => <input {...aria} className="field-control" inputMode="numeric" autoComplete="off" value={amount} onChange={(event) => setAmount(formatNumberWithDots(event.target.value))} />}
+            {(aria) => <AmountInput {...aria} className="field-control" value={amount} onValue={setAmount} />}
           </Field>
         </div>
         {members.length > 1 && (
