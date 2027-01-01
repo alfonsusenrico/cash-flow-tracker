@@ -24,14 +24,20 @@ export function activeRegionSetting(): Region {
   return activeRegion;
 }
 
-function hasErrorMessage(code: string): boolean {
-  const errors = activeMessages?.errors;
-  return Boolean(errors && typeof errors === "object" && typeof (errors as Record<string, unknown>)[code] === "string");
+function catalogueText(namespace: "errors" | "common", key: string, params: Record<string, string | number>): string | null {
+  const texts = activeMessages?.[namespace];
+  const known = typeof texts === "object" && typeof (texts as Record<string, unknown>)[key] === "string";
+  if (!activeLanguage || !activeMessages || !known) return null;
+  const translate = createTranslator({ locale: activeLanguage, messages: activeMessages, namespace });
+  return (translate as unknown as (key: string, values: Record<string, string | number>) => string)(key, params);
 }
 
 /** The catalogue's message for an error code, or null when no catalogue is loaded or the code is unknown. */
 export function errorMessage(code: string, params: Record<string, string | number> = {}): string | null {
-  if (!activeLanguage || !activeMessages || !hasErrorMessage(code)) return null;
-  const translate = createTranslator({ locale: activeLanguage, messages: activeMessages, namespace: "errors" });
-  return (translate as unknown as (key: string, values: Record<string, string | number>) => string)(code, params);
+  return catalogueText("errors", code, params);
+}
+
+/** For a request that never reached the server. `errors` holds only the codes the server sends. */
+export function connectionMessage(): string | null {
+  return catalogueText("common", "notConnected", {});
 }

@@ -10,7 +10,7 @@ Tested on 2027-01-01 on branch `fix/safer-forms`, based on `a701e796`. The brows
 | `npm run build` | passed |
 | `openspec validate keep-form-input-safe --strict` | valid |
 | `openspec validate --all` after archiving | 90 passed. With `--strict`, two requirements, "Plans Dialog" and "Goal and Debt Dialogs", exceed 500 characters: follow-up |
-| Backend tests | not run: no backend file changed |
+| Backend tests, PostgreSQL 16 with V1 to V64 | 2,935 passed. They also compare the web texts for error codes with the server's |
 
 ## Browser, Chromium at 390 and 1440 px
 | Case | Result |

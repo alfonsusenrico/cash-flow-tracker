@@ -60,6 +60,7 @@
     "close": "Tutup",
     "savedAfterClosing": "Catatan yang tadi ditutup sudah tersimpan.",
     "amountUnclear": "Nominal belum jelas. Tulis misalnya {whole} atau {short}.",
+    "notConnected": "Tidak tersambung. Coba lagi setelah koneksi kembali.",
     "leaveForm": {
       "question": "Buang isian ini?",
       "keep": "Lanjut isi",
@@ -1722,7 +1723,6 @@
     "invalid_language": "Bahasa ini tidak didukung.",
     "invalid_region": "Wilayah ini tidak didukung.",
     "form_invalid": "Isian belum valid. Periksa lalu coba lagi.",
-    "connection_failed": "Tidak tersambung. Coba lagi setelah koneksi kembali.",
     "amount_product_required": "Top up nominal memerlukan produk reksadana tanpa pencatatan unit.",
     "amount_product_trade_not_supported": "Produk ini dicatat berdasarkan nominal. Gunakan Top up atau Perbarui nilai.",
     "amount_valuation_required": "Gunakan Perbarui nilai untuk memperbarui modal atau nilai produk ini.",

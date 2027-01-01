@@ -9,7 +9,6 @@ describe("a request without a connection", () => {
     await expect(api.post("/transactions", {})).rejects.toMatchObject({
       status: 0,
       message: "Tidak tersambung. Coba lagi setelah koneksi kembali.",
-      detail: { code: "connection_failed" },
     });
   });
 

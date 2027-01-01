@@ -5,7 +5,7 @@
  */
 
 import { createFormat } from "@/lib/format";
-import { activeRegionSetting, errorMessage } from "@/lib/i18n/runtime";
+import { activeRegionSetting, connectionMessage, errorMessage } from "@/lib/i18n/runtime";
 
 const BASE = "/api";
 
@@ -78,8 +78,8 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(url, init);
   } catch (failure) {
-    const message = failure instanceof TypeError ? errorMessage("connection_failed") : null;
-    throw message ? new ApiError(0, { code: "connection_failed", message }) : failure;
+    const message = failure instanceof TypeError ? connectionMessage() : null;
+    throw message ? new ApiError(0, message) : failure;
   }
 }
 

@@ -60,6 +60,7 @@
     "close": "Close",
     "savedAfterClosing": "The entry closed earlier was saved.",
     "amountUnclear": "This amount is not clear. Write {whole} or {short}, for example.",
+    "notConnected": "No connection. Try again once it is back.",
     "leaveForm": {
       "question": "Discard this entry?",
       "keep": "Keep editing",
@@ -1722,7 +1723,6 @@
     "invalid_language": "This language is not supported.",
     "invalid_region": "This region is not supported.",
     "form_invalid": "Some fields are not valid. Check them and try again.",
-    "connection_failed": "No connection. Try again once it is back.",
     "amount_product_required": "An amount top-up needs a mutual fund product that does not track units.",
     "amount_product_trade_not_supported": "This product is tracked by amount. Use Top up or Update value.",
     "amount_valuation_required": "Use Update value to change this product’s invested amount or value.",
