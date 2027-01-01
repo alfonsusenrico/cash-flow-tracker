@@ -1,8 +1,8 @@
 export type SettingsSectionSlug =
-  | "perangkat" | "kebiasaan" | "tampilan" | "profil" | "gaji" | "anggaran" | "tag" | "pemetaan" | "pengirim" | "sesi-uji";
+  | "perangkat" | "kebiasaan" | "tampilan" | "profil" | "gaji" | "anggaran" | "tag" | "pemetaan" | "pengirim" | "sesi-uji" | "kategori";
 
-/** The rail's groups (apply-markas-pengaturan D2): PERANGKAT, TAMPILAN and AKUN. */
-export type SettingsGroup = "devices" | "appearance" | "account";
+/** The rail's groups (simplify-menus D3): NOTIFIKASI, KEUANGAN and AKUN. */
+export type SettingsGroup = "notifications" | "finance" | "account";
 
 export interface SettingsSectionEntry {
   slug: SettingsSectionSlug;
@@ -12,20 +12,21 @@ export interface SettingsSectionEntry {
 
 export const SETTINGS_HOME = "/settings";
 
-// The section addresses and their order are unchanged since OD53 (redesign-money-and-settings D6); titles and
-// descriptions are `settings.sections.<slug>` in the catalogues.
+// The section addresses are unchanged since OD53 (redesign-money-and-settings D6); titles and descriptions are
+// `settings.sections.<slug>` in the catalogues.
 export const SETTINGS_SECTIONS: SettingsSectionEntry[] = [
-  { slug: "perangkat", href: "/settings/perangkat", group: "devices" },
-  { slug: "kebiasaan", href: "/settings/kebiasaan", group: "devices" },
-  { slug: "tampilan", href: "/settings/tampilan", group: "appearance" },
-  { slug: "profil", href: "/settings/profil", group: "account" },
-  { slug: "gaji", href: "/settings/gaji", group: "account" },
-  { slug: "anggaran", href: "/settings/anggaran", group: "account" },
+  { slug: "perangkat", href: "/settings/perangkat", group: "notifications" },
+  { slug: "pemetaan", href: "/settings/pemetaan", group: "notifications" },
+  { slug: "pengirim", href: "/settings/pengirim", group: "notifications" },
+  { slug: "kebiasaan", href: "/settings/kebiasaan", group: "notifications" },
+  { slug: "sesi-uji", href: "/settings/sesi-uji", group: "notifications" },
+  { slug: "gaji", href: "/settings/gaji", group: "finance" },
+  { slug: "anggaran", href: "/settings/anggaran", group: "finance" },
+  { slug: "kategori", href: "/settings/kategori", group: "finance" },
   // Tags the owner groups rows with (transaction-tags D5).
-  { slug: "tag", href: "/settings/tag", group: "account" },
-  { slug: "pemetaan", href: "/settings/pemetaan", group: "account" },
-  { slug: "pengirim", href: "/settings/pengirim", group: "account" },
-  { slug: "sesi-uji", href: "/settings/sesi-uji", group: "account" },
+  { slug: "tag", href: "/settings/tag", group: "finance" },
+  { slug: "profil", href: "/settings/profil", group: "account" },
+  { slug: "tampilan", href: "/settings/tampilan", group: "account" },
 ];
 
 /** The section a settings path shows; `/settings` itself shows HP & perangkat. */

@@ -1,6 +1,10 @@
-import type { AnalysisTab, FlowView } from "./types";
+import { REPORT_HREF } from "@/components/workspace/navigation";
+import type { ReportPeriod } from "@/lib/monthlyReport";
+import type { AnalysisSection, AnalysisTab, FlowView, PeriodBasis } from "./types";
 
 export const ANALYSIS_TABS: AnalysisTab[] = ["ringkasan", "kalender", "aliran"];
+
+export const ANALYSIS_SECTIONS: AnalysisSection[] = [...ANALYSIS_TABS, "laporan"];
 
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -29,4 +33,18 @@ export function analysisHref(
   } else if (tab !== "aliran") params.delete("view");
   const query = params.toString();
   return query ? `/insights?${query}` : "/insights";
+}
+
+/**
+ * The report the Laporan tab opens (simplify-menus D2): the viewed period's own once it is finished, otherwise the
+ * latest finished one of that basis.
+ */
+export function reportHref(basis: PeriodBasis, viewed: Pick<ReportPeriod, "start_date" | "complete"> | null): string {
+  if (!viewed) return REPORT_HREF;
+  return viewed.complete ? `${REPORT_HREF}?basis=${basis}&start=${viewed.start_date}` : `${REPORT_HREF}?basis=${basis}`;
+}
+
+/** Where "Perlu dipilih" leads from every page: the period's report with its classification window open. */
+export function classifyHref(basis: PeriodBasis, startDate: string): string {
+  return `${REPORT_HREF}?lengkapi=1&basis=${basis}&start=${startDate}`;
 }

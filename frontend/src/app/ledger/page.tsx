@@ -481,18 +481,11 @@ function LedgerPageContent() {
         moreLabel={t("transactions.page.more")}
         more={[
           {
-            key: "bulk",
-            label: selectionMode === "bulk" ? t("transactions.page.bulkStop") : t("transactions.page.bulkStart"),
-            icon: "check",
-            onSelect: () => (selectionMode === "bulk" ? stopSelection() : startBulkSelection()),
-          },
-          {
             key: "merge",
             label: selectionMode === "merge" ? t("transactions.page.mergeStop") : t("transactions.page.mergeStart"),
             icon: "swap",
             onSelect: () => (selectionMode === "merge" ? stopSelection() : startSelection(null)),
           },
-          { key: "filter", label: t("transactions.page.filter"), icon: "sliders", onSelect: () => setFilterOpen(true) },
         ]}
       >
         {filters.period !== "all" && (

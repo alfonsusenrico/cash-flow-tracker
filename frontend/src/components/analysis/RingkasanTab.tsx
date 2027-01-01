@@ -12,8 +12,7 @@ import { api } from "@/lib/api";
 import { reportPeriodFilters, ledgerHref } from "@/lib/ledgerFilters";
 import { type ReportComparison, type ReportComparisonResponse, comparisonQuery } from "@/lib/monthlyReport";
 import { queryKeys } from "@/lib/queryKeys";
-import type { ReportReadiness } from "@/lib/reportReady";
-import { BillsPanel, ReportLink } from "./BillsPanel";
+import { BillsPanel } from "./BillsPanel";
 import { CategorySpending } from "./CategorySpending";
 import { ComparisonRows, inSentence } from "./ComparisonRows";
 import { DailySpendingChart } from "./DailySpendingChart";
@@ -30,7 +29,7 @@ function signedLine(amount: number, money: Money): string {
 /**
  * Ringkasan (apply-markas-analisis D4 to D10): Pengeluaran as the one hero figure with one line and one "Rincian",
  * the whole-period comparison rows, Kakeibo per pillar, daily spending and spending by category, beside the panel
- * with bills and the monthly report. Every money figure comes from the server. A daily bar opens its day in Kalender
+ * with bills. Every money figure comes from the server. A daily bar opens its day in Kalender
  * through `onOpenDay` (improve-daily-spending-detail D1).
  */
 export function RingkasanTab({
@@ -57,7 +56,6 @@ export function RingkasanTab({
     enabled: Boolean(viewed),
     retry: false,
   });
-  const latest = useQuery<ReportReadiness>({ queryKey: queryKeys.reports.latest, queryFn: () => api.get("/reports/monthly/latest"), staleTime: 60 * 60 * 1000 });
   const windowLabel = analytics.data?.timeframe_label ?? null;
   useEffect(() => {
     if (windowLabel) onWindowLabel(windowLabel);
@@ -67,12 +65,10 @@ export function RingkasanTab({
   const comparison = comparisonResult.data && !comparisonResult.data.empty ? comparisonResult.data.comparison : null;
   const comparisonLoading = periods.isPending || (Boolean(viewed) && comparisonResult.isPending);
   const comparisonFailed = periods.isError || comparisonResult.isError;
-  const report = latest.data?.ready && latest.data.period && latest.data.url ? { label: latest.data.period.label, url: latest.data.url } : null;
 
   const panel = (
     <Panel label={t("page.context")}>
       <BillsPanel money={money} />
-      {report && <ReportLink label={report.label} url={report.url} />}
     </Panel>
   );
 

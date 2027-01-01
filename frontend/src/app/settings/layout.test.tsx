@@ -24,8 +24,8 @@ function renderAt(pathname: string) {
 }
 
 const TITLES = [
-  "HP & perangkat", "Kebiasaan", "Tampilan", "Profil", "Gaji & siklus", "Mata uang & anggaran", "Tag", "Pemetaan notifikasi",
-  "Nama pengirim", "Sesi uji",
+  "HP & perangkat", "Pemetaan notifikasi", "Nama pengirim", "Kebiasaan", "Sesi uji", "Gaji & siklus", "Mata uang & anggaran",
+  "Kategori", "Tag", "Profil", "Tampilan",
 ];
 
 /** Spec "Sectioned Settings Page" and "Sign Out in Pengaturan" (apply-markas-pengaturan D2, D3, D5, D20). */
@@ -35,14 +35,14 @@ describe("Pengaturan rail", () => {
     vi.clearAllMocks();
   });
 
-  it("lists the ten sections in three labelled groups and marks HP & perangkat current at /settings", async () => {
+  it("lists the eleven sections in three labelled groups and marks HP & perangkat current at /settings", async () => {
     const { container } = renderAt("/settings");
     const rail = screen.getByRole("navigation", { name: "Bagian pengaturan" });
     expect(within(rail).getAllByRole("link").map((link) => link.textContent)).toEqual(TITLES);
     expect(within(rail).getByRole("link", { name: "HP & perangkat" })).toHaveAttribute("aria-current", "page");
-    expect(within(within(rail).getByRole("list", { name: "Perangkat" })).getAllByRole("link")).toHaveLength(2);
-    expect(within(within(rail).getByRole("list", { name: "Tampilan" })).getAllByRole("link")).toHaveLength(1);
-    expect(within(within(rail).getByRole("list", { name: "Akun" })).getAllByRole("link")).toHaveLength(7);
+    expect(within(within(rail).getByRole("list", { name: "Notifikasi" })).getAllByRole("link")).toHaveLength(5);
+    expect(within(within(rail).getByRole("list", { name: "Keuangan" })).getAllByRole("link")).toHaveLength(4);
+    expect(within(within(rail).getByRole("list", { name: "Akun" })).getAllByRole("link")).toHaveLength(2);
     expect(screen.queryByRole("link", { name: "Semua pengaturan" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
     expect(container.querySelector(".set")).not.toBeNull();
@@ -50,7 +50,7 @@ describe("Pengaturan rail", () => {
   });
 
   it("keeps every section address and marks only the open one current", () => {
-    for (const slug of ["perangkat", "kebiasaan", "tampilan", "profil", "gaji", "anggaran", "tag", "pemetaan", "pengirim", "sesi-uji"]) {
+    for (const slug of ["perangkat", "kebiasaan", "tampilan", "profil", "gaji", "anggaran", "tag", "pemetaan", "pengirim", "sesi-uji", "kategori"]) {
       const view = renderAt(`/settings/${slug}`);
       const rail = screen.getByRole("navigation", { name: "Bagian pengaturan" });
       expect(within(rail).getByRole("link", { current: "page" })).toHaveAttribute("href", `/settings/${slug}`);
@@ -82,8 +82,8 @@ describe("Pengaturan rail", () => {
     renderWithIntl(<SettingsLayout>{probe}</SettingsLayout>, { language: "en" });
     const rail = screen.getByRole("navigation", { name: "Settings sections" });
     expect(within(rail).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Phone & devices", "Habits", "Appearance", "Profile", "Salary & cycle", "Currency & budget", "Tags", "Notification mapping",
-      "Sender names", "Test session",
+      "Phone & devices", "Notification mapping", "Sender names", "Habits", "Test session", "Salary & cycle", "Currency & budget",
+      "Categories", "Tags", "Profile", "Appearance",
     ]);
     expect(within(rail).getByRole("list", { name: "Account" })).toBeInTheDocument();
     expect(within(rail).getByRole("button", { name: "Sign out" })).toBeInTheDocument();

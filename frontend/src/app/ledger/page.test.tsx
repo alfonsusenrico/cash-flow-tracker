@@ -589,7 +589,8 @@ describe("Merge into a transfer", () => {
     const { user } = renderPage();
     await findRow(/Transfer keluar/);
     await user.click(screen.getByRole("button", { name: "Tindakan lain" }));
-    expect(screen.queryByRole("menuitem", { name: "Rutin" })).not.toBeInTheDocument();
+    // Pilih and Filter are buttons on the toolbar, so the menu holds what has no other place (simplify-menus).
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Gabungkan dua transaksi"]);
     await user.click(screen.getByRole("menuitem", { name: "Gabungkan dua transaksi" }));
     const bar = screen.getByRole("region", { name: "Gabungkan dua transaksi" });
     expect(bar).toHaveTextContent("0 dari 2 dipilih");

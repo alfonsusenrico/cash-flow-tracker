@@ -725,16 +725,16 @@ describe("Beranda context panel", () => {
     expect(within(panel()).getByRole("heading", { name: "Kakeibo siklus ini" })).toBeInTheDocument();
     expect(within(panel()).getByRole("link", { name: "Analisis" })).toHaveAttribute("href", "/insights");
     expect(within(panel()).getByRole("link", { name: "Belum diklasifikasi" })).toHaveAttribute("href", "/ledger?period=cycle&kakeibo=unclassified");
-    expect(panel()).not.toHaveTextContent(/Tabungan|Pengeluaran|Perlu dipilih di Tinjau/);
+    expect(panel()).not.toHaveTextContent(/Tabungan|Pengeluaran|Perlu dipilih/);
   });
 
-  it("asks to choose a pillar in Tinjau when unclassified spending exists", async () => {
+  it("opens the classification of the period when unclassified spending exists", async () => {
     const base = previewSummary();
     summary = { ...base, spending: { ...base.spending, lines: base.spending.lines.map((line) => (line.key === "unclassified" ? { ...line, amount: 40_000 } : line)) } };
     await beranda();
     const row = [...panel().querySelectorAll(".kk-row")][4] as HTMLElement;
-    expect(row).toHaveTextContent("Belum diklasifikasiRp 40.000Perlu dipilih di Tinjau");
-    expect(within(row).getByRole("link", { name: "Perlu dipilih di Tinjau" })).toHaveAttribute("href", "/review");
+    expect(row).toHaveTextContent("Belum diklasifikasiRp 40.000Perlu dipilih");
+    expect(within(row).getByRole("link", { name: "Perlu dipilih" })).toHaveAttribute("href", `/laporan?lengkapi=1&basis=${summary.period.basis}&start=${summary.period.start_date}`);
     expect(within(row).getByRole("link", { name: "Belum diklasifikasi" })).toHaveAttribute("href", "/ledger?period=cycle&kakeibo=unclassified");
   });
 });

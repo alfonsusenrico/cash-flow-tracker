@@ -8,6 +8,7 @@ import { MaskedMoney } from "@/components/workspace/money";
 import { useFormat } from "@/lib/format";
 import { type ReportComparison, type SpendingBucket, refHref } from "@/lib/monthlyReport";
 import { cn } from "@/lib/utils";
+import { classifyHref } from "./url";
 
 type Money = (amount: number) => string;
 
@@ -44,7 +45,6 @@ export function KakeiboRows({ comparison, money }: { comparison: ReportCompariso
     return pillar.amount > 0 || other > 0;
   });
   const aside = mode === "running" ? t("asideRunning") : mode === "complete" ? t("asideComplete") : t("asideBasic");
-  const classifyHref = `/laporan?lengkapi=1&basis=${comparison.basis}&start=${comparison.period.start_date}`;
 
   return (
     <section aria-labelledby="an-kakeibo">
@@ -66,7 +66,7 @@ export function KakeiboRows({ comparison, money }: { comparison: ReportCompariso
                 <span className="t-body kk-name">
                   <PillarDot pillar={pillar.pillar} />
                   <span>{name}</span>
-                  {pillar.amount > 0 && <Link href={classifyHref} className="btn-link kk-fix">{t("needsPillar")}</Link>}
+                  {pillar.amount > 0 && <Link href={classifyHref(comparison.basis, comparison.period.start_date)} className="btn-link kk-fix">{t("needsPillar")}</Link>}
                 </span>
                 <Link href={refHref(pillar.ref)} className="cmp-num kk-amount-link">
                   <MaskedMoney text={money(pillar.amount)} className="t-amt" />

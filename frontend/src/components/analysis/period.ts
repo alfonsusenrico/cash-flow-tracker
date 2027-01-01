@@ -2,12 +2,23 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
+import { useAppCtx } from "@/components/layout/AppLayout";
 import { api } from "@/lib/api";
 import { useFormat } from "@/lib/format";
 import { todayLocal } from "@/lib/ledgerDays";
 import { cycleLabelEnd, type ReportPeriod, type ReportPeriodList } from "@/lib/monthlyReport";
 import { queryKeys } from "@/lib/queryKeys";
 import type { PeriodBasis } from "./types";
+
+/**
+ * The period every view of Analisis shares. Rolling windows are not an Analisis period: the shared value is left alone
+ * and the cycle is shown.
+ */
+export function useSharedPeriod(): { basis: PeriodBasis; offset: number; rolling: boolean } {
+  const { timeframe, cycleOffset } = useAppCtx();
+  if (timeframe === "cycle" || timeframe === "month") return { basis: timeframe, offset: cycleOffset, rolling: false };
+  return { basis: "cycle", offset: 0, rolling: true };
+}
 
 /**
  * The report periods of the basis, newest first, and the one the stepper offset points at: offset 0 is the running

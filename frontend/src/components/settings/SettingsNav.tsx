@@ -6,9 +6,9 @@ import { Rail, RailItem, RailLabel, RailRule } from "@/components/workspace/rail
 import { useWorkspace } from "@/components/workspace/context";
 import { groupedSections, type SettingsGroup, type SettingsSectionSlug } from "@/components/settings/sections";
 
-const GROUP_KEY: Record<SettingsGroup, "groupDevices" | "groupAppearance" | "groupAccount"> = {
-  devices: "groupDevices",
-  appearance: "groupAppearance",
+const GROUP_KEY: Record<SettingsGroup, "groupNotifications" | "groupFinance" | "groupAccount"> = {
+  notifications: "groupNotifications",
+  finance: "groupFinance",
   account: "groupAccount",
 };
 
