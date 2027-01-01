@@ -143,7 +143,7 @@ Grafik SHALL show one ring of the four asset uses, labelled in the centre with t
 - **THEN** each tile and group SHALL show 44 px move buttons, and the first item's "earlier" button SHALL be disabled
 
 ### Requirement: Account Detail Dialog
-A tile SHALL open a centered 560 px dialog, a bottom sheet on phones, with the account's figure, a label and value list, its pockets or products, "Juga dilaporkan" and the last four transactions. Its footer SHALL show one primary action, one secondary action and the other supported actions under "Lainnya". It SHALL be openable from other pages and SHALL return focus to its opener.
+A tile SHALL open a centered 560 px dialog, a bottom sheet on phones, with the account's figure, a label and value list, its pockets or products, "Juga dilaporkan" and the last four transactions with "Lihat di Transaksi", which opens Transaksi filtered by the account. Its footer SHALL show one primary action, one secondary action and the other supported actions under "Lainnya". It SHALL be openable from other pages and SHALL return focus to its opener.
 
 #### Scenario: Product actions
 - **WHEN** the owner opens a unit-tracked stock

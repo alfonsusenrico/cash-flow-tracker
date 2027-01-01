@@ -1,16 +1,16 @@
 # Verification
 
-Tested on 2027-01-01 on the working tree of `feat/find-transactions`, based on `main` at `cf552385`. All data is synthetic.
+Tested on 2027-01-01 on branch `feat/find-transactions`, based on `main` at `a701e796`. The browser checks ran before the rebase, which changed no file of this change. All data is synthetic.
 
 | Check | Result |
 | --- | --- |
-| Backend tests, PostgreSQL 16 with V1–V63 by Flyway, four parts on separate databases | 2,928 passed, 4 failed |
+| Backend tests, PostgreSQL 16 with V1–V64 by Flyway, four parts on separate databases | 2,942 passed |
 | `tests/test_ledger_search.py` | passed |
 | Web tests | 1,292 passed |
 | Type-check, lint, production build | passed |
 | `openspec validate --all` | 91 passed |
 
-The four failures also occur on an unchanged `main` on the first day of a month: one in `test_analysis_calendar_flow.py` and three in `test_monthly_comparison.py`. A fifth test failed once because the parts were first ordered by file size, which left the shared test client signed in. In the normal file order it passes.
+Since `name-hand-made-moves`, a move without a typed name carries its destination in its name, so searching the destination matches the sending side too. It stays one row, and `test_ledger_search.py` covers it.
 
 ## In the browser (Chromium, Indonesian)
 

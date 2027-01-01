@@ -1,6 +1,6 @@
 # Find transactions
 
-Approved by the owner on 2027-01-01 as step 2 of the web improvement plan.
+Approved by the owner on 2027-01-01 as step 2 of the web improvement plan. Accepted by the owner on 2027-01-01.
 
 ## Why
 The owner looked for the transactions paid with credit (paylater) and found no menu or filter for them. The type exists, but at 390 px "Kredit" starts at 692 px of a strip that ends at 374 px, nothing shows that the strip scrolls, and "Filter" has no type field. Searching an account name such as "GoPay" finds only rows that mention it, and lists most moves twice. The ⌘K palette lists every pocket twice and keeps old results while typing.

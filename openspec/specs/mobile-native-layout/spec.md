@@ -53,7 +53,7 @@ The application SHALL render the capture dialog, both its sentence and manual vi
 - **THEN** the same atomic movement contract is used, with no transaction-only values included
 
 ### Requirement: Mobile Date-Grouped Transaction Ledger
-Below 768 px the `/ledger` screen SHALL show, in order: the hero "Pengeluaran", "Masuk" and "Bersih" side by side, a horizontally scrolling type control with counts, the search field with "Filter", and two-line rows in sticky day groups. A row SHALL open the transaction dialog as a bottom sheet. From 768 px up the phone layout SHALL NOT be shown.
+Below 768 px the `/ledger` screen SHALL show, in order: the hero "Pengeluaran", "Masuk" and "Bersih" side by side, a horizontally scrolling type control without visible counts that shows "Kredit / Paylater" without scrolling at 390 px and keeps the chosen type in view, the search field with "Filter", and two-line rows in sticky day groups. A row SHALL open the transaction dialog as a bottom sheet. From 768 px up the phone layout SHALL NOT be shown.
 
 #### Scenario: Required behavior and constraints
 - **WHEN** an owner views or interacts with the ledger on a mobile screen
