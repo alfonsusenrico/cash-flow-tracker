@@ -575,7 +575,6 @@
     "movement": "Transfer",
     "movement_in": "Transfer in",
     "movement_out": "Transfer out",
-    "movement_default": "Transfer",
     "transfer_fee": "Transfer fee",
     "credit_fee": "Credit fee",
     "sender": "Transfer in",

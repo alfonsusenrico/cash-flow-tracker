@@ -87,7 +87,6 @@ INLINE: dict[str, tuple[str, dict]] = {
     'notes.linked': ('notes.movement', {}),
     'notes.paired': ('notes.movement', {}),
     'notes.transfer_fee': ('notes.transfer_fee', {}),
-    'notes.movement_default': ('notes.movement_default', {}),
     'notes.sender_named': ('notes.sender_named', {'name': 'Rani'}),
     'notes.sender': ('notes.sender', {}),
     'notes.recurring': ('notes.recurring', {'plan': 'Listrik'}),

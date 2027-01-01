@@ -571,7 +571,6 @@
     "movement": "Pindah saldo",
     "movement_in": "Pindah saldo masuk",
     "movement_out": "Pindah saldo keluar",
-    "movement_default": "Internal Movement",
     "transfer_fee": "Biaya transfer",
     "credit_fee": "Biaya kredit",
     "sender": "Transfer masuk",
