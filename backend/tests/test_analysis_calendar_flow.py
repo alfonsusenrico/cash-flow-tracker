@@ -203,7 +203,7 @@ def test_current_month_lists_future_days_and_upcoming_plans(owner):
     owner.expense(25_000, "makan")
     soon = today() + timedelta(days=3)
     owner.plan("internet", "Internet Rumah", 350_000, soon)
-    past_rule = owner.plan("listrik", "Listrik Contoh", 200_000, first)
+    first_day_rule = owner.plan("listrik", "Listrik Contoh", 200_000, first)
     data = calendar(owner, offset=0)
     end = shift_months(first, 1) - timedelta(days=1)
     assert len(data["days"]) == (end - first).days + 1 and data["window"]["is_current"]
@@ -211,9 +211,13 @@ def test_current_month_lists_future_days_and_upcoming_plans(owner):
         if day["date"] > today().isoformat():
             assert day["spend"] == 0 and day["waiting_count"] == 0
     if soon <= end:
-        assert [line["label"] for line in data["upcoming"]] == ["Internet Rumah"]
-        assert data["upcoming"][0]["status"] == "due" and data["upcoming_total"] == 350_000
-    statuses = {plan["status"] for day in data["days"] for plan in day["plans"] if plan["rule_id"] == past_rule}
+        # Upcoming starts today, so on the 1st the bill of the first day is still one of them.
+        expected = [("Listrik Contoh", 200_000)] if first == today() else []
+        expected.append(("Internet Rumah", 350_000))
+        assert [(line["label"], line["amount"]) for line in data["upcoming"]] == expected
+        assert {line["status"] for line in data["upcoming"]} == {"due"}
+        assert data["upcoming_total"] == sum(amount for _, amount in expected)
+    statuses = {plan["status"] for day in data["days"] for plan in day["plans"] if plan["rule_id"] == first_day_rule}
     assert statuses == ({"overdue"} if first < today() else {"due"})
 
 
