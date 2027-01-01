@@ -10,4 +10,4 @@ Expected Result: no new or old move is named "Internal Movement".
 
 ## 2. Verification and delivery
 - [x] 2.1 Run the full backend and frontend checks. Evidence: `verification.md`.
-- [ ] 2.2 After the owner accepts: archive, push and open the merge request.
+- [x] 2.2 After the owner accepts: archive, push and open the merge request. Evidence: accepted on 2027-01-01 ("accept the move names, push it").
