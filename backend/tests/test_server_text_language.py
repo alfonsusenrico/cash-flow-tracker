@@ -535,8 +535,8 @@ def test_language_switch_after_a_transfer_rewrites_nothing(browser):
         ).fetchall()
         with conn.cursor() as cur:
             indonesian_note = movement_name(cur, str(user_id), target)
-    assert {row["name"] for row in before} == {"Internal Movement"}
     assert indonesian_note == "Pindah saldo ke BCA Harian"
+    assert {row["name"] for row in before} == {indonesian_note}
 
     assert session.patch("/api/auth/settings", json={"language": "en"}).status_code == 200
     with db_conn() as conn:
@@ -553,8 +553,8 @@ def test_language_switch_after_a_transfer_rewrites_nothing(browser):
             english_note = movement_name(cur, str(user_id), target)
     kept = {row["id"]: row for row in before}
     assert all(row == kept[row["id"]] for row in rows if row["id"] in kept)
-    assert {row["name"] for row in rows if row["id"] not in kept} == {"Transfer"}
     assert english_note == "Transfer to BCA Harian"
+    assert {row["name"] for row in rows if row["id"] not in kept} == {english_note}
 
 
 def test_success_notices_follow_the_account(browser):

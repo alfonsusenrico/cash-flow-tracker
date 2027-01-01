@@ -17,7 +17,6 @@ PARSER_MODULE = "services/notification_parser.py"
 # Visible copy that happens to equal a seed name; none of it identifies a category.
 COPY_ALLOWED = {
     ("services/cycle_summary.py", "Investasi"): "label of the net-worth line for investment accounts",
-    ("routers/movements.py", "Internal Movement"): "default note of a movement created without notes",
 }
 
 

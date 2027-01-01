@@ -99,7 +99,7 @@ describe("transfer titles (owner feedback 2)", () => {
     for (const language of ["id", "en"]) {
       const file = path.resolve(__dirname, `../../../../backend/app/messages/${language}.json`);
       const notes = JSON.parse(readFileSync(file, "utf8")).notes as Record<string, string>;
-      for (const key of ["movement_default", "movement", "topup"]) expect(PLACEHOLDER_NOTES).toContain(notes[key]);
+      for (const key of ["movement", "topup"]) expect(PLACEHOLDER_NOTES).toContain(notes[key]);
     }
   });
 

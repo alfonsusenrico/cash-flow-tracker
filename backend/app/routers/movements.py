@@ -79,6 +79,11 @@ from app.services.movement_linkage import (
 )
 
 
+def _typed_name(payload: MovementCreate | MovementUpdate) -> str | None:
+    """The name the owner typed, or None. A movement's `notes` field is stored as its legs' name."""
+    return (payload.notes or "").strip() or None
+
+
 def recorded_movement(cur, user_id: str, payload: MovementCreate, fingerprint: str) -> dict[str, Any] | None:
     """The movement an earlier request with this key recorded, or None when the key is new."""
     out_key, in_key = leg_keys(payload.idempotency_key)
@@ -111,8 +116,6 @@ def create_movement(payload: MovementCreate, current_user: dict = Depends(get_cu
         raise api_error(400, ErrorCode.SAME_ACCOUNT)
 
     tx_date = payload.date or datetime.now(timezone.utc)
-    # A movement's `notes` field is stored as its legs' name.
-    leg_name = payload.notes.strip() if payload.notes else t(language_for_user(current_user), "notes.movement_default")
 
     fingerprint = request_fingerprint(payload) if payload.idempotency_key else None
 
@@ -183,7 +186,7 @@ def create_movement(payload: MovementCreate, current_user: dict = Depends(get_cu
                 source_id=source_id,
                 target_id=target_id,
                 amount=payload.amount,
-                name=leg_name,
+                name=_typed_name(payload) or movement_name(cur, user_id, target_id),
                 tx_date=tx_date,
                 expense_category_id=expense_cat_id,
                 income_category_id=income_cat_id,
@@ -393,11 +396,15 @@ def update_movement(
                     exclude_movement_id=str(movement_id),
                 )
             tx_date = payload.date or datetime.now(timezone.utc)
-            leg_name = payload.notes.strip() if payload.notes else t(language_for_user(current_user), "notes.movement_default")
+            inbound = next(row for row in movement_rows if row["movement_role"] == "inbound")
+            previous_generated = movement_name(cur, user_id, str(inbound["account_id"]))
+            chosen_name = _typed_name(payload) or previous_generated
+            # The form sends the current name back, so a generated one follows the money to its new destination.
+            leg_name = movement_name(cur, user_id, target_id) if chosen_name == previous_generated else chosen_name
             from app.services.ledger_mutations import movement_kakeibo
 
             kakeibo = movement_kakeibo(locked[source_id], locked[target_id])
-            renamed = any(row["name"] != leg_name for row in movement_rows)
+            renamed = any(row["name"] != chosen_name for row in movement_rows)
             before_classification = (
                 snapshot_rows(cur, user_id, [str(row["id"]) for row in movement_rows]) if renamed else {}
             )
