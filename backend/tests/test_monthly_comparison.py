@@ -28,6 +28,11 @@ def ledger_outflow(client, ref):
     return response.json()["summary"]["period"]["outflow"]
 
 
+def running_month_entry() -> datetime:
+    """The first instant of the running month: in the past at any time of any day, the 1st before noon included."""
+    return at(month_start(0), hour=0)
+
+
 def start_tracking(owner, offset):
     insert(owner, "bonus", 1, at(month_start(offset)), tx_type="income")
 
@@ -37,7 +42,7 @@ def seed_four_months(owner):
     start_tracking(owner, -4)
     for offset, amount in ((-4, 3_810_000), (-3, 3_710_000), (-2, 3_218_500), (-1, 4_802_000)):
         insert(owner, "groceries", amount, at(month_start(offset).replace(day=10)), merchant="Pasar Contoh")
-    insert(owner, "groceries", 1_450_000, at(month_start(0)), merchant="Pasar Contoh")
+    insert(owner, "groceries", 1_450_000, running_month_entry(), merchant="Pasar Contoh")
 
 
 def test_rounding_is_half_up_and_shares_are_whole_percent():
@@ -68,7 +73,7 @@ def test_baseline_is_the_average_of_the_three_whole_months_before(client, owners
 def test_running_month_shows_progress_and_no_verdict(client, owners):
     owner, _ = owners
     seed_four_months(owner)
-    insert(owner, "repair", 80_000, at(month_start(0)), merchant="Bengkel Contoh")
+    insert(owner, "repair", 80_000, running_month_entry(), merchant="Bengkel Contoh")
     body = comparison(client, start_date=month_start(0).isoformat())
     assert body["running"] is True
     assert body["progress"]["previous_label"] == label(month_start(-1))
@@ -98,7 +103,7 @@ def test_no_baseline_share_without_an_average_or_for_a_completed_period(client, 
     owner, _ = owners
     start_tracking(owner, -1)
     insert(owner, "groceries", 400_000, at(month_start(-1).replace(day=5)))
-    insert(owner, "groceries", 100_000, at(month_start(0)))
+    insert(owner, "groceries", 100_000, running_month_entry())
     running = comparison(client, start_date=month_start(0).isoformat())
     assert running["baseline"] is None
     assert running["progress"]["baseline_share"] is None
@@ -111,7 +116,7 @@ def test_a_two_period_baseline_gives_its_share_and_a_zero_baseline_none(client, 
     start_tracking(owner, -2)
     for offset, amount in ((-2, 1_000_000), (-1, 3_000_000)):
         insert(owner, "groceries", amount, at(month_start(offset).replace(day=5)))
-    insert(owner, "groceries", 500_000, at(month_start(0)))
+    insert(owner, "groceries", 500_000, running_month_entry())
     body = comparison(client, start_date=month_start(0).isoformat())
     assert body["baseline"]["period_count"] == 2
     assert body["progress"]["baseline_share"] == share_percent(500_000, 2_000_000) == 25
@@ -119,7 +124,7 @@ def test_a_two_period_baseline_gives_its_share_and_a_zero_baseline_none(client, 
     as_user(other)
     start_tracking(other, -2)
     insert(other, "bonus", 900_000, at(month_start(-1).replace(day=5)), tx_type="income")
-    insert(other, "groceries", 10_000, at(month_start(0)))
+    insert(other, "groceries", 10_000, running_month_entry())
     zero = comparison(client, start_date=month_start(0).isoformat())
     assert zero["baseline"]["totals"]["spending"] == 0
     assert zero["progress"]["baseline_share"] is None
