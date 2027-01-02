@@ -55,8 +55,9 @@ enum class ActivityFilter(val label: String, val byApp: Boolean = false) {
     companion object {
         private val UNSETTLED = setOf("queued", "processing", "needs_review", "needs_confirmation", "failed")
 
-        /** "Perlu cek": not yet sent, not yet settled by the tracker, or settled with an error. */
+        /** "Perlu cek": not yet sent, not yet settled by the tracker, settled with an error, or flagged for Tinjau. */
         fun needsCheck(row: RawNotificationEntity): Boolean =
-            !row.isSynced || row.processingStatus in UNSETTLED || row.processingError != null
+            !row.isSynced || row.processingStatus in UNSETTLED || row.processingError != null ||
+                row.resultJson?.contains("needs_review") == true && RowPresentation.flagged(row)
     }
 }

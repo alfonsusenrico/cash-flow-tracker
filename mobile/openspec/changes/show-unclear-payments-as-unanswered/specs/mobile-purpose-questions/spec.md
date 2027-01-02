@@ -22,7 +22,7 @@ Purpose questions ("Apa ini?", including habit guesses) SHALL be light; sender, 
 ## ADDED Requirements
 
 ### Requirement: Flagged records are not shown as done
-A recorded expense or income whose result has `review_status = needs_review` and no open question SHALL show "Perlu dicek" in the list and on its detail page, with a link to Tinjau, and SHALL NOT show "Tercatat".
+A recorded expense or income whose result has `review_status = needs_review` and no open question SHALL show "Perlu dicek" in the list and on its detail page, with a link to Tinjau, and SHALL NOT show "Tercatat". It SHALL be listed under "Perlu cek" and re-read with the other review rows when the app opens; a failed re-read SHALL change nothing.
 
 #### Scenario: One side of a transfer
 - **WHEN** a recorded income waits for its other side and has no question

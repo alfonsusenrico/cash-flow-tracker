@@ -3,6 +3,7 @@ package com.alfonsusenrico.financialtracker.listener.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -10,13 +11,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.alfonsusenrico.financialtracker.listener.ui.components.DELETE_ACTION_LABEL
@@ -146,7 +148,7 @@ class CompanionScreensUiTest(private val dark: Boolean) {
                         calls.log += "label:${r.id}:" + listOfNotNull(change.categoryId, change.pillar?.let { it::class.simpleName }, change.merchant).joinToString(":")
                         done(true)
                     },
-                    onOpenLedger = { calls.log += "ledger" }
+                    onOpenLedger = { calls.log += "ledger" }, onOpenReview = { calls.log += "review" }
                 )
             )
         }
@@ -163,6 +165,15 @@ class CompanionScreensUiTest(private val dark: Boolean) {
         compose.onNodeWithText("Catat ke Tracker").performScrollTo()
         compose.onNodeWithText("Notifikasi asli").performScrollTo()
         assertEquals(listOf("retry:${UiFixtures.review().id}"), calls.log)
+    }
+
+    @Test fun aFlaggedRecordLinksToTinjau() {
+        val calls = detail(UiFixtures.flagged())
+        // The badge and the box say the same thing.
+        compose.onAllNodesWithText("Perlu dicek").assertCountEquals(2)
+        compose.onNodeWithText("Tercatat").assertDoesNotExist()
+        compose.onNodeWithText("Buka Tinjau (web)").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf("review"), calls.log)
     }
 
     @Test fun phoneIgnoredAndQuestionDetailsOfferTheirAction() {

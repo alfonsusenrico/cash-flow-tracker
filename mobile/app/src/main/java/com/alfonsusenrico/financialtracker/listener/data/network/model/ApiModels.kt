@@ -169,6 +169,8 @@ data class PurposeQuestion(
     @SerializedName("amount") val amount: Long? = null,
     @SerializedName("currency") val currency: String? = null,
     @SerializedName("prompt") val prompt: String? = null,
+    /** The shop the notification names; the question then asks only what kind of payment it was. */
+    @SerializedName("merchant") val merchant: String? = null,
     @SerializedName("allows_text") val allowsText: Boolean? = null,
     @SerializedName("text_max_length") val textMaxLength: Int? = null,
     @SerializedName("suggestions") val suggestions: List<PurposeSuggestion>? = null

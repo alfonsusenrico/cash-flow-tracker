@@ -59,7 +59,6 @@ class QuestionRefreshTest {
         clearConfirmation = { clearedConfirmations.add(it) },
         postPurpose = { _, _, activeOnly -> purposeAlerts.add(activeOnly); true },
         // These tests cover the immediate prompt, used when the evening reminder is off.
-        batchLightQuestions = { false },
         scheduleFollowUp = { event, delay -> followUps.add(event to delay) },
         now = { clock }
     ) { item, activeOnly -> recordAlerts.add(item to activeOnly); true }

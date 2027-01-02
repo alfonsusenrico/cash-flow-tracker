@@ -237,14 +237,16 @@ interface NotificationDao {
     fun getNeedsAnswerFlow(): Flow<List<RawNotificationEntity>>
 
     /**
-     * Review and failed rows of this pairing captured since [since], newest first, that the owner has
-     * not labelled on the phone and that have no unsent reply.
+     * Review and failed rows of this pairing captured since [since] that the owner has not labelled on the
+     * phone, and records flagged for review without a question, newest first. None has an unsent reply.
      */
     @Query("""
         SELECT * FROM raw_notifications n
         WHERE n.is_synced = 1 AND n.pairing_context = :pairingContext AND n.backend_event_id IS NOT NULL
-          AND n.processing_status IN ('needs_review', 'failed')
-          AND n.captured_at >= :since AND n.labelled_at IS NULL
+          AND (n.processing_status IN ('needs_review', 'failed') AND n.labelled_at IS NULL
+               OR n.processing_status = 'recorded' AND n.purpose_question_id IS NULL
+                  AND n.result_json LIKE '%"review_status":"needs_review"%')
+          AND n.captured_at >= :since
           AND NOT EXISTS (
               SELECT 1 FROM sender_replies r
               WHERE r.row_id = n.id AND r.state IN ('queued', 'waiting_auth', 'waiting_pairing')

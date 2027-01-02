@@ -62,6 +62,11 @@ data class RowPresentation(
             null
         }
 
+        /** Recorded as income or spending, but the tracker still has a doubt that no question on the phone settles. */
+        fun flagged(row: RawNotificationEntity, recorded: IngestResultItem? = recordedResult(row)): Boolean =
+            row.processingStatus == "recorded" && row.purposeQuestionId == null &&
+                recorded?.reviewStatus == "needs_review" && recorded.type in setOf("expense", "income")
+
         fun of(row: RawNotificationEntity): RowPresentation {
             val question = OpenQuestions.kindOf(row)
             val recorded = recordedResult(row)?.takeIf { row.processingStatus == "recorded" && row.processingError == null }
@@ -114,6 +119,7 @@ data class RowPresentation(
             question != null -> RowStatus(question.title, StatusTone.ASK, StatusIcon.HELP)
             row.processingStatus == "recorded" && recorded != null && recorded.type !in setOf("expense", "income") ->
                 RowStatus("Pindah saldo", StatusTone.MOVE, StatusIcon.SWAP)
+            flagged(row, recorded) -> RowStatus("Perlu dicek", StatusTone.WARN, StatusIcon.ALERT)
             row.processingStatus == "recorded" -> RowStatus("Tercatat", StatusTone.OK, StatusIcon.CHECK)
             row.processingStatus == "needs_confirmation" -> RowStatus("Perlu konfirmasi", StatusTone.WARN, StatusIcon.ALERT)
             row.processingStatus == "needs_review" -> RowStatus("Perlu cek", StatusTone.WARN, StatusIcon.ALERT)

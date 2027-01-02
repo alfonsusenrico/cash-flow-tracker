@@ -288,7 +288,7 @@ private fun QuestionCard(
             NextAction(questions, row.id, onShow, onHome)
             return@Column
         }
-        Text(kind.title, style = CompanionType.questionTitle, color = colors.text, modifier = Modifier.semantics { heading() })
+        Text(questionHeading(item, kind), style = CompanionType.questionTitle, color = colors.text, modifier = Modifier.semantics { heading() })
         Text(questionContext(item), style = CompanionType.small.copy(fontSize = CompanionType.body.fontSize), color = colors.text2)
         when (kind) {
             QuestionKind.PURPOSE -> {
@@ -367,6 +367,12 @@ private fun Pager(index: Int, questions: List<RawNotificationEntity>, onShow: (L
         )
         SquareIconButton(Icons.AutoMirrored.Rounded.ArrowForward, "Pertanyaan berikutnya", { next?.let { onShow(it.id) } }, enabled = next != null)
     }
+}
+
+/** A named shop is asked only what kind of payment it was; every other question keeps its kind's title. */
+fun questionHeading(item: RowPresentation, kind: QuestionKind): String {
+    val shop = if (kind == QuestionKind.PURPOSE) PurposeQuestions.parse(item.row.resultJson)?.second?.merchant else null
+    return if (shop.isNullOrBlank()) kind.title else "Termasuk apa?"
 }
 
 /** One line of context under the question title, from the question the tracker sent. */

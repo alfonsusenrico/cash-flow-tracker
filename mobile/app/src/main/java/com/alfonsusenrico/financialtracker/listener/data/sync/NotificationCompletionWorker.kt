@@ -54,8 +54,8 @@ class NotificationCompletionWorker(appContext: Context, workerParams: WorkerPara
         // A row with an open question keeps its status when a check fails.
         val defer: suspend (String, Boolean) -> Unit = when {
             QuestionRefresh.open(row) -> { code, terminal -> results.deferFollowUp(row, code, terminal) }
-            // A review or failed row is already settled on the phone; a failed re-read leaves it as it is.
-            row.processingStatus in ReviewResultRefresh.STATUSES -> { code, _ -> Log.w(TAG, "Review refresh skipped: reason=$code") }
+            // A review, failed or recorded row is already settled on the phone; a failed re-read leaves it as it is.
+            ReviewResultRefresh.covers(row) -> { code, _ -> Log.w(TAG, "Review refresh skipped: reason=$code") }
             else -> { code, terminal -> results.defer(row, code, terminal) }
         }
         try {

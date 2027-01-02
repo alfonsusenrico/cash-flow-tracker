@@ -20,6 +20,7 @@ import com.alfonsusenrico.financialtracker.listener.data.network.model.IngestRes
 import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
 import com.alfonsusenrico.financialtracker.listener.data.sync.NotificationCompletionWorker
 import com.alfonsusenrico.financialtracker.listener.data.sync.NotificationResults
+import com.alfonsusenrico.financialtracker.listener.ui.model.RowPresentation
 import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -101,6 +102,21 @@ class ReviewRefreshWorkerTest {
         assertEquals("recorded", row().processingStatus)
         assertNull(row().processingError)
         assertTrue(row().resultJson!!.contains("Pengeluaran Groceries"))
+    }
+
+    @Test fun aFlaggedRecordSettlesAfterTheWebReviewAndSurvivesFailedReads() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"ok": true, "result": ${resultJson(question = null)}}"""))
+        refresh()
+        assertEquals("Perlu dicek", RowPresentation.of(row()).status.label)
+        for (code in listOf(401, 404, 503)) {
+            server.enqueue(MockResponse().setResponseCode(code).setBody("""{"ok": false}"""))
+            refresh()
+            assertEquals("recorded", row().processingStatus)
+            assertEquals("Perlu dicek", RowPresentation.of(row()).status.label)
+        }
+        server.enqueue(MockResponse().setBody("""{"ok": true, "result": ${resultJson(question = null, reviewStatus = "reviewed")}}"""))
+        refresh()
+        assertEquals("Tercatat", RowPresentation.of(row()).status.label)
     }
 
     @Test fun unchangedReviewStaysAsItIs() = runBlocking {

@@ -256,7 +256,8 @@ fun CompanionApp(
                             viewModel = viewModel, actions = actions, rowId = entry.id,
                             onBack = { if (previous != null) sheets.back() else sheets.close() },
                             onOpenQuestion = { sheets.open(SheetKind.QUESTIONS, it) },
-                            onOpenLedger = { openWeb(WebLinks.LEDGER) }
+                            onOpenLedger = { openWeb(WebLinks.LEDGER) },
+                            onOpenReview = { openWeb(WebLinks.REVIEW) }
                         )
                         SheetKind.CAPTURE_DETAIL -> CaptureDetailRoute(
                             viewModel = captureViewModel, accounts = accounts, categories = categories, actions = actions,

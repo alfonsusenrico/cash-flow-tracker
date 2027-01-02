@@ -2,6 +2,7 @@ package com.alfonsusenrico.financialtracker.listener
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
@@ -11,14 +12,17 @@ import com.alfonsusenrico.financialtracker.listener.PurposeFixtures.EVENT
 import com.alfonsusenrico.financialtracker.listener.PurposeFixtures.questionJson
 import com.alfonsusenrico.financialtracker.listener.PurposeFixtures.result
 import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEntity
+import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
 import com.alfonsusenrico.financialtracker.listener.receiver.PurposeAnswerReceiver
 import com.alfonsusenrico.financialtracker.listener.service.PurposeQuestionNotifier
 import com.alfonsusenrico.financialtracker.listener.service.PurposeQuestionNotifier.PromptAction
+import com.alfonsusenrico.financialtracker.listener.service.TransactionNotifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -35,6 +39,13 @@ class PurposeQuestionNotifierTest {
         postTime = 1, payloadHash = PurposeFixtures.HASH, backendEventId = EVENT, recordKey = recordKey,
         pairingContext = "00000000-0000-4000-8000-000000000999", processingStatus = "recorded", isSynced = true
     )
+
+    private val recordSlot = recordKey.hashCode() and Int.MAX_VALUE
+
+    /** Most tests here are about the prompt with the evening reminder off; it is on by default. */
+    @Before fun reminderOff() {
+        AppPreferences(context).isEveningReminderEnabled = false
+    }
 
     private fun content(json: String) = result(json).let { PurposeQuestionNotifier.content(it, it.question!!) }
 
@@ -85,6 +96,40 @@ class PurposeQuestionNotifierTest {
         val state = shadowOf(manager).allNotifications.single()
         assertEquals(0, state.actions?.size ?: 0)
         assertEquals("Jawaban tersimpan; mengirim ke server.", state.extras.getString(NotificationCompat.EXTRA_TEXT))
+    }
+
+    @Test fun aNamedShopIsAskedForItsCategory() {
+        assertEquals("Kedai Awan, termasuk apa? Rp187.500 · BCA Harian", content(questionJson(merchant = "Kedai Awan")).title)
+        assertEquals("Apa ini? Rp187.500 · BCA Harian", content(questionJson(merchant = "")).title)
+    }
+
+    @Test fun withTheReminderOnOneQuietAlertSaysItNeedsAnAnswer() {
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        AppPreferences(context).isEveningReminderEnabled = true
+        assertTrue(PurposeQuestionNotifier.post(context, row, result(), activeOnly = false))
+        val posted = shadowOf(manager).allNotifications.single()
+        assertEquals("Perlu dijawab · Rp187.500 · BCA Harian", posted.extras.getString(NotificationCompat.EXTRA_TITLE))
+        assertEquals(TransactionNotifier.CHANNEL_ID, posted.channelId)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(TransactionNotifier.CHANNEL_ID).importance)
+        assertNull(manager.getNotificationChannel(PurposeQuestionNotifier.CHANNEL_ID))
+        assertEquals(listOf("makan kafe senja 1", "makan kafe senja 2", "Tulis"), posted.actions.map { it.title.toString() })
+        assertFalse(posted.publicVersion.extras.getString(NotificationCompat.EXTRA_TITLE)!!.contains("187"))
+
+        // The answer's state, and then the recorded transaction, take the same slot.
+        PurposeQuestionNotifier.showState(context, row, "Jawaban tersimpan; mengirim ke server.")
+        assertEquals(TransactionNotifier.CHANNEL_ID, shadowOf(manager).allNotifications.single().channelId)
+        assertTrue(TransactionNotifier.notifyRecorded(context, result(question = null), activeOnly = true))
+        assertEquals("Pengeluaran tercatat • Rp 187.500",
+            shadowOf(manager).getNotification(recordKey, recordSlot).extras.getString(NotificationCompat.EXTRA_TITLE))
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test fun aChannelTheOwnerTurnedOffPostsNothing() {
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        AppPreferences(context).isEveningReminderEnabled = true
+        manager.createNotificationChannel(NotificationChannel(TransactionNotifier.CHANNEL_ID, "x", NotificationManager.IMPORTANCE_NONE))
+        assertFalse(PurposeQuestionNotifier.post(context, row, result(), activeOnly = false))
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
     }
 
     @Test fun deniedPermissionPostsNothing() {
