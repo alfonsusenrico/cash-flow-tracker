@@ -72,6 +72,7 @@ import com.alfonsusenrico.financialtracker.listener.ui.components.CompanionButto
 import com.alfonsusenrico.financialtracker.listener.ui.components.Note
 import com.alfonsusenrico.financialtracker.listener.ui.model.StatusTone
 import com.alfonsusenrico.financialtracker.listener.ui.components.toneColors
+import com.alfonsusenrico.financialtracker.listener.ui.questions.CheckingWeb
 import com.alfonsusenrico.financialtracker.listener.ui.theme.CompanionTheme
 import com.alfonsusenrico.financialtracker.listener.ui.theme.CompanionType
 
@@ -86,7 +87,11 @@ data class HubUiState(
     /** Null until the questions have been read; never shown as "no questions" before then. */
     val questionCount: Int? = null,
     val lightCount: Int = 0,
-    val reminderLabel: String? = null
+    val reminderLabel: String? = null,
+    /** The app was just opened and asks the tracker which questions are still open. */
+    val checkingWeb: Boolean = false,
+    /** The top card keeps an unsent answer to a question that was settled on the web. */
+    val settledDraft: Boolean = false
 )
 
 class HubActions(
@@ -291,6 +296,14 @@ private fun ReportCard(report: StoredReport, onOpen: () -> Unit) {
 private fun Questions(state: HubUiState, actions: HubActions, topQuestion: @Composable () -> Unit) {
     val colors = CompanionTheme.colors
     val count = state.questionCount ?: return
+    if (count > 0 && state.checkingWeb) {
+        CheckingWeb()
+        return
+    }
+    if (count == 0 && state.settledDraft) {
+        topQuestion()
+        return
+    }
     if (count == 0) {
         val shape = RoundedCornerShape(24.dp)
         Column(

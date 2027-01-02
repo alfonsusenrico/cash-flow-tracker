@@ -272,6 +272,17 @@ data class NotificationResultResponse(
     @SerializedName("result") val result: IngestResultItem?
 )
 
+data class NotificationResultsRequest(
+    @SerializedName("event_ids") val eventIds: List<String>
+)
+
+/** An asked event in neither list could not be read this time; its row stays as it is. */
+data class NotificationResultsResponse(
+    @SerializedName("ok") val ok: Boolean,
+    @SerializedName("results") val results: List<IngestResultItem>?,
+    @SerializedName("missing") val missing: List<String>?
+)
+
 data class BatchIngestResponse(
     @SerializedName("ok")
     val ok: Boolean,

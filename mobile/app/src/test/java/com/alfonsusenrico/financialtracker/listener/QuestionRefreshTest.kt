@@ -17,6 +17,7 @@ import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEn
 import com.alfonsusenrico.financialtracker.listener.data.network.model.IngestResultItem
 import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
 import com.alfonsusenrico.financialtracker.listener.data.sync.NotificationResults
+import com.alfonsusenrico.financialtracker.listener.data.sync.OpenItemCheck
 import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeAnswers
 import com.alfonsusenrico.financialtracker.listener.data.sync.QuestionRefresh
 import com.alfonsusenrico.financialtracker.listener.data.sync.purposeReplyMessage
@@ -107,14 +108,15 @@ class QuestionRefreshTest {
         assertTrue(followUps.isEmpty())
     }
 
-    @Test fun questionStillOpenTakesTheNextBackoffStep() = runBlocking {
+    @Test fun aQuestionsOwnChecksEndAfterThreeSteps() = runBlocking {
         repeat(8) {
             consume(openResult())
-            clock = row().nextCheckAt!!
+            clock = row().nextCheckAt ?: (clock + TimeUnit.HOURS.toMillis(1))
         }
         val minutes = followUps.map { TimeUnit.MILLISECONDS.toMinutes(it.second) }
-        assertEquals(listOf(2L, 10L, 30L, 120L, 360L, 720L, 720L, 720L), minutes)
+        assertEquals(listOf(2L, 10L, 30L), minutes)
         assertEquals(7, row().checkAttempt)
+        assertNull(row().nextCheckAt)
         assertEquals(listOf(rowId), needsAnswer())
     }
 
@@ -272,7 +274,7 @@ class QuestionRefreshTest {
         assertTrue(row().resultJson!!.contains(SOURCE_QUESTION))
     }
 
-    @Test fun foregroundRefreshPicksOnlyOpenQuestionRows() = runBlocking {
+    @Test fun theSharedCheckAsksForOpenQuestionsAnsweredOrNot() = runBlocking {
         val dao = db.notificationDao()
         consume(openResult())
         fun other(n: Int) = RawNotificationEntity(
@@ -289,19 +291,19 @@ class QuestionRefreshTest {
         }
         store(1, "recorded", null)
         store(2, "queued", null)
-        store(3, "needs_review", null)
         store(4, "recorded", "00000000-0000-4000-8000-000000000401", pairingContext = "00000000-0000-4000-8000-000000000998")
         store(5, "recorded", "00000000-0000-4000-8000-000000000501")
         store(6, "needs_confirmation", null)
         answers.enqueue(rowId, QUESTION, "s1", null)
 
-        val refreshed = mutableListOf<String>()
-        assertEquals(3, QuestionRefresh.refreshOpen(context, dao) { refreshed.add(it) })
-        assertEquals(setOf(EVENT, eventOf(5), eventOf(6)), refreshed.toSet())
+        // A tracker without the shared request makes the check name each event it would ask for.
+        val asked = mutableListOf<String>()
+        server.enqueue(MockResponse().setResponseCode(405))
+        OpenItemCheck(context, db, checkOne = { asked.add(it) }).run()
+        assertEquals(setOf(EVENT, eventOf(5), eventOf(6)), asked.toSet())
 
         AppPreferences(context).apiKey = ""
-        refreshed.clear()
-        assertEquals(0, QuestionRefresh.refreshOpen(context, dao) { refreshed.add(it) })
-        assertTrue(refreshed.isEmpty())
+        assertEquals(OpenItemCheck.Outcome.NOTHING_OPEN, OpenItemCheck(context, db).run())
+        assertEquals(1, server.requestCount)
     }
 }

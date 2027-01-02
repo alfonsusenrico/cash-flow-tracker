@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,14 +47,21 @@ fun SenderQuestionControls(
     /** Says that an answer from the notification was not stored; the field stays open for a new one. */
     unsavedNotice: String? = null,
     onRetryPending: (() -> Unit)? = null,
+    /** What was typed here before and not sent; the field starts with it. */
+    draft: String? = null,
+    /** Hears what is typed and not sent, blank when nothing is; null while another screen covers this card. */
+    onDraft: ((String) -> Unit)? = null,
     onAnswer: (String?) -> Unit
 ) {
     val colors = CompanionTheme.colors
-    var name by rememberSaveable(question.questionId) { mutableStateOf("") }
+    val active = onDraft != null
+    // The hub and the question sheet can hold the same card, so whichever comes to the front takes up the draft.
+    var name by rememberSaveable(question.questionId, active) { mutableStateOf(draft.orEmpty()) }
     var invalid by rememberSaveable(question.questionId) { mutableStateOf(false) }
     val focus = remember(question.questionId) { FocusRequester() }
     val pending = replyState != null && replyState != "invalid"
     val enabled = !busy && canAnswer
+    LaunchedEffect(question.questionId, name, pending, active) { onDraft?.invoke(if (pending) "" else name) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val masked = question.maskedSender.orEmpty()
         Text(

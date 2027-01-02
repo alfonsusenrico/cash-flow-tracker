@@ -9,8 +9,11 @@ import com.alfonsusenrico.financialtracker.listener.data.db.AppDatabase
 import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEntity
 import com.alfonsusenrico.financialtracker.listener.data.model.SenderReplyEntity
 import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
+import com.alfonsusenrico.financialtracker.listener.data.sync.OpenItemCheck
 import com.alfonsusenrico.financialtracker.listener.data.sync.ReviewResultRefresh
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 
-/** Which settled review rows the foreground check re-reads. */
+/** Which settled review rows the check of all open items re-reads. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = TestApplication::class)
 class ReviewResultRefreshTest {
@@ -29,10 +32,12 @@ class ReviewResultRefreshTest {
     private lateinit var pairing: String
     private val now = 1_800_000_000_000L
     private val refreshed = mutableListOf<String>()
+    private lateinit var server: MockWebServer
 
     @Before fun open() {
+        server = MockWebServer().apply { start() }
         AppPreferences(context).apply {
-            TestEndpoint.set(context, "https://tracker.example.invalid/")
+            TestEndpoint.set(context, server.url("/").toString())
             apiKey = "fictional-review-key"
         }
         pairing = AppPreferences(context).pairingContext
@@ -41,6 +46,7 @@ class ReviewResultRefreshTest {
 
     @After fun close() {
         db.close()
+        server.shutdown()
         AppPreferences(context).apiKey = ""
     }
 
@@ -64,7 +70,12 @@ class ReviewResultRefreshTest {
         return id
     }
 
-    private suspend fun refresh() = ReviewResultRefresh.refresh(context, db.notificationDao(), now) { refreshed.add(it) }
+    /** A tracker without the shared request makes the check name each event it would ask for. */
+    private suspend fun refresh(): Int {
+        server.enqueue(MockResponse().setResponseCode(404))
+        OpenItemCheck(context, db, checkOne = { refreshed.add(it) }, now = { now }).run()
+        return refreshed.size
+    }
 
     @Test fun picksRecentReviewAndFailedRowsOfThisPairingOnly() = runBlocking {
         store(1, "needs_review")
@@ -72,7 +83,6 @@ class ReviewResultRefreshTest {
         store(3, "recorded")
         store(4, "ignored")
         store(5, "queued")
-        store(6, "needs_confirmation")
         store(7, "needs_review", capturedAt = now - TimeUnit.DAYS.toMillis(31))
         store(8, "needs_review", pairingContext = "00000000-0000-4000-8000-000000000998")
         store(9, "needs_review", eventId = null)
@@ -88,7 +98,6 @@ class ReviewResultRefreshTest {
         // The phone labels what it recognises while capturing, so the label does not settle a record.
         db.notificationDao().saveOwnerLabel(flagged, "income", 25_000.0, "in", null, now)
         store(2, "recorded", resultJson = result("reviewed"))
-        store(3, "recorded", resultJson = result("needs_review"), questionId = "00000000-0000-4000-8000-000000000905")
         store(4, "recorded", resultJson = result("needs_review"), capturedAt = now - TimeUnit.DAYS.toMillis(31))
 
         assertEquals(1, refresh())

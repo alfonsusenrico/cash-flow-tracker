@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Open purpose questions are re-checked until they close
-While a recorded row has a valid open purpose question, the companion SHALL keep one result check scheduled: 2 minutes, 10 minutes and 30 minutes after successive results that show the same question open, then with the hourly check of all open items. A different question SHALL start the schedule over. No check SHALL be scheduled later than 7 days after capture.
+While a recorded row has a valid open purpose question, the companion SHALL keep one result check scheduled: 2 minutes, 10 minutes and 30 minutes after successive results that show the same question open, then with the hourly check of all open items. A different question SHALL start the schedule over. No check of the row alone SHALL be scheduled later than 7 days after capture.
 
 #### Scenario: Question recorded
 - **WHEN** a recorded expense result with a valid purpose question is stored
@@ -17,7 +17,7 @@ While a recorded row has a valid open purpose question, the companion SHALL keep
 
 #### Scenario: Seven days after capture
 - **WHEN** the next step of a still-open question would fall more than 7 days after the row was captured
-- **THEN** no further check is scheduled, and the row keeps its question under "Perlu dijawab"
+- **THEN** no further check of the row alone is scheduled, and it keeps its question under "Perlu dijawab" until an answer or the check of all open items settles it
 
 #### Scenario: Record without a question
 - **WHEN** a recorded result carries no purpose question
@@ -35,11 +35,19 @@ The companion SHALL check all its open questions and rows under review in one re
 
 #### Scenario: The check takes long
 - **WHEN** the response takes more than 3 seconds after opening
-- **THEN** the stored questions SHALL be shown and SHALL be updated when it arrives
+- **THEN** "Mengecek jawaban dari web" SHALL give way to the stored questions, which SHALL be updated when it arrives
+
+#### Scenario: Back within a minute
+- **WHEN** the owner returns to the app less than a minute after a check
+- **THEN** the items SHALL be checked without hiding the questions
 
 #### Scenario: Settled while the owner is answering
 - **WHEN** a check finds the question closed whose card the owner is typing in
 - **THEN** the card SHALL stay with the typed text and say that it was settled on the web, and the text SHALL NOT be sent
+
+#### Scenario: Typed on Beranda, continued in Tanya
+- **WHEN** the owner types an answer on Beranda's card and opens the question sheet, or closes the sheet again
+- **THEN** the card in front SHALL hold what was typed last
 
 #### Scenario: Older server
 - **WHEN** the server answers 404 or 405
@@ -60,3 +68,7 @@ The evening reminder SHALL check all open items before it counts. It SHALL NOT b
 #### Scenario: Offline
 - **WHEN** the check cannot reach the server within 10 seconds
 - **THEN** the reminder SHALL count the stored questions
+
+#### Scenario: Settled after the reminder was shown
+- **WHEN** a later check leaves no light question open
+- **THEN** a reminder still shown SHALL be removed

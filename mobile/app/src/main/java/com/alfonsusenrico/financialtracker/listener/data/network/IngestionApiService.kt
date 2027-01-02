@@ -13,6 +13,8 @@ import com.alfonsusenrico.financialtracker.listener.data.network.model.LatestRep
 import com.alfonsusenrico.financialtracker.listener.data.network.model.MappingConfirmRequest
 import com.alfonsusenrico.financialtracker.listener.data.network.model.NotificationResolveRequest
 import com.alfonsusenrico.financialtracker.listener.data.network.model.NotificationResultResponse
+import com.alfonsusenrico.financialtracker.listener.data.network.model.NotificationResultsRequest
+import com.alfonsusenrico.financialtracker.listener.data.network.model.NotificationResultsResponse
 import com.alfonsusenrico.financialtracker.listener.data.network.model.PurposeAnswerRequest
 import com.alfonsusenrico.financialtracker.listener.data.network.model.SourcePocketOptionsResponse
 import com.alfonsusenrico.financialtracker.listener.data.network.model.TransactionUpdateRequest
@@ -70,6 +72,10 @@ interface IngestionApiService {
 
     @GET("api/ingest/notifications/{eventId}/result")
     suspend fun getNotificationResult(@Path("eventId") eventId: String): Response<NotificationResultResponse>
+
+    /** Results of up to 100 events at once; an older tracker answers 404 or 405. */
+    @POST("api/ingest/notifications/results")
+    suspend fun getNotificationResults(@Body request: NotificationResultsRequest): Response<NotificationResultsResponse>
 
     @POST("api/ingest/notifications/{eventId}/retry")
     suspend fun retryNotification(@Path("eventId") eventId: String): Response<NotificationResultResponse>

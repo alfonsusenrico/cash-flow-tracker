@@ -88,6 +88,20 @@ class NotificationResults(
 
     private enum class Persisted { YES, NO, ROW_DELETED }
 
+    /** What [store] did with a result; only [Kept] has something to show. */
+    private sealed interface Stored {
+        data object Refused : Stored
+        data object RowDeleted : Stored
+        class Kept(
+            val row: RawNotificationEntity,
+            val item: IngestResultItem,
+            /** [item] as stored: without a question that is not open. */
+            val shown: IngestResultItem,
+            val recorded: Boolean,
+            val followUpDelay: Long?
+        ) : Stored
+    }
+
     /**
      * Stores [item] on its row and shows what it asks for. A row the owner deleted stays as it is: the
      * reply then counts as handled, so its sender neither repeats it nor schedules a check.
@@ -97,25 +111,54 @@ class NotificationResults(
     suspend fun consume(
         row: RawNotificationEntity, item: IngestResultItem, pairingContext: String, answering: String? = null
     ): Boolean {
+        val stored = store(row, item, pairingContext, answering)
+        if (stored is Stored.Kept) show(stored, pairingContext)
+        return stored !is Stored.Refused
+    }
+
+    /**
+     * [consume] for the results of one request: all are stored in one transaction, so the lists built from them
+     * change once, and then shown. Returns the rows whose result was refused.
+     *
+     * A row that changed while the request ran keeps what it holds: an answer given meanwhile is the newer state.
+     */
+    suspend fun consumeTogether(
+        answered: List<Pair<RawNotificationEntity, IngestResultItem>>, pairingContext: String
+    ): List<RawNotificationEntity> {
+        val stored = db.withTransaction {
+            answered.mapNotNull { (row, item) ->
+                val current = dao.getById(row.id)
+                if (current?.processingStatus != row.processingStatus || current?.resultJson != row.resultJson) null
+                else row to store(row, item, pairingContext, answering = null)
+            }
+        }
+        // Showing waits for the alert lock, whose holder may be waiting for this database; so never inside the transaction.
+        stored.forEach { (_, result) -> if (result is Stored.Kept) show(result, pairingContext) }
+        return stored.filter { it.second is Stored.Refused }.map { it.first }
+    }
+
+    private suspend fun store(
+        row: RawNotificationEntity, item: IngestResultItem, pairingContext: String, answering: String?
+    ): Stored {
         if (item.payloadHash != row.payloadHash ||
             row.backendEventId != null && row.backendEventId != item.eventId ||
             row.isSynced && row.pairingContext != null && row.pairingContext != pairingContext
         ) {
             dao.saveSubmissionError(row.id, "result_mismatch", pairingContext)
-            return false
+            return Stored.Refused
         }
         val status = item.status ?: run {
             dao.saveSubmissionError(row.id, "invalid_result", pairingContext)
-            return false
+            return Stored.Refused
         }
         if (status !in setOf("queued", "processing", "recorded", "needs_review", "needs_confirmation", "failed", "ignored")) {
             dao.saveSubmissionError(row.id, "invalid_result", pairingContext)
-            return false
+            return Stored.Refused
         }
         val accepted = status == "ignored" || validUuid(item.eventId)
         if (!accepted) {
             dao.saveSubmissionError(row.id, "missing_event_id", pairingContext)
-            return false
+            return Stored.Refused
         }
         val awaitingConfirmation = status == "needs_confirmation"
         if (awaitingConfirmation && !MappingConfirmationNotifier.validProposal(item) && !SenderQuestions.valid(item) && !SourcePocketQuestions.valid(item)) {
@@ -124,7 +167,7 @@ class NotificationResults(
             } else {
                 dao.saveSubmissionError(row.id, "invalid_result", pairingContext)
             }
-            return false
+            return Stored.Refused
         }
         val now = now()
         val validRecord = status == "recorded" && completeRecordedResult(item)
@@ -191,13 +234,22 @@ class NotificationResults(
             }
             Persisted.YES
         }
-        when (persisted) {
-            Persisted.NO -> return false
-            Persisted.ROW_DELETED -> return true
-            Persisted.YES -> Unit
+        return when (persisted) {
+            Persisted.NO -> Stored.Refused
+            Persisted.ROW_DELETED -> Stored.RowDeleted
+            Persisted.YES -> Stored.Kept(
+                row, item, stored, recorded = validRecord,
+                followUpDelay = nextCheck?.takeIf { questionKey != null }?.let { it - now }
+            )
         }
-        if (questionKey != null) nextCheck?.let { scheduleFollowUp(item.eventId!!, it - now) }
-        if (awaitingConfirmation) {
+    }
+
+    /** Schedules the next check of a question that is open, and posts, replaces or clears the row's notifications. */
+    private suspend fun show(stored: Stored.Kept, pairingContext: String) {
+        val row = stored.row
+        val item = stored.item
+        stored.followUpDelay?.let { scheduleFollowUp(item.eventId!!, it) }
+        if (item.status == "needs_confirmation") {
             val key = confirmationKey(item.eventId!!, item.confirmation?.questionId)
             alertMutex.withLock {
                 if (dao.getAlertReceipt(pairingContext, key)?.deliveredAt == null && postConfirmation(row, item)) {
@@ -207,10 +259,9 @@ class NotificationResults(
         } else if (item.eventId != null) {
             clearConfirmation(item.eventId)
         }
-        if (validRecord && dao.getAlertReceipt(pairingContext, item.recordKey!!)?.deliveredAt != null) {
-            alertMutex.withLock { alert(row, stored, true, pairingContext) }
+        if (stored.recorded && dao.getAlertReceipt(pairingContext, item.recordKey!!)?.deliveredAt != null) {
+            alertMutex.withLock { alert(row, stored.shown, true, pairingContext) }
         }
-        return true
     }
 
     /**

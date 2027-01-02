@@ -29,6 +29,7 @@ import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
 import com.alfonsusenrico.financialtracker.listener.data.sync.DirectSync
 import com.alfonsusenrico.financialtracker.listener.data.sync.MappingConfirmation
 import com.alfonsusenrico.financialtracker.listener.data.sync.NotificationResults
+import com.alfonsusenrico.financialtracker.listener.data.sync.OpenItemCheck
 import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeAnswers
 import com.alfonsusenrico.financialtracker.listener.data.sync.AnswerAttempts
 import com.alfonsusenrico.financialtracker.listener.data.sync.SenderReplies
@@ -61,6 +62,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.Response
 
 /** Every list the feed, the home tiles and Tanya are built from. */
@@ -74,8 +76,17 @@ data class CompanionLists(
     val loaded: Boolean = false
 )
 
+/** What the owner has typed on a question card and not sent, so a check that closes the question leaves it readable. */
+data class AnswerDraft(val rowId: Long, val questionId: String, val text: String)
+
 /** A row a notification asked to open: its question in Tanya, or its detail page. */
 data class OpenRequest(val rowId: Long, val toQuestions: Boolean)
+
+/** How long opening the app holds its questions back for the tracker's answers. */
+const val OPENING_WAIT_MILLIS = 3_000L
+
+/** Coming back sooner than this after a check shows the questions at once. */
+private const val OPENING_WAIT_AFTER_MILLIS = 60_000L
 
 private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
@@ -124,6 +135,48 @@ class CompanionViewModel @JvmOverloads constructor(
 
     fun runSelfTest(onDone: (SelfTestOutcome?) -> Unit = {}) {
         viewModelScope.launch { onDone(selfTest.run()) }
+    }
+
+    private val _checkingWeb = MutableStateFlow(false)
+    /** True while the app, just opened, holds its questions back for the tracker's answers; at most [OPENING_WAIT_MILLIS]. */
+    val checkingWeb: StateFlow<Boolean> = _checkingWeb.asStateFlow()
+    private var openItemCheck: Job? = null
+    @Volatile private var openItemsCheckedAt = 0L
+
+    private val _draft = MutableStateFlow<AnswerDraft?>(null)
+    val draft: StateFlow<AnswerDraft?> = _draft.asStateFlow()
+
+    /**
+     * Checks the open questions and rows under review as the app comes to the front. Questions wait for the answer
+     * only when the last check is a while ago, so a quick switch between apps does not blink. A slower answer
+     * updates the questions shown by then.
+     */
+    fun checkOpenItems(now: Long = System.currentTimeMillis()) {
+        if (!prefs.isConfigured || openItemCheck?.isActive == true) return
+        _checkingWeb.value = now - openItemsCheckedAt >= OPENING_WAIT_AFTER_MILLIS
+        val check = viewModelScope.launch(Dispatchers.IO) {
+            if (OpenItemCheck(getApplication(), db).run() != OpenItemCheck.Outcome.FAILED) openItemsCheckedAt = now
+        }
+        openItemCheck = check
+        viewModelScope.launch {
+            withTimeoutOrNull(OPENING_WAIT_MILLIS) { check.join() }
+            _checkingWeb.value = false
+        }
+    }
+
+    fun keepDraft(rowId: Long, questionId: String, text: String) {
+        _draft.value = AnswerDraft(rowId, questionId, text).takeIf { text.isNotBlank() }
+    }
+
+    fun dropDraft() {
+        _draft.value = null
+    }
+
+    /** Runs [send] without the row's draft, which comes back only when the answer was not taken. */
+    private suspend fun sending(rowId: Long, send: suspend () -> SenderReplies.Outcome): SenderReplies.Outcome {
+        val typed = _draft.value?.takeIf { it.rowId == rowId }
+        if (typed != null) dropDraft()
+        return send().also { if (!it.queued && typed != null) _draft.value = typed }
     }
 
     private val _accounts = MutableStateFlow<List<AccountItemResponse>>(emptyList())
@@ -346,9 +399,10 @@ class CompanionViewModel @JvmOverloads constructor(
             try {
                 val row = dao.getById(notifId)
                 val outcome = if (row?.backendEventId != null && row.pairingContext != null) {
-                    SenderReplies(getApplication()).enqueue(row.id, row.backendEventId, questionId, row.pairingContext,
-                        if (name == null) "unknown" else "name", name)
-                        .also { recordAnswer(AnswerAttempts.SENDER, row.id, row.backendEventId, questionId, it.code) }
+                    sending(row.id) {
+                        SenderReplies(getApplication()).enqueue(row.id, row.backendEventId, questionId, row.pairingContext,
+                            if (name == null) "unknown" else "name", name)
+                    }.also { recordAnswer(AnswerAttempts.SENDER, row.id, row.backendEventId, questionId, it.code) }
                 } else SenderReplies.Outcome(false, "Notifikasi tidak ditemukan.")
                 onComplete(outcome.queued, outcome.message)
             } finally { _isUpdating.value = false }
@@ -364,7 +418,7 @@ class CompanionViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             _isUpdating.value = true
             try {
-                val outcome = PurposeAnswers(getApplication(), db).enqueue(notifId, questionId, suggestionId, text)
+                val outcome = sending(notifId) { PurposeAnswers(getApplication(), db).enqueue(notifId, questionId, suggestionId, text) }
                 recordAnswer(AnswerAttempts.PURPOSE, notifId, dao.getById(notifId)?.backendEventId, questionId, outcome.code)
                 onComplete(outcome.queued, outcome.message)
             } finally {

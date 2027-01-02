@@ -141,7 +141,7 @@ class QuestionFollowUpWorkerTest {
         assertEquals(QUESTION, row().purposeQuestionId)
         assertEquals(1, row().checkAttempt)
         val next = row().nextCheckAt!!
-        assertTrue(next - before >= QuestionRefresh.delay(1) && next - System.currentTimeMillis() <= QuestionRefresh.delay(1))
+        assertTrue(next - before >= QuestionRefresh.DELAYS_MILLIS[1] && next - System.currentTimeMillis() <= QuestionRefresh.DELAYS_MILLIS[1])
         assertEquals(listOf(WorkInfo.State.ENQUEUED), followUpStates())
         assertEquals(PurposeQuestionNotifier.CHANNEL_ID, shadowOf(manager).getNotification(recordKey, slot).channelId)
     }
