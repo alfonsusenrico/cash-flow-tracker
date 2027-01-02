@@ -13,6 +13,6 @@ Expected Result: no reminder for settled questions.
 
 ## 3. Verification and delivery
 - [x] 3.1 Unit tests, lint, build, and a check against the local backend: answer as the web does, then run the check and the reminder. No emulator is installed, so it runs the app's code on the computer. Evidence: `verification.md`.
-- [ ] 3.2 After the owner accepts: archive, push and open the pull request. The release tag waits for the owner's own instruction.
+- [x] 3.2 After the owner accepts: archive, push and open the pull request. The release tag waits for the owner's own instruction.
 
 Expected Result: ready for companion 2.5.0.
