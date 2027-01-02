@@ -25,6 +25,6 @@ Expected Result: the owner can answer everything from the web without a new phon
 
 ## 5. Verification and delivery
 - [x] 5.1 Full backend and web checks as CI runs them, `openspec validate --all`, and `verification.md`.
-- [ ] 5.2 After the owner accepts: archive, push and open the pull request.
+- [x] 5.2 After the owner accepts: archive, push and open the pull request.
 
 Expected Result: one reviewed pull request; the phone part follows in `answer-set-aside-purchases`.
