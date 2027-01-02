@@ -238,6 +238,7 @@ nginx, every API path starts with `/api`.
 | `POST /api/capture/text` | Record a typed sentence such as "lunch 35k". |
 | `POST /api/ingest/notifications` | Companion batch upload. A repeated event never duplicates a ledger entry. |
 | `GET /api/ingest/notifications/{event_id}/result` | The result of one notification; `POST …/retry` retries an unresolved one. |
+| `POST /api/ingest/notifications/results` | The results of 1 to 100 notifications at once, for the phone's check of open questions. |
 | `GET /api/dashboard/cycle-summary` | Home's cycle figures and their breakdown. |
 | `GET /api/reports/monthly` | The monthly Kakeibo report. |
 | `GET /api/accounts` | Balances of every account and pocket. |

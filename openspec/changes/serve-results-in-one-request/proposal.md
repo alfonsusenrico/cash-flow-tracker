@@ -1,6 +1,6 @@
 # Serve several notification results in one request
 
-Waiting for the owner's approval. Written on 2027-01-02. Server side of the companion change `check-answers-before-asking`.
+Approved by the owner on 2027-01-02. Written on 2027-01-02. Server side of the companion change `check-answers-before-asking`.
 
 ## Why
 The companion can only ask about one notification at a time. With several open questions it makes one request after another, which the owner sees as items settling one by one.
