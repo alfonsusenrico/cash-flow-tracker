@@ -3,6 +3,7 @@ import logging
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
 from test_ingestion_memory_and_purpose import (  # noqa: F401 - fixtures
     GROCERIES, KEDAI, SHOPPING, answer, bca, event_row, notification_owner, open_question, owner, result_of,
@@ -107,7 +108,11 @@ def test_one_unreadable_event_does_not_withhold_the_others(client, owner, monkey
 
 
 def test_the_request_needs_a_companion_or_a_session(client):
-    assert client.post(URL, json={"event_ids": [str(uuid4())]}).status_code == 401
+    # The shared client can hold a login from another test file.
+    anonymous = TestClient(client.app, base_url="https://testserver")
+    body = {"event_ids": [str(uuid4())]}
+    assert anonymous.post(URL, json=body).status_code == 401
+    assert anonymous.post(URL, json=body, headers={"Authorization": "Bearer cfk_not-a-real-key"}).status_code == 401
 
 
 def test_the_contract_is_published(client):
