@@ -14,7 +14,8 @@ object PurposeFixtures {
     const val HASH = "fictional-purpose-hash"
 
     fun questionJson(
-        suggestions: Int = 2, allowsText: Boolean = true, questionId: String = QUESTION, amount: Long = 187500
+        suggestions: Int = 2, allowsText: Boolean = true, questionId: String = QUESTION, amount: Long = 187500,
+        merchant: String? = null
     ): String {
         val items = (1..suggestions).joinToString(",") { index ->
             """{"id": "s$index", "kind": "history", "label": "makan kafe senja $index", "merchant": "Kafe Senja",
@@ -23,7 +24,8 @@ object PurposeFixtures {
         }
         return """{"type": "purpose", "question_id": "$questionId", "transaction_id": "$TRANSACTION",
             "direction": "expense", "amount": $amount, "currency": "IDR",
-            "prompt": "Apa ini? Rp187.500 dari BCA Harian · kategori bank: Groceries",
+            "merchant": ${merchant?.let { "\"$it\"" }},
+            "prompt": "${merchant?.let { "$it, termasuk apa? Rp187.500 dari BCA Harian" } ?: "Apa ini? Rp187.500 dari BCA Harian · kategori bank: Groceries"}",
             "allows_text": $allowsText, "text_max_length": 200, "suggestions": [$items]}"""
     }
 

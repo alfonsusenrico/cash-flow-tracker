@@ -70,10 +70,12 @@ fun PurposeQuestionControls(
             val suggestions = question.suggestions.orEmpty()
             val options: List<@Composable (Modifier) -> Unit> = suggestions.mapIndexed { index, suggestion ->
                 { modifier ->
-                    val description = "Jawab: ${suggestion.label}" + suggestion.categoryName?.let { ", kategori $it" }.orEmpty()
+                    // A named shop's answers are the categories themselves; the name is not repeated under them.
+                    val category = suggestion.categoryName?.takeIf { it != suggestion.label }
+                    val description = "Jawab: ${suggestion.label}" + category?.let { ", kategori $it" }.orEmpty()
                     AnswerOption(
                         label = suggestion.label.orEmpty(),
-                        detail = listOfNotNull(suggestion.categoryName, "saran".takeIf { index == 0 }).joinToString(" · ").ifEmpty { null },
+                        detail = listOfNotNull(category, "saran".takeIf { index == 0 }).joinToString(" · ").ifEmpty { null },
                         look = if (index == 0) OptionLook.SUGGESTED else OptionLook.PLAIN,
                         enabled = enabled,
                         onClick = { onAnswer(suggestion.id, null) },

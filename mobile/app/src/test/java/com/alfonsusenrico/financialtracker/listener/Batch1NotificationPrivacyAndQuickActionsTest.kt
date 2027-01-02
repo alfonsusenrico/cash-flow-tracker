@@ -107,7 +107,7 @@ class Batch1NotificationPrivacyAndQuickActionsTest {
         assertEquals(listOf("Dana Darurat", "Main Pocket", "Pilih lain"), shown.actions.map { it.title.toString() })
         val firstAction = shown.actions[0]
         val broadcastIntent = shadowOf(firstAction.actionIntent).savedIntent
-        SourcePocketAnswerReceiver().onReceive(context, broadcastIntent)
+        context.sendBroadcast(broadcastIntent)
         harness.settle {
             runBlocking { harness.db.senderReplyDao().forQuestion(harness.pairing, EVENT, SOURCE_QUESTION) } != null
         }
@@ -124,7 +124,7 @@ class Batch1NotificationPrivacyAndQuickActionsTest {
         try {
             val firstAction = harness.shown(tag)!!.actions[0]
             val broadcastIntent = shadowOf(firstAction.actionIntent).savedIntent
-            SourcePocketAnswerReceiver().onReceive(context, broadcastIntent)
+            context.sendBroadcast(broadcastIntent)
             harness.settle {
                 runBlocking { harness.db.answerAttemptDao().recentOutcomesFlow().first() }
                     .any { it.answerKind == AnswerAttempts.SOURCE_POCKET && it.outcome == AnswerAttempts.LOCKED }
@@ -137,7 +137,7 @@ class Batch1NotificationPrivacyAndQuickActionsTest {
     }
 
     @Test fun malformedQuickOptionIntentIsTracedSafely() = runBlocking {
-        SourcePocketAnswerReceiver().onReceive(context, Intent(SourcePocketAnswerReceiver.ACTION_ANSWER))
+        context.sendBroadcast(Intent(context, SourcePocketAnswerReceiver::class.java).setAction(SourcePocketAnswerReceiver.ACTION_ANSWER))
         harness.settle {
             runBlocking { harness.db.answerAttemptDao().recentOutcomesFlow().first() }
                 .any { it.answerKind == AnswerAttempts.SOURCE_POCKET && it.outcome == AnswerAttempts.MALFORMED }

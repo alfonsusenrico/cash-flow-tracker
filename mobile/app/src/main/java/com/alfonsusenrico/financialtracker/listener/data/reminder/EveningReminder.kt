@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 object QuestionUrgency {
     fun isLight(kind: QuestionKind?): Boolean = kind == QuestionKind.PURPOSE
 
-    /** Whether a light question waits for the evening instead of its own prompt. */
+    /** Whether light questions wait for the evening, so their alert interrupts no more than a recorded transaction. */
     fun batched(prefs: AppPreferences): Boolean = prefs.isEveningReminderEnabled
 
     /** Urgent questions first, each group newest first, as the hub and the question sheet list them. */

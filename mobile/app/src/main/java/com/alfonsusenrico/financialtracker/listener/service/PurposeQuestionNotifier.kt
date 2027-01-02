@@ -16,11 +16,15 @@ import com.alfonsusenrico.financialtracker.listener.R
 import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEntity
 import com.alfonsusenrico.financialtracker.listener.data.network.model.IngestResultItem
 import com.alfonsusenrico.financialtracker.listener.data.network.model.PurposeQuestion
+import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
+import com.alfonsusenrico.financialtracker.listener.data.reminder.QuestionUrgency
 import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeQuestions
 import com.alfonsusenrico.financialtracker.listener.receiver.PurposeAnswerReceiver
 
 /**
- * The "Apa ini?" prompt. It uses the record's alert slot (tag = record key, as in [TransactionNotifier]),
+ * The question of a recorded payment: "Apa ini?", or a named shop's category. While the evening reminder is on,
+ * it replaces the recorded-transaction alert in that alert's channel, so an unanswered payment never reads as
+ * recorded and never interrupts more than a recorded one. It uses the record's alert slot (tag = record key, as in [TransactionNotifier]),
  * so one payment shows one notification, and the recorded alert replaces it once the question closes.
  */
 object PurposeQuestionNotifier {
@@ -34,12 +38,20 @@ object PurposeQuestionNotifier {
     data class PromptAction(val suggestionId: String?, val label: String)
     data class PromptContent(val title: String, val text: String, val actions: List<PromptAction>)
 
+    /** Whether questions use the recorded-transaction channel because the rest waits for the evening. */
+    private fun waits(context: Context) = QuestionUrgency.batched(AppPreferences(context))
+
     private fun id(recordKey: String) = recordKey.hashCode() and Int.MAX_VALUE
 
     /** The prompt's title, text and buttons; "Tulis" keeps its slot whenever text answers are allowed. */
-    fun content(item: IngestResultItem, question: PurposeQuestion): PromptContent {
+    fun content(item: IngestResultItem, question: PurposeQuestion, waits: Boolean = false): PromptContent {
         val account = PurposeQuestions.accountLabel(item)?.takeIf { it.isNotBlank() }
-        val title = "Apa ini? ${PurposeQuestions.rupiah(question.amount!!)}" + account?.let { " · $it" }.orEmpty()
+        val amount = PurposeQuestions.rupiah(question.amount!!) + account?.let { " · $it" }.orEmpty()
+        val title = when {
+            waits -> "Perlu dijawab · $amount"
+            !question.merchant.isNullOrBlank() -> "${question.merchant}, termasuk apa? $amount"
+            else -> "Apa ini? $amount"
+        }
         val suggestions = question.suggestions.orEmpty()
         val allowsText = question.allowsText == true
         val shown = suggestions.take(if (allowsText) MAX_ACTIONS - 1 else MAX_ACTIONS)
@@ -59,11 +71,12 @@ object PurposeQuestionNotifier {
         return (if (space >= max / 2) cut.substring(0, space) else cut).trimEnd() + "…"
     }
 
-    private fun manager(context: Context): NotificationManager? {
+    private fun manager(context: Context, waits: Boolean): NotificationManager? {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return null
         val manager = context.getSystemService(NotificationManager::class.java)
+        if (waits) return TransactionNotifier.usableManager(manager)
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             // High importance: the owner should see the question within seconds of paying.
             manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Apa ini?", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -76,6 +89,8 @@ object PurposeQuestionNotifier {
         }
     }
 
+    private fun channel(waits: Boolean) = if (waits) TransactionNotifier.CHANNEL_ID else CHANNEL_ID
+
     private fun open(context: Context, row: RawNotificationEntity, recordKey: String): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             data = Uri.parse("cft://purpose/${row.backendEventId}/${row.id}")
@@ -85,11 +100,11 @@ object PurposeQuestionNotifier {
         return PendingIntent.getActivity(context, id(recordKey), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun builder(context: Context, row: RawNotificationEntity, recordKey: String) =
-        NotificationCompat.Builder(context, CHANNEL_ID)
+    private fun builder(context: Context, row: RawNotificationEntity, recordKey: String, waits: Boolean) =
+        NotificationCompat.Builder(context, channel(waits))
             .setSmallIcon(R.drawable.ic_notification)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(NotificationCompat.Builder(context, CHANNEL_ID)
+            .setPublicVersion(NotificationCompat.Builder(context, channel(waits))
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle("Ada transaksi yang perlu dijawab").build())
             .setContentIntent(open(context, row, recordKey))
             .setOnlyAlertOnce(true)
@@ -100,10 +115,11 @@ object PurposeQuestionNotifier {
         val question = PurposeQuestions.valid(item) ?: return false
         val recordKey = item.recordKey!!
         val pairing = row.pairingContext ?: return false
-        val manager = manager(context) ?: return false
+        val waits = waits(context)
+        val manager = manager(context, waits) ?: return false
         if (activeOnly && manager.activeNotifications.none { it.tag == recordKey && it.id == id(recordKey) }) return false
-        val content = content(item, question)
-        val notification = builder(context, row, recordKey)
+        val content = content(item, question, waits)
+        val notification = builder(context, row, recordKey, waits)
             .setContentTitle(content.title)
             .setContentText(problem ?: content.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(problem?.let { "$it\n${content.text}" } ?: content.text))
@@ -133,8 +149,9 @@ object PurposeQuestionNotifier {
     /** Replaces the prompt with an answer's state; it never alerts again. */
     fun showState(context: Context, row: RawNotificationEntity, message: String) {
         val recordKey = row.recordKey ?: return
-        val manager = manager(context) ?: return
-        val notification = builder(context, row, recordKey).setContentTitle("Apa ini?")
+        val waits = waits(context)
+        val manager = manager(context, waits) ?: return
+        val notification = builder(context, row, recordKey, waits).setContentTitle("Apa ini?")
             .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setSilent(true).build()
         try {

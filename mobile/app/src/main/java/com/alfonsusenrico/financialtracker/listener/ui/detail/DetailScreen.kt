@@ -85,7 +85,9 @@ class DetailActions(
     val onSubmit: (row: RawNotificationEntity, mode: FormMode, editableId: String?, draft: TransactionDraft, done: (Boolean) -> Unit) -> Unit,
     val onCorrectLabel: (row: RawNotificationEntity, change: LabelChange, done: (Boolean) -> Unit) -> Unit = { _, _, _ -> },
     /** "Lihat di Buku Kas": the full edit of a recorded notification lives on the web. */
-    val onOpenLedger: () -> Unit = {}
+    val onOpenLedger: () -> Unit = {},
+    /** "Buka Tinjau": a flagged record is settled on the web. */
+    val onOpenReview: () -> Unit = {}
 )
 
 @Composable
@@ -95,7 +97,8 @@ fun DetailRoute(
     rowId: Long,
     onBack: () -> Unit,
     onOpenQuestion: (Long) -> Unit,
-    onOpenLedger: () -> Unit = {}
+    onOpenLedger: () -> Unit = {},
+    onOpenReview: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val row by remember(rowId) { viewModel.row(rowId) }.collectAsState(initial = null)
@@ -139,6 +142,7 @@ fun DetailRoute(
                 }
             },
             onOpenLedger = onOpenLedger,
+            onOpenReview = onOpenReview,
             onSubmit = { target, mode, _, draft, done ->
                 when (mode) {
                     // Recorded notification rows are corrected with "Perbaiki label"; full edits are on the web.
@@ -330,6 +334,13 @@ private fun StatePanel(
             if (abilities.canResolve) {
                 CompanionButton("Catat manual", { openForm(FormMode.MANUAL_RECORD) }, Modifier.fillMaxWidth(), ButtonKind.GHOST, enabled = !busy)
             }
+        }
+        RowPresentation.flagged(row, item.recorded) -> {
+            StateBox(
+                StatusTone.WARN, Icons.Outlined.WarningAmber, "Perlu dicek",
+                "Sudah masuk catatan, tapi tracker belum yakin. Cek dan selesaikan di Tinjau."
+            )
+            CompanionButton("Buka Tinjau (web)", actions.onOpenReview, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Outlined.OpenInNew)
         }
         abilities.canSubmit -> {
             StateBox(

@@ -112,32 +112,38 @@ class EveningReminderTest {
         assertEquals("Ada 3 pertanyaan ringan hari ini", EveningReminderNotifier.title(3))
     }
 
-    private suspend fun consume(batch: Boolean): Pair<Int, Int> {
+    private suspend fun consume(result: IngestResultItem = PurposeFixtures.result()): Pair<Int, Int> {
         var purposePrompts = 0
         var recordAlerts = 0
         val results = NotificationResults(
             context, db, postConfirmation = { _, _ -> true }, clearConfirmation = {},
-            postPurpose = { _, _, _ -> purposePrompts++; true }, scheduleFollowUp = { _, _ -> },
-            batchLightQuestions = { batch }
+            postPurpose = { _, _, _ -> purposePrompts++; true }, scheduleFollowUp = { _, _ -> }
         ) { _: IngestResultItem, _: Boolean -> recordAlerts++; true }
         val pairing = prefs.pairingContext
         val id = db.notificationDao().insertOrIgnore(RawNotificationEntity(
             deviceId = "fictional", packageName = "com.bca.mybca.omni.android", appLabel = "myBCA", postTime = 1,
             title = "Financial Diary", payloadHash = PurposeFixtures.HASH
         ))
-        assertTrue(results.consume(db.notificationDao().getById(id)!!, PurposeFixtures.result(), pairing))
+        assertTrue(results.consume(db.notificationDao().getById(id)!!, result, pairing))
         results.deliverPendingAlerts(pairing)
         return purposePrompts to recordAlerts
     }
 
-    @Test fun withTheReminderOnAPurposeQuestionAlertsAsTheRecordAndWaitsInTheApp() = runBlocking {
-        assertEquals(0 to 1, consume(batch = true))
+    @Test fun withTheReminderOnAPurposeQuestionAlertsAsTheQuestionAndWaitsInTheApp() = runBlocking {
+        assertTrue(prefs.isEveningReminderEnabled)
+        assertEquals(1 to 0, consume())
         // The question still waits under "Perlu dijawab" and in the question sheet.
         assertEquals(1, EveningReminderWorker.lightQuestionCount(db))
     }
 
     @Test fun withTheReminderOffAPurposeQuestionIsPromptedAtOnce() = runBlocking {
-        assertEquals(1 to 0, consume(batch = false))
+        prefs.isEveningReminderEnabled = false
+        assertEquals(1 to 0, consume())
+    }
+
+    @Test fun anInvalidQuestionFallsBackToTheRecordedAlert() = runBlocking {
+        val invalid = PurposeFixtures.result(PurposeFixtures.questionJson(suggestions = 0, allowsText = false))
+        assertEquals(0 to 1, consume(invalid))
     }
 
     @Test fun theDefaultFollowsTheSetting() {

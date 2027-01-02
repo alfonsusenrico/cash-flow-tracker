@@ -54,6 +54,25 @@ object TransactionNotifier {
         }
     }
 
+    /** [manager] with the alert channel in place, or null when the owner turned the channel or the app's alerts off. */
+    fun usableManager(manager: NotificationManager): NotificationManager? {
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Notifikasi Transaksi",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Menampilkan konfirmasi saat transaksi baru tercatat"
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
+            }
+            manager.createNotificationChannel(channel)
+        }
+        return manager.takeIf {
+            it.areNotificationsEnabled() &&
+                it.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
+    }
+
     fun notifyRecorded(
         context: Context,
         item: IngestResultItem,
@@ -66,20 +85,7 @@ object TransactionNotifier {
         ) return false
         return try {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "Notifikasi Transaksi",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                ).apply {
-                    description = "Menampilkan konfirmasi saat transaksi baru tercatat"
-                    lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
-                }
-                manager.createNotificationChannel(channel)
-            }
-            if (!manager.areNotificationsEnabled() ||
-                manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
-            ) return false
+            if (usableManager(manager) == null) return false
 
             val title = formatTitle(item)
             val body = formatBody(item)

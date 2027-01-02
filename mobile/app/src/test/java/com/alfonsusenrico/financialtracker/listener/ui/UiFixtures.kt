@@ -69,6 +69,33 @@ object UiFixtures {
         result = recordedResult(id.toInt() + 10, type, description, amount, "GoPay Contoh", category)
     )
 
+    /** One side of a transfer: recorded, but the tracker still waits for the owner to settle it in Tinjau. */
+    fun flagged(id: Long = 26, reviewStatus: String = "needs_review") = row(
+        id, "Dana masuk", "Kamu menerima Rp500.000.", at(today, 7, 45),
+        app = "GoPay", packageName = "com.gojek.gopay", status = "recorded",
+        result = recordedResult(id.toInt() + 10, "income", "Transfer masuk", 500_000, "GoPay Contoh", null) + mapOf(
+            "review_status" to reviewStatus
+        )
+    )
+
+    /** A payment to a named shop whose category the tracker is unsure of. */
+    fun shopPurpose(id: Long = 27) = row(
+        id, "Jago", "You've paid Rp125.000 to Kedai Awan.", at(today, 7, 50),
+        app = "Bank Jago", packageName = "com.jago.digitalbanking", status = "recorded", purposeQuestionId = uuid(927),
+        result = recordedResult(id.toInt(), "expense", "Kedai Awan", 125_000, "Jago · Utama", "Belanja Harian") + mapOf(
+            "review_status" to "needs_review",
+            "question" to mapOf(
+                "type" to "purpose", "question_id" to uuid(927), "transaction_id" to uuid(id.toInt() + 500),
+                "direction" to "expense", "amount" to 125_000, "currency" to "IDR", "merchant" to "Kedai Awan",
+                "prompt" to "Kedai Awan, termasuk apa? Rp125.000 dari Jago · Utama",
+                "allows_text" to true, "text_max_length" to 200,
+                "suggestions" to listOf(
+                    mapOf("id" to "s1", "kind" to "current", "label" to "Belanja Harian", "category_name" to "Belanja Harian")
+                )
+            )
+        )
+    )
+
     /** An expense the tracker recorded from the owner's habits instead of asking (tracker 1.8.0 and later). */
     fun habit(id: Long = 24, date: LocalDate = today) = row(
         id, "Pembayaran berhasil", "Kamu baru aja bayar Rp27.000 ke Warung Contoh.", at(date, 12, 10),

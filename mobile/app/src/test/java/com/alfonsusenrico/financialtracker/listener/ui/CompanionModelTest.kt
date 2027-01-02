@@ -11,6 +11,8 @@ import com.alfonsusenrico.financialtracker.listener.ui.model.OpenQuestions
 import com.alfonsusenrico.financialtracker.listener.ui.model.QuestionKind
 import com.alfonsusenrico.financialtracker.listener.ui.model.RowAbilities
 import com.alfonsusenrico.financialtracker.listener.ui.model.RowPresentation
+import com.alfonsusenrico.financialtracker.listener.ui.questions.questionContext
+import com.alfonsusenrico.financialtracker.listener.ui.questions.questionHeading
 import com.alfonsusenrico.financialtracker.listener.ui.theme.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -117,6 +119,25 @@ class CompanionModelTest {
         assertNull(review.amount)
         assertEquals(MoneyDirection.IN, RowPresentation.of(UiFixtures.sender()).direction)
         assertEquals(112_590L, RowPresentation.of(UiFixtures.sender()).amount)
+    }
+
+    @Test fun aFlaggedRecordIsNotShownAsDone() {
+        assertEquals("Perlu dicek", RowPresentation.of(UiFixtures.flagged()).status.label)
+        assertEquals("Tercatat", RowPresentation.of(UiFixtures.flagged(reviewStatus = "reviewed")).status.label)
+        assertEquals("Tercatat", RowPresentation.of(UiFixtures.flagged(reviewStatus = "auto")).status.label)
+        // An older server sends no review status; a question on the phone keeps its own label.
+        assertEquals("Tercatat", RowPresentation.of(UiFixtures.recorded(20, "Kopi Contoh", 32_000)).status.label)
+        assertEquals("Apa ini?", RowPresentation.of(UiFixtures.shopPurpose()).status.label)
+        val visible = listOf(UiFixtures.flagged(), UiFixtures.flagged(28, "reviewed"), UiFixtures.shopPurpose())
+        assertEquals(listOf(26L), ActivityFilter.PENDING.select(visible, emptyList(), emptyList(), emptyList()).map { it.id })
+    }
+
+    @Test fun aNamedShopIsAskedForItsCategoryInTanya() {
+        val shop = RowPresentation.of(UiFixtures.shopPurpose())
+        assertEquals("Termasuk apa?", questionHeading(shop, shop.question!!))
+        assertEquals("Kedai Awan, termasuk apa? Rp125.000 dari Jago · Utama", questionContext(shop))
+        val unnamed = RowPresentation.of(UiFixtures.purpose())
+        assertEquals("Apa ini?", questionHeading(unnamed, unnamed.question!!))
     }
 
     @Test fun abilitiesFollowTheDetailSheetRules() {

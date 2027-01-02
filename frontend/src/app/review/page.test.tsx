@@ -448,6 +448,29 @@ describe("Tinjau", () => {
     expect(raw).not.toHaveAttribute("lang");
   });
 
+  it("A named shop with an unsure category", async () => {
+    const base = queue();
+    const [entry] = base.questions;
+    currentQueue = { ...base, questions: [{
+      ...entry!,
+      question: {
+        ...entry!.question, merchant: "Kedai Awan", prompt: "Kedai Awan, termasuk apa? Rp187.500 dari BCA Harian",
+        suggestions: [{ id: "s1", kind: "current", label: "Makanan & Minuman", category_name: "Makanan & Minuman", kakeibo: "need" }],
+      },
+      transaction: { ...entry!.transaction, name: "Kedai Awan", merchant: "Kedai Awan" },
+    }] };
+    const { unmount } = renderPage();
+    await loaded();
+    expect(itemHeading()).toHaveTextContent("Kedai Awan, termasuk apa? Rp187.500 dari BCA Harian");
+    expect(pane().querySelector(".tj-meta")).toHaveTextContent("Kedai Awan · −Rp 187.500 · 21 Okt 18.00 · BCA Harian");
+    expect(within(pane()).getByRole("button", { name: /Makanan & Minuman/ }).textContent?.match(/Makanan & Minuman/g)).toHaveLength(1);
+    unmount();
+    ctx.hidden = true;
+    renderPage();
+    await loaded();
+    expect(itemHeading()).toHaveTextContent("Kedai Awan, termasuk apa? Dari BCA Harian");
+  });
+
   it("Hidden balances", async () => {
     ctx.hidden = true;
     renderPage();

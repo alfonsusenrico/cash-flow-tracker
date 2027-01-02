@@ -48,7 +48,7 @@ class ReviewResultRefreshTest {
 
     private suspend fun store(
         n: Int, status: String, capturedAt: Long = now - TimeUnit.DAYS.toMillis(3), pairingContext: String = pairing,
-        eventId: String? = event(n)
+        eventId: String? = event(n), resultJson: String? = null, questionId: String? = null
     ): Long {
         val dao = db.notificationDao()
         val id = dao.insertOrIgnore(RawNotificationEntity(
@@ -58,7 +58,8 @@ class ReviewResultRefreshTest {
         dao.saveCompletion(
             id = id, accepted = true, syncedAt = 1, eventId = eventId, status = status,
             errorCode = if (status in ReviewResultRefresh.STATUSES) "fictional_noise" else null, recordKey = null,
-            transactionId = null, pairingContext = pairingContext, nextCheckAt = null, checkAttempt = 0, resultJson = null
+            transactionId = null, pairingContext = pairingContext, nextCheckAt = null, checkAttempt = 0, resultJson = resultJson,
+            purposeQuestionId = questionId
         )
         return id
     }
@@ -79,6 +80,19 @@ class ReviewResultRefreshTest {
 
         assertEquals(3, refresh())
         assertEquals(setOf(event(1), event(2), event(10)), refreshed.toSet())
+    }
+
+    @Test fun readsRecordsFlaggedForReviewThatHaveNoQuestion() = runBlocking {
+        fun result(status: String) = """{"status":"recorded","type":"income","review_status":"$status"}"""
+        val flagged = store(1, "recorded", resultJson = result("needs_review"))
+        // The phone labels what it recognises while capturing, so the label does not settle a record.
+        db.notificationDao().saveOwnerLabel(flagged, "income", 25_000.0, "in", null, now)
+        store(2, "recorded", resultJson = result("reviewed"))
+        store(3, "recorded", resultJson = result("needs_review"), questionId = "00000000-0000-4000-8000-000000000905")
+        store(4, "recorded", resultJson = result("needs_review"), capturedAt = now - TimeUnit.DAYS.toMillis(31))
+
+        assertEquals(1, refresh())
+        assertEquals(listOf(event(1)), refreshed)
     }
 
     @Test fun leavesOwnerLabelledRowsAndRowsWithUnsentRepliesAlone() = runBlocking {
