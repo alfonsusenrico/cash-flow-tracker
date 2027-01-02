@@ -449,5 +449,3 @@ def separate_purchase(cur, user_id: str, purchase_id: str) -> None:
         (user_id, removed["move_id"]),
     )
     match_purchases(cur, user_id, [str(found["credit_account_id"])])
-
-
