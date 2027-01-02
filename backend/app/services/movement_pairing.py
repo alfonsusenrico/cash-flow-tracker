@@ -28,6 +28,7 @@ from app.services.movement_linkage import (
 )
 from app.services.notification_resolution import pairing_evidence
 from app.services.provenance import system_provenance
+from app.services.set_aside import watch_move
 from app.services.system_categories import INTERNAL_MOVEMENT, is_movement, is_system_sql
 from app.services.transaction_text import text_fields
 
@@ -705,6 +706,7 @@ def attach_events_to_movement(cur, user_id: str, movement_id: str, accounts: dic
                WHERE user_id = %s AND id = %s""",
             (movement_id, role, key, json.dumps(snapshot), user_id, event["id"]),
         )
+    watch_move(cur, user_id, str(events[0]["id"]), movement_id)
 
 
 def pair_legs(cur, user_id: str, leg: dict, counterpart: dict, fee: int, accounts: dict[str, dict]) -> dict:

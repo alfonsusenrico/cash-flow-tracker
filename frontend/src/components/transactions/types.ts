@@ -160,6 +160,19 @@ export interface ReimbursementLinkLine {
   expense_amount?: number;
 }
 
+/** Money moved into a credit account's pocket and the purchases it pays for (ask-purchase-behind-set-aside). */
+export type SetAsideLinks =
+  | {
+      role: "move";
+      credit_account_name: string;
+      /** The purchase question is open; `remaining` is what no purchase explains yet. */
+      asks: boolean;
+      not_purchase: boolean;
+      remaining: number;
+      purchases: { id: string; name: string | null; amount: number; date: string }[];
+    }
+  | { role: "purchase"; move: { id: string; amount: number; date: string; source_name: string; pocket_name: string } };
+
 export interface ReimbursementLinks {
   /** On a reimbursement: the expenses it repays, oldest first; empty when it has none. */
   repays: ReimbursementLinkLine[];
@@ -173,6 +186,7 @@ export interface ReimbursementLinks {
 /** The detail adds what only one row needs: its waiting state and the owner's own source text. */
 export interface LedgerRowDetail extends LedgerRow {
   reimbursement?: ReimbursementLinks;
+  set_aside?: SetAsideLinks | null;
   waiting?: boolean;
   origin?: { kind: "notification"; app: string | null; title: string | null; text: string } | { kind: "capture"; text: string } | null;
 }

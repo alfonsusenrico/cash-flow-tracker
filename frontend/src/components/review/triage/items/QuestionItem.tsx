@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { AnswerDialog } from "@/components/review/AnswerDialog";
 import { bucketName } from "@/components/beranda/words";
 import type { Words } from "@/lib/i18n/types";
-import type { PurposeQuestionEntry, PurposeSuggestion } from "@/lib/review";
+import { asksForPurchase, type PurposeQuestionEntry, type PurposeSuggestion } from "@/lib/review";
 import { Answer, AnswerList } from "../Answers";
 import { SignedAmount } from "../ItemBody";
 import { dateTime } from "../copy";
@@ -22,8 +22,16 @@ function asksForSource(entry: PurposeQuestionEntry): boolean {
   return entry.question.suggestions.some((suggestion) => suggestion.kind === "source_account" || suggestion.kind === "not_own_account");
 }
 
-function suggestionDetail({ t, format }: Words, suggestion: PurposeSuggestion, first: boolean): string {
+function suggestionDetail({ t, format }: Words, suggestion: PurposeSuggestion, first: boolean, hidden: boolean): string {
   if (suggestion.kind === "not_own_account") return t("review.answer.notOwnDetail");
+  if (suggestion.kind === "not_purchase") return t("review.answer.notPurchaseDetail");
+  if (suggestion.kind === "typed") {
+    return [
+      first ? t("review.answer.suggested") : null,
+      t("review.answer.alreadyRecorded", { date: suggestion.date ? format.shortDateAt(suggestion.date) : "" }),
+      hidden || suggestion.amount == null ? null : format.money(suggestion.amount),
+    ].filter(Boolean).join(" · ");
+  }
   if (suggestion.kind === "source_account") {
     const { basis } = suggestion;
     if (!basis) return t("review.answer.fromAccount");
@@ -76,10 +84,10 @@ function QuestionAnswers({
             <Answer
               key={suggestion.id}
               n={index + 1}
-              primary={index === 0}
+              primary={index === 0 && suggestion.kind !== "not_purchase"}
               disabled={ctx.pending}
               label={suggestion.label}
-              detail={suggestionDetail(ctx.words, suggestion, index === 0)}
+              detail={suggestionDetail(ctx.words, suggestion, index === 0, ctx.hidden)}
               onClick={() => void onAnswer({ suggestion_id: suggestion.id })}
             />
           ))}
@@ -110,12 +118,17 @@ function QuestionAnswers({
 }
 
 /** The question while balances are hidden; what a salary-worded arrival differs in is still said. */
-function questionWithoutAmount({ t }: Words, { question, transaction }: PurposeQuestionEntry): string {
+function questionWithoutAmount({ t }: Words, entry: PurposeQuestionEntry): string {
+  const { question, transaction } = entry;
   const account = transaction.account_name;
   if (question.prompt_code === "questions.purpose.arrival_source") return t("review.question.awaitingIn", { account });
   if (question.prompt_code === "questions.purpose.income_salary_amount") return t("review.question.salaryAmountHidden", { account });
   if (question.prompt_code === "questions.purpose.income_salary_recorded") {
     return t("review.question.salaryRecordedHidden", { account, date: String(question.prompt_params?.date ?? "") });
+  }
+  if (asksForPurchase(entry)) {
+    const credit = { account: String(question.prompt_params?.account ?? "") };
+    return question.prompt_code === "questions.set_aside.rest" ? t("review.question.restHidden", credit) : t("review.question.purchaseHidden", credit);
   }
   if (question.merchant) return t("review.question.shopHidden", { shop: question.merchant, account });
   return t("review.question.purposeHidden", { account });
@@ -131,13 +144,14 @@ export function questionParts(
   const { t, format } = ctx.words;
   const { transaction } = entry;
   const income = transaction.type === "income";
+  const purchase = asksForPurchase(entry);
   const shop = entry.question.merchant;
   const question = ctx.hidden ? questionWithoutAmount(ctx.words, entry) : entry.question.prompt;
   return {
     question,
     meta: [
-      shop ?? (income ? t("review.meta.moneyIn") : t("review.meta.noStore")),
-      <SignedAmount key="amount" amount={transaction.amount} direction={income ? "income" : "expense"} />,
+      purchase ? t("review.meta.setAside") : shop ?? (income ? t("review.meta.moneyIn") : t("review.meta.noStore")),
+      <SignedAmount key="amount" amount={transaction.amount} direction={purchase ? "transfer" : income ? "income" : "expense"} />,
       dateTime(format, transaction.date),
       transaction.account_name,
     ],

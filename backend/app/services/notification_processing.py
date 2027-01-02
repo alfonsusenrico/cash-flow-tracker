@@ -22,6 +22,7 @@ from app.services.notification_application import (
 from app.services.arrival_sources import BASIS_FIELD, automatic_source
 from app.services.habits import basis_text, habit_applies, habit_label
 from app.services.known_salary import BASIS_FIELD as SALARY_BASIS_FIELD, salary_applies, salary_explanation
+from app.services.set_aside import companion_question
 from app.services.notification_context import load_context, sanitize_text
 from app.services.notification_evidence import EvidenceError, collect_facts, notification_text
 from app.services.notification_mapping import (
@@ -139,6 +140,8 @@ def compact_result(cur, event: dict) -> dict:
                     "basis": t(language, "reasons.pocketHabit.basis", agreeing=pocket_basis["agreeing"],
                                support=pocket_basis["support"]),
                 }
+        if question := companion_question(cur, event):
+            result["question"] = question
         if basis := (event.get("interpretation") or {}).get(BASIS_FIELD):
             if source := automatic_source(cur, str(event["user_id"]), str(event["transaction_id"]), basis):
                 # Companions show this field's text as it is, so they need no release for a learned source.

@@ -1,19 +1,19 @@
 # Tasks
 
 ## 1. Data and setting
-- [ ] 1.1 Migration for the column and two tables, with ownership and uniqueness rules. Evidence: migration test on disposable PostgreSQL from the current version.
-- [ ] 1.2 Read, save and validate the set-aside pocket. Evidence: `test_credit_set_aside.py`, including another owner's account and every invalid kind.
+- [x] 1.1 Migration for the column and two tables, with ownership and uniqueness rules. Evidence: migration test on disposable PostgreSQL from the current version.
+- [x] 1.2 Read, save and validate the set-aside pocket. Evidence: `test_set_aside.py`, including another owner's account and every invalid kind.
 
 Expected Result: a credit account remembers its pocket and behaves as before without one.
 
 ## 2. Matching and asking
-- [ ] 2.1 Match typed purchases: single, two or three, two possible matches, near amounts, edits and deletions. Evidence: unit tests and database tests, including two moves at once.
-- [ ] 2.2 Open, list, count and close the question; hide it from companions before 2.5.0. Evidence: API tests for the result, Tinjau, counts and each version.
+- [x] 2.1 Match typed purchases: single, two or three, two possible matches, near amounts, edits and deletions. Evidence: unit tests and database tests, including two moves at once.
+- [x] 2.2 Open, list, count and close the question; hide it from companions before 2.5.0. Evidence: API tests for the result, Tinjau, counts and each version.
 
 Expected Result: only unexplained captured moves ask, once each.
 
 ## 3. Answering
-- [ ] 3.1 Suggestions, text through Catat's reader, partial amounts, "Bukan belanja", repeat and undo. Evidence: API tests with a fake model, including model failure and balances before and after.
+- [x] 3.1 Suggestions, text through Catat's reader, partial amounts, "Bukan belanja", repeat and undo. Evidence: API tests with a fake model, including model failure and balances before and after.
 - [ ] 3.2 Run the capture eval and compare it with the current baseline. Evidence: eval result in `verification.md`.
 
 Expected Result: an answer records exactly one purchase, and undo restores the earlier state.

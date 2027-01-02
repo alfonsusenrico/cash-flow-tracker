@@ -58,6 +58,7 @@ from app.services.receipts import (
 from app.services.reimbursement_links import (
     auto_link_exact_reimbursement, drop_invalid_links, link_details, remove_links, set_links,
 )
+from app.services.set_aside import match_purchases, separate_purchase, transaction_links
 from app.services.reimbursements import (
     category_offsets_spending,
     load_spending_offsets,
@@ -1271,6 +1272,10 @@ def create_transaction(payload: TransactionCreate, current_user: dict = Depends(
                     payload.credit_terms.installment_count, payload.credit_terms.first_due_date,
                 )
 
+            if is_credit(matched_source):
+                # A purchase typed after its money was set aside answers the open question by itself.
+                match_purchases(cur, user_id, [account_id])
+
             if allocation_values:
                 for debt_id, allocated_amount in allocation_values:
                     cur.execute(
@@ -1397,6 +1402,7 @@ def get_transaction(transaction_id: UUID, current_user: dict = Depends(get_curre
             origin = load_origin(cur, user_id, tid, r.get("movement_id"))
             credit_block = load_credit_blocks(cur, user_id, [r], with_installments=True)[tid]
             reimbursement = link_details(cur, user_id, tid, int(r["amount"]))
+            set_aside = transaction_links(cur, user_id, r)
 
     return {
         "ok": True,
@@ -1439,6 +1445,8 @@ def get_transaction(transaction_id: UUID, current_user: dict = Depends(get_curre
             "credit": credit_block,
             "saving_flow": r["saving_flow"],
             "reimbursement": reimbursement,
+            # The purchases behind money set aside, or the move this purchase explains.
+            "set_aside": set_aside,
         },
     }
 
@@ -1805,6 +1813,7 @@ def update_transaction(
             drop_invalid_links(cur, user_id, [tid])
             if not was_offset_allowed and offset_allowed and new_offset_id is None:
                 auto_link_exact_reimbursement(cur, user_id, tid)
+            match_purchases(cur, user_id, [old_tx["account_id"], new_account_id])
             conn.commit()
 
     request_plan_linking(user_id)
@@ -1885,6 +1894,16 @@ def unlink_reimbursement(transaction_id: UUID, current_user: dict = Depends(get_
     with db_conn() as conn:
         with conn.cursor() as cur:
             remove_links(cur, user_id, str(transaction_id))
+            conn.commit()
+    return {"ok": True}
+
+
+@router.delete("/{transaction_id}/set-aside")
+def unlink_set_aside(transaction_id: UUID, current_user: dict = Depends(get_current_user)):
+    """The purchase and the money set aside do not belong together; the move asks again."""
+    with db_conn() as conn:
+        with conn.cursor() as cur:
+            separate_purchase(cur, str(current_user["id"]), str(transaction_id))
             conn.commit()
     return {"ok": True}
 

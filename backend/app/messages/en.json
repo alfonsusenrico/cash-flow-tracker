@@ -303,6 +303,12 @@
     "legacy_review_required": "This older notification arrived before the current processing. Check it and record it manually if it is missing.",
     "message_too_large": "The notification is not clear enough to record automatically. Check the amount and direction, then record it manually.",
     "missing_amount": "The notification has no amount. Enter the amount and record it manually if this is a transaction.",
+    "set_aside_amount_too_large": "The amount is more than the money set aside. Enter a smaller amount.",
+    "set_aside_answer_unclear": "Enter one purchase only, for example \"petrol\" or \"petrol 30rb\".",
+    "set_aside_credit_only": "A pocket for paying the bill is only for credit accounts.",
+    "set_aside_link_not_found": "This purchase is no longer linked to money set aside.",
+    "set_aside_pocket_invalid": "Choose an active account or pocket that holds money and has no pockets of its own.",
+    "set_aside_pocket_used": "Another credit account already uses this pocket.",
     "settlement_unproven": "The notification does not say the transaction succeeded. Record it manually only if it happened.",
     "wording_unconfirmed": "The notification's wording could not be read with certainty. Record it manually only if it happened.",
     "timestamp_timezone_required": "The notification is not clear enough to record automatically. Check the amount and direction, then record it manually.",
@@ -367,6 +373,11 @@
       "income_shop": "What kind of income is {shop}? {amount} into {account}",
       "arrival_source": "Where did this money come from? {amount} into {account}",
       "not_own_account": "Not from my accounts"
+    },
+    "set_aside": {
+      "purchase": "What was bought? {amount} on {account}",
+      "rest": "What was the rest? {amount} on {account}",
+      "not_purchase": "Not a purchase"
     },
     "topup": {
       "choose": "A debit of {amount} from {account} usually becomes a top-up to {products}. Which one?",

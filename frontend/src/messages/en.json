@@ -422,7 +422,8 @@
         "incoming": "Until it is complete, this is not counted as income."
       },
       "optionalAuto": "Optional. These transactions are recorded and stay saved if skipped.",
-      "optionalSuggestion": "Optional. Nothing changes until accepted."
+      "optionalSuggestion": "Optional. Nothing changes until accepted.",
+      "setAside": "Money set aside"
     },
     "question": {
       "purposeHidden": "What was this for? From {account}",
@@ -438,7 +439,9 @@
       "ambiguousIn": "Into {account}. Which one did it come from?",
       "suggestion": "{label}: change {count, plural, one {# older transaction} other {# older transactions}} to {category}?",
       "seenTwice": "{app} reported money that is already recorded. Is it the same transaction?",
-      "skipped": "The {app} report was skipped because it is already recorded."
+      "skipped": "The {app} report was skipped because it is already recorded.",
+      "purchaseHidden": "What was bought? On {account}",
+      "restHidden": "What was the rest? On {account}"
     },
     "held": {
       "question": {
@@ -546,7 +549,9 @@
       "recordSeparately": "Record separately",
       "recordSeparatelyIn": "Another transaction. Record it in {account}.",
       "recordSeparatelyOwn": "Another transaction. Record it on its own.",
-      "editInLedger": "Edit in Transactions"
+      "editInLedger": "Edit in Transactions",
+      "alreadyRecorded": "Recorded {date}",
+      "notPurchaseDetail": "This money was set aside for something else"
     },
     "rows": {
       "transactions": "Transactions · {n}",
@@ -1031,6 +1036,15 @@
         "repaysHeading": "Repays",
         "notCounted": "Rest, not counted",
         "shareOf": "of <amount></amount>"
+      },
+      "setAside": {
+        "purchaseHeading": "Money already set aside",
+        "moveTitle": "Transfer to {pocket}",
+        "separate": "Not for this purchase",
+        "separating": "Separating…",
+        "moveHeading": "For purchases on {account}",
+        "unexplained": "Not known yet",
+        "notPurchase": "Not a purchase"
       }
     },
     "delete": {
@@ -1056,7 +1070,9 @@
       "topup": "Recorded as an investment top-up.",
       "markFailed": "The transaction could not be marked.",
       "deleteFailed": "The transaction could not be deleted.",
-      "split": "The transfer was split into two transactions."
+      "split": "The transfer was split into two transactions.",
+      "separated": "Separated. Review asks again what was bought.",
+      "separateFailed": "This purchase could not be separated."
     },
     "edit": {
       "title": "Edit transaction",
@@ -2029,6 +2045,12 @@
     "legacy_review_required": "This older notification arrived before the current processing. Check it and record it manually if it is missing.",
     "message_too_large": "The notification is not clear enough to record automatically. Check the amount and direction, then record it manually.",
     "missing_amount": "The notification has no amount. Enter the amount and record it manually if this is a transaction.",
+    "set_aside_amount_too_large": "The amount is more than the money set aside. Enter a smaller amount.",
+    "set_aside_answer_unclear": "Enter one purchase only, for example \"petrol\" or \"petrol 30rb\".",
+    "set_aside_credit_only": "A pocket for paying the bill is only for credit accounts.",
+    "set_aside_link_not_found": "This purchase is no longer linked to money set aside.",
+    "set_aside_pocket_invalid": "Choose an active account or pocket that holds money and has no pockets of its own.",
+    "set_aside_pocket_used": "Another credit account already uses this pocket.",
     "settlement_unproven": "The notification does not say the transaction succeeded. Record it manually only if it happened.",
     "wording_unconfirmed": "The notification's wording could not be read with certainty. Record it manually only if it happened.",
     "timestamp_timezone_required": "The notification is not clear enough to record automatically. Check the amount and direction, then record it manually.",
@@ -2315,7 +2337,8 @@
         "credit": "Credit",
         "pocketOf": "Pocket in {parent}",
         "productOf": "Product in {parent}"
-      }
+      },
+      "setAside": "Money set aside in"
     },
     "actions": {
       "more": "More",
@@ -2613,7 +2636,10 @@
       "save": "Save",
       "create": "Add account",
       "saving": "Saving…",
-      "failed": "The account could not be saved."
+      "failed": "The account could not be saved.",
+      "setAside": "Payment money is set aside in (optional)",
+      "setAsideHint": "A transfer into this pocket asks what was bought, unless the purchase is already recorded.",
+      "noSetAside": "Not set aside"
     },
     "pocketForm": {
       "title": "Add a pocket in {parent}",

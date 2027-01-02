@@ -29,10 +29,23 @@ A captured move into the set-aside pocket SHALL first be matched with unmatched 
 - **WHEN** a move of Rp 48.000 is captured
 - **THEN** a question SHALL open with both as suggestions
 
+#### Scenario: One exact purchase and a combination
+- **GIVEN** unmatched purchases of Rp 50.000, Rp 20.000 and Rp 30.000
+- **WHEN** a move of Rp 50.000 is captured
+- **THEN** only the Rp 50.000 purchase SHALL be linked
+
 #### Scenario: Purchase typed after the move
 - **GIVEN** an open question for Rp 48.000
 - **WHEN** the owner types a Rp 48.000 purchase on "Paylater Contoh" in Catat
 - **THEN** the question SHALL close and no second purchase SHALL be created
+
+#### Scenario: Correcting or deleting a linked purchase
+- **WHEN** the owner changes the amount of an automatically linked purchase, or deletes any linked purchase
+- **THEN** the move SHALL be matched again, and a question SHALL open when nothing explains it
+
+#### Scenario: Separating a wrong match
+- **WHEN** the owner chooses "Bukan untuk belanja ini" on a linked purchase
+- **THEN** both transactions SHALL stay unchanged, the question SHALL open again, and the app SHALL NOT link that move by itself again
 
 ### Requirement: Purchase Question for Set-Aside Money
 When typed purchases do not explain a captured move, the system SHALL ask what was bought, naming the remaining amount and the credit account, with up to three suggestions, free text and "Bukan belanja". It SHALL NOT record a purchase before an answer.
@@ -49,6 +62,14 @@ When typed purchases do not explain a captured move, the system SHALL ask what w
 #### Scenario: Moves that are never asked about
 - **WHEN** money leaves the set-aside pocket, or a move into it is typed by hand
 - **THEN** no question SHALL open
+
+#### Scenario: Setting or account removed
+- **WHEN** the pocket, its main account or the credit account is archived, or the setting is cleared
+- **THEN** open questions for it SHALL close and no new one SHALL open
+
+#### Scenario: Counted once
+- **WHEN** a purchase question is open
+- **THEN** it SHALL count once in Tinjau's number and appear once in the list filtered on waiting rows
 
 #### Scenario: Older companion
 - **WHEN** a companion older than 2.5.0 reads the move's result
@@ -68,6 +89,18 @@ An answer SHALL record one expense on the credit account with the move's time un
 #### Scenario: More than the remaining amount
 - **WHEN** the answer names Rp 90.000 and Rp 75.000 remains
 - **THEN** the response SHALL be 422 with a readable message and nothing SHALL be recorded
+
+#### Scenario: Rounded transfer
+- **WHEN** the answer names Rp 48.056 for a move of Rp 48.000, or leaves Rp 1.000 or less unexplained
+- **THEN** the named amount SHALL be recorded and the question SHALL close
+
+#### Scenario: Answer without a purchase, or with several
+- **WHEN** the answer is only an amount, or names two amounts
+- **THEN** the response SHALL be 422 with a readable message and nothing SHALL be recorded
+
+#### Scenario: Suggestion that changed meanwhile
+- **WHEN** the owner chooses a suggestion that the server no longer offers
+- **THEN** the response SHALL be 422 and nothing SHALL be recorded
 
 #### Scenario: Not a purchase
 - **WHEN** the owner answers "Bukan belanja"

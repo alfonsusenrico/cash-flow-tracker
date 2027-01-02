@@ -6,6 +6,7 @@ import { ListRow } from "@/components/workspace/lists";
 import { EmptyState } from "@/components/workspace/primitives";
 import { Rail, RailItem, RailRule } from "@/components/workspace/rail";
 import type { Words } from "@/lib/i18n/types";
+import { asksForPurchase } from "@/lib/review";
 import { isOptionalFolder, NEEDED_FOLDERS, OPTIONAL_FOLDERS, type FolderKey, type Triage, type TriageItem } from "@/lib/triage";
 import { SignedAmount } from "./ItemBody";
 import { dateTime, folderName, heldDirection, itemDate, itemTitle } from "./copy";
@@ -56,7 +57,7 @@ function rowIcon(item: TriageItem): IconName {
 function rowAmount(item: TriageItem): ReactNode {
   switch (item.kind) {
     case "question":
-      return <SignedAmount amount={item.entry.transaction.amount} direction={item.entry.transaction.type} />;
+      return <SignedAmount amount={item.entry.transaction.amount} direction={asksForPurchase(item.entry) ? "transfer" : item.entry.transaction.type} />;
     case "group":
     case "suggestion":
       return <SignedAmount amount={item.group.total} direction={item.group.type} />;

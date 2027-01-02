@@ -11,6 +11,7 @@ from app.services.debt_allocations import load_allocation_rows, lock_debts, reve
 from app.services.investment_trades import is_trade_movement, reverse_trade
 from app.services.provenance import Provenance
 from app.services.reimbursement_links import links_touching, reallocate
+from app.services.set_aside import match_purchases
 from app.services.submission_identity import leg_keys
 
 
@@ -216,7 +217,7 @@ def delete_transaction_rows(cur, user_id: str, transaction_id: str) -> dict[str,
     after its commit.
     """
     cur.execute(
-        "SELECT type, amount, goal_id, obligation_id, movement_id, receipt_path FROM transactions WHERE user_id = %s AND id = %s FOR UPDATE",
+        "SELECT type, amount, account_id, goal_id, obligation_id, movement_id, receipt_path FROM transactions WHERE user_id = %s AND id = %s FOR UPDATE",
         (user_id, transaction_id),
     )
     tx = cur.fetchone()
@@ -279,6 +280,7 @@ def delete_transaction_rows(cur, user_id: str, transaction_id: str) -> dict[str,
     )
     reallocate(cur, user_id, reimbursement_ids=linked_reimbursements - {transaction_id},
                expense_ids=linked_expenses - {transaction_id})
+    match_purchases(cur, user_id, [tx["account_id"]])
     return tx
 
 
@@ -303,10 +305,11 @@ def delete_movement_rows(cur, user_id: str, movement_id: str) -> None:
     """
     _reverse_deleted_trade(cur, user_id, movement_id)
     cur.execute(
-        "SELECT id FROM transactions WHERE user_id = %s AND (movement_id = %s OR (fee_for_movement_id = %s AND movement_id IS NULL AND type = 'expense'))",
+        "SELECT id, account_id FROM transactions WHERE user_id = %s AND (movement_id = %s OR (fee_for_movement_id = %s AND movement_id IS NULL AND type = 'expense'))",
         (user_id, movement_id, movement_id),
     )
-    affected_ids = [str(row["id"]) for row in cur.fetchall()]
+    affected = cur.fetchall()
+    affected_ids = [str(row["id"]) for row in affected]
     if affected_ids:
         cur.execute(
             """
@@ -334,3 +337,5 @@ def delete_movement_rows(cur, user_id: str, movement_id: str) -> None:
            WHERE user_id = %s AND fee_for_movement_id = %s AND movement_id IS NULL AND type = 'expense'""",
         (user_id, movement_id),
     )
+    # A purchase this move explained may explain another move now.
+    match_purchases(cur, user_id, [row["account_id"] for row in affected])

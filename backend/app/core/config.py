@@ -69,6 +69,7 @@ class Settings:
     habit_auto_record_enabled: bool = True
     pocket_learning_auto_record_enabled: bool = True
     topup_auto_record_enabled: bool = True
+    set_aside_questions_enabled: bool = True
     background_jobs_enabled: bool = True
     # English model output for English accounts waits for the owner-approved held-out benchmark (localize-server-text D7).
     llm_english_output_enabled: bool = False
@@ -243,6 +244,8 @@ def load_settings() -> Settings:
         pocket_learning_auto_record_enabled=os.getenv("POCKET_LEARNING_AUTO_RECORD_ENABLED", "true").strip().lower() != "false",
         # Off only as a kill switch: learned top-ups are then suggested in Tinjau and never recorded.
         topup_auto_record_enabled=os.getenv("TOPUP_AUTO_RECORD_ENABLED", "true").strip().lower() != "false",
+        # Off only as a kill switch: money set aside then opens no new purchase question.
+        set_aside_questions_enabled=os.getenv("SET_ASIDE_QUESTIONS_ENABLED", "true").strip().lower() != "false",
         # Off only where a caller drives the jobs itself (the test suite); accepted events stay queued.
         background_jobs_enabled=os.getenv("BACKGROUND_JOBS_ENABLED", "true").strip().lower() != "false",
     )

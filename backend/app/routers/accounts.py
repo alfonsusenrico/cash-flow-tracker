@@ -27,6 +27,7 @@ from app.services.holding_valuation import needs_units_for_value, value_account
 from app.services.ledger_mutations import get_locked_ledger_balance, lock_owned_accounts
 from app.services.investment_topups import convert_product_to_amount, initialize_amount_tracking
 from app.services.provenance import system_provenance
+from app.services.set_aside import checked_pocket, forget_archived
 from app.services.system_categories import BALANCE_ADJUSTMENT, ensure_system_category
 from app.services.market_data import (
     get_instrument_quote,
@@ -46,6 +47,8 @@ class AccountCreate(BaseModel):
     payment_day: int | None = Field(default=None, ge=1, le=31)
     # The day the credit bill is issued (add-credit-spending-flow D2); 1 is assumed when empty.
     statement_day: int | None = Field(default=None, ge=1, le=31)
+    # The pocket the owner keeps this credit account's bill money in (ask-purchase-behind-set-aside).
+    set_aside_account_id: UUID | None = None
     parent_id: UUID | None = None
     default_funding_account_id: UUID | None = None
     default_pocket_id: UUID | None = None
@@ -68,6 +71,8 @@ class AccountUpdate(BaseModel):
     payment_day: int | None = Field(default=None, ge=1, le=31)
     # The day the credit bill is issued (add-credit-spending-flow D2); 1 is assumed when empty.
     statement_day: int | None = Field(default=None, ge=1, le=31)
+    # The pocket the owner keeps this credit account's bill money in (ask-purchase-behind-set-aside).
+    set_aside_account_id: UUID | None = None
     parent_id: UUID | None = None
     default_funding_account_id: UUID | None = None
     default_pocket_id: UUID | None = None
@@ -134,6 +139,7 @@ def get_accounts_with_balances(user_id: str, include_archived: bool = False) -> 
                     a.credit_limit,
                     a.payment_day,
                     a.statement_day,
+                    a.set_aside_account_id,
                     a.role,
                     (
                         a.initial_balance 
@@ -205,6 +211,7 @@ def get_accounts_with_balances(user_id: str, include_archived: bool = False) -> 
             "credit_limit": int(r["credit_limit"]) if r.get("credit_limit") is not None else None,
             "payment_day": r.get("payment_day"),
             "statement_day": r.get("statement_day"),
+            "set_aside_account_id": str(r["set_aside_account_id"]) if r.get("set_aside_account_id") else None,
             "credit_owed": credit_owed(balance) if r.get("type") == CREDIT_TYPE else None,
             "over_limit": over_limit(balance, r.get("credit_limit")) if r.get("type") == CREDIT_TYPE else False,
             # May be negative over the limit (add-credit-spending-flow D12, H8).
@@ -498,18 +505,24 @@ async def create_account(payload: AccountCreate, current_user: dict = Depends(ge
                 if not cur.fetchone():
                     raise api_error(404, ErrorCode.DEFAULT_POCKET_NOT_FOUND)
 
+            set_aside_id = checked_pocket(
+                cur, user_id, str(payload.set_aside_account_id) if payload.set_aside_account_id else None,
+                account_id=None, account_type=payload.type,
+            )
+
             cur.execute(
                 """
                 INSERT INTO accounts (
                     user_id, parent_id, default_funding_account_id, default_pocket_id, name, type, initial_balance,
                     instrument_type, instrument_symbol, units, avg_buy_price,
-                    last_price, last_price_at, color, display_order, credit_limit, payment_day, statement_day, role
+                    last_price, last_price_at, color, display_order, credit_limit, payment_day, statement_day, role,
+                    set_aside_account_id
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id, parent_id, default_funding_account_id, default_pocket_id, name, type, initial_balance,
                           instrument_type, instrument_symbol, units, avg_buy_price,
                           last_price, last_price_at, color, display_order, is_archived, created_at,
-                          credit_limit, payment_day, statement_day, role
+                          credit_limit, payment_day, statement_day, role, set_aside_account_id
                 """,
                 (
                     user_id,
@@ -531,6 +544,7 @@ async def create_account(payload: AccountCreate, current_user: dict = Depends(ge
                     payload.payment_day,
                     payload.statement_day,
                     role,
+                    set_aside_id,
                 ),
             )
             row = cur.fetchone()
@@ -576,6 +590,7 @@ async def create_account(payload: AccountCreate, current_user: dict = Depends(ge
             "credit_limit": int(row["credit_limit"]) if row.get("credit_limit") is not None else None,
             "payment_day": row.get("payment_day"),
             "statement_day": row.get("statement_day"),
+            "set_aside_account_id": str(row["set_aside_account_id"]) if row.get("set_aside_account_id") else None,
             "credit_owed": credit_owed(bal) if row.get("type") == CREDIT_TYPE else None,
             "over_limit": over_limit(bal, row.get("credit_limit")) if row.get("type") == CREDIT_TYPE else False,
             "limit_left": (
@@ -663,7 +678,8 @@ async def update_account(
         updates.append("statement_day = %s")
         params.append(payload.statement_day)
 
-    if not updates and "default_pocket_id" not in payload.model_fields_set and payload.role is None:
+    if (not updates and payload.role is None
+            and not {"default_pocket_id", "set_aside_account_id"} & payload.model_fields_set):
         raise api_error(400, ErrorCode.NO_FIELDS_TO_UPDATE)
 
     with db_conn() as conn:
@@ -717,6 +733,14 @@ async def update_account(
                 keep_past_due_dates(cur, user_id, curr_acc, credit_bills.local_today())
             if final_type == CREDIT_TYPE and final_instrument_type:
                 raise refuse("credit_fields_not_allowed")
+            if "set_aside_account_id" in payload.model_fields_set:
+                updates.append("set_aside_account_id = %s")
+                params.append(checked_pocket(
+                    cur, user_id, str(payload.set_aside_account_id) if payload.set_aside_account_id else None,
+                    account_id=aid, account_type=final_type,
+                ))
+            elif final_type != CREDIT_TYPE and curr_acc["type"] == CREDIT_TYPE:
+                updates.append("set_aside_account_id = NULL")
             final_role = resolve_role_on_update(
                 current_role=curr_acc.get("role"), requested_role=payload.role,
                 final_type=final_type, final_instrument_type=final_instrument_type,
@@ -803,6 +827,7 @@ async def update_account(
                     "UPDATE accounts SET default_pocket_id = NULL, updated_at = NOW() WHERE user_id = %s AND default_pocket_id = %s",
                     (user_id, aid),
                 )
+                forget_archived(cur, user_id, aid)
 
             updates.append("updated_at = NOW()")
             params.extend([user_id, aid])

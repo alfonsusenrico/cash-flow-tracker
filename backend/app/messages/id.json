@@ -303,6 +303,12 @@
     "legacy_review_required": "Notifikasi lama ini dicatat sebelum pemrosesan baru. Periksa lalu catat manual bila belum ada.",
     "message_too_large": "Isi notifikasi tidak cukup jelas untuk dicatat otomatis. Periksa nominal dan arah transaksi lalu catat manual.",
     "missing_amount": "Notifikasi tidak memuat nominal. Isi nominal lalu catat manual bila ini transaksi.",
+    "set_aside_amount_too_large": "Jumlahnya melebihi uang yang disisihkan. Tulis jumlah yang lebih kecil.",
+    "set_aside_answer_unclear": "Tulis satu belanja saja, misalnya \"bensin\" atau \"bensin 30rb\".",
+    "set_aside_credit_only": "Kantong untuk membayar tagihan hanya untuk rekening kredit.",
+    "set_aside_link_not_found": "Belanja ini tidak lagi dikaitkan dengan uang yang disisihkan.",
+    "set_aside_pocket_invalid": "Pilih rekening atau kantong aktif yang berisi uang dan tidak punya kantong lagi.",
+    "set_aside_pocket_used": "Kantong ini sudah dipakai rekening kredit lain.",
     "settlement_unproven": "Notifikasi belum menyatakan transaksi berhasil. Catat manual hanya jika transaksi sudah terjadi.",
     "wording_unconfirmed": "Isi notifikasi belum bisa dibaca dengan pasti. Catat manual hanya jika transaksi sudah terjadi.",
     "timestamp_timezone_required": "Isi notifikasi tidak cukup jelas untuk dicatat otomatis. Periksa nominal dan arah transaksi lalu catat manual.",
@@ -367,6 +373,11 @@
       "income_shop": "{shop}, termasuk apa? {amount} masuk ke {account}",
       "arrival_source": "Dari mana uang ini? {amount} masuk ke {account}",
       "not_own_account": "Bukan dari akun saya"
+    },
+    "set_aside": {
+      "purchase": "Belanja apa? {amount} di {account}",
+      "rest": "Sisanya belanja apa? {amount} di {account}",
+      "not_purchase": "Bukan belanja"
     },
     "topup": {
       "choose": "Debit {amount} dari {account} biasanya jadi top up ke {products}. Yang mana?",

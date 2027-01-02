@@ -48,7 +48,7 @@ export interface ReviewGroup {
 
 export interface PurposeSuggestion {
   id: string;
-  kind: "habit" | "history" | "current" | "repayment" | "source_account" | "not_own_account";
+  kind: "habit" | "history" | "current" | "repayment" | "source_account" | "not_own_account" | "typed" | "earlier" | "not_purchase";
   label: string;
   category_name: string | null;
   kakeibo: KakeiboPillar | null;
@@ -56,12 +56,17 @@ export interface PurposeSuggestion {
   account_id?: string | null;
   /** Present on a learned guess: how many earlier owner answers agree with it. */
   basis?: HabitBasis | null;
+  /** What a `typed` purchase cost and when, so two of the same name can be told apart. */
+  amount?: number | null;
+  date?: string | null;
 }
 
 export interface PurposeQuestionEntry {
   event_id: string;
   post_time: string;
   question: {
+    /** `set_aside_purchase`: money moved into a credit account's pocket, whose purchase is not recorded yet. */
+    type?: "purpose" | "set_aside_purchase";
     question_id: string;
     prompt: string;
     /** The server's message key and parameters, for the wording without an amount. */
@@ -84,6 +89,11 @@ export interface PurposeQuestionEntry {
     merchant: string | null;
     category_name: string | null;
   };
+}
+
+/** Asks for the purchase behind a move, which itself is complete and correct (ask-purchase-behind-set-aside). */
+export function asksForPurchase(entry: PurposeQuestionEntry): boolean {
+  return entry.question.type === "set_aside_purchase";
 }
 
 export interface AmbiguousCandidate {

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import unicodedata
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from uuid import uuid4
@@ -122,12 +123,11 @@ def classified_by(draft: dict, classification: dict | None) -> str:
 
 def record_plan(cur, user_id: str, capture_id: str, draft: dict, plan: dict) -> dict:
     """Write the ledger rows of a complete capture (D5); returns the row ids and the movement id."""
-    facts = draft["facts"]
-    moment = plan["time"]
-    tx_date = datetime.fromisoformat(moment["date"])
     key = f"capture:{capture_id}"
-    by = classified_by(draft, plan["classification"])
     if plan["kind"] == "movement":
+        facts, moment = draft["facts"], plan["time"]
+        tx_date = datetime.fromisoformat(moment["date"])
+        by = classified_by(draft, plan["classification"])
         source_id, target_id = plan["accounts"]["source"], plan["accounts"]["target"]
         locked = lock_owned_accounts(cur, user_id, [source_id, target_id])
         ensure_generic_movement_accounts(locked[source_id], locked[target_id])
@@ -147,19 +147,26 @@ def record_plan(cur, user_id: str, capture_id: str, draft: dict, plan: dict) -> 
             (moment["basis"], moment["evidence"], user_id, legs),
         )
         return {"transaction_ids": legs, "movement_id": result["movement_id"]}
-    role = KIND_ROLES[plan["kind"]][0]
-    account_id = plan["accounts"][role]
+    return {"transaction_ids": [record_row(cur, user_id, draft, plan, key=key)], "movement_id": None}
+
+
+def record_row(cur, user_id: str, draft: dict, plan: dict, *, key: str) -> str:
+    """Write one expense or income from typed text; without a classification it waits in Tinjau for a category."""
+    facts, moment = draft["facts"], plan["time"]
+    account_id = plan["accounts"][KIND_ROLES[plan["kind"]][0]]
     lock_owned_accounts(cur, user_id, [account_id])
-    classification = plan["classification"]
-    categories = reportable_categories(cur, user_id, plan["kind"])
-    category = categories[classification["category_id"]]
+    classification = plan["classification"] or {}
+    category_id = classification.get("category_id")
+    category = reportable_categories(cur, user_id, plan["kind"])[category_id] if category_id else None
     kakeibo = None
-    if plan["kind"] == "expense":
+    if plan["kind"] == "expense" and category:
         kakeibo = classification.get("kakeibo") or default_pillar("expense", category)
-    offset = classification.get("offset_category_id") if category["offsets_spending"] else None
+    offset = classification.get("offset_category_id") if category and category["offsets_spending"] else None
     merchant = normalize_merchant((classification.get("merchant") or "")[:120])
     name = (classification.get("description") or facts["description"] or category["name"])[:160]
-    provenance = capture_provenance(by, classification.get("confidence"))
+    provenance = capture_provenance(classified_by(draft, plan["classification"]), classification.get("confidence"))
+    if category is None:
+        provenance = replace(provenance, review_status="needs_review")
     cur.execute(
         """INSERT INTO transactions (
                user_id, account_id, category_id, type, amount, name, date, kakeibo_type, idempotency_key,
@@ -167,14 +174,14 @@ def record_plan(cur, user_id: str, capture_id: str, draft: dict, plan: dict) -> 
                time_basis, time_evidence)
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            RETURNING id""",
-        (user_id, account_id, classification["category_id"], plan["kind"], plan["amount"], name, tx_date, kakeibo,
-         key, merchant, offset, *provenance.columns(), moment["basis"], moment["evidence"]),
+        (user_id, account_id, category_id, plan["kind"], plan["amount"], name, datetime.fromisoformat(moment["date"]),
+         kakeibo, key, merchant, offset, *provenance.columns(), moment["basis"], moment["evidence"]),
     )
     transaction_id = str(cur.fetchone()["id"])
     if plan["kind"] == "income" and offset is None:
         auto_link_exact_reimbursement(cur, user_id, transaction_id)
     draft["tags_created"] = attach_capture_tags(cur, user_id, transaction_id, draft.get("tags") or [])
-    return {"transaction_ids": [transaction_id], "movement_id": None}
+    return transaction_id
 
 
 def attach_capture_tags(cur, user_id: str, transaction_id: str, tags: list[dict]) -> list[str]:
@@ -211,8 +218,13 @@ def merchant_named(merchant: str | None, text: str) -> bool:
     return bool(words) and all(word in folded for word in words)
 
 
-def learn(cur, user_id: str, capture: dict, draft: dict, plan: dict, recorded: dict) -> dict | None:
-    """One `capture` feedback row, and memory for expense and income (D5); returns what undo must restore."""
+def learn(cur, user_id: str, capture: dict, draft: dict, plan: dict, recorded: dict, *,
+          remembers_account: bool = True) -> dict | None:
+    """One `capture` feedback row, and memory for expense and income (D5); returns what undo must restore.
+
+    `remembers_account` is off when the account was given by the question: it says nothing about where the
+    owner usually pays for this.
+    """
     transaction_id = recorded["transaction_ids"][0]
     after = snapshot_rows(cur, user_id, [transaction_id])[transaction_id]
     match_key = capture_key(draft["facts"])
@@ -231,7 +243,7 @@ def learn(cur, user_id: str, capture: dict, draft: dict, plan: dict, recorded: d
         "merchant": after.get("merchant"), "name": after.get("name"), "category_id": str(after["category_id"]),
         "kakeibo_type": after.get("effective_kakeibo"),
         "offset_category_id": str(after["offset_category_id"]) if after.get("offset_category_id") else None,
-        "account_id": str(after["account_id"]),
+        "account_id": str(after["account_id"]) if remembers_account else None,
     }, "owner" if taught else "ai")
     written = memory_row(cur, user_id, match_key)
     return {"match_key": match_key, "before": before, "after_updated_at": written["updated_at"] if written else None}
@@ -370,9 +382,6 @@ def log_capture(action: str, capture: dict) -> None:
 
 def prepare_capture(user_id: str, request: dict) -> dict:
     """Validate and read before any model call; a resend returns its capture at once."""
-    from app.services.merchant_memory import owner_identity
-    from app.services.notification_context import sanitize_with_spans
-
     with db_conn() as conn:
         with conn.cursor() as cur:
             existing = lock_client_capture(cur, user_id, request["client_capture_id"])
@@ -381,21 +390,48 @@ def prepare_capture(user_id: str, request: dict) -> dict:
                 conn.commit()
                 return {"existing": view}
             facts, accounts, aliases = capture_facts(cur, user_id, request)
-            memory = memory_state(cur, user_id, facts)
-            needed = needs_model(facts, memory, request["text"])
-            context = None
-            redacted_spans: list[str] = []
-            if needed:
-                group_known = known_item_group(cur, user_id, capture_key(facts)) is not None
-                context = model_context(cur, user_id, request, facts, memory, accounts, aliases,
-                                        group_known=group_known)
-                redacted_spans = sanitize_with_spans(request["text"], owner_identity(cur, user_id))[1]
-            prompt = select_prompt(CAPTURE_NORMALIZATION, account_language(cur, user_id)[0]) if needed else None
+            prepared = model_request(cur, user_id, request, facts, accounts, aliases)
         conn.commit()
+    return prepared
+
+
+def model_request(cur, user_id: str, request: dict, facts: dict, accounts: list[dict], aliases: list[dict]) -> dict:
+    """What the model needs to read the text, or `needs_model` false when owner memory already knows it."""
+    from app.services.merchant_memory import owner_identity
+    from app.services.notification_context import sanitize_with_spans
+
+    memory = memory_state(cur, user_id, facts)
+    needed = needs_model(facts, memory, request["text"])
+    context = None
+    redacted_spans: list[str] = []
+    if needed:
+        group_known = known_item_group(cur, user_id, capture_key(facts)) is not None
+        context = model_context(cur, user_id, request, facts, memory, accounts, aliases, group_known=group_known)
+        redacted_spans = sanitize_with_spans(request["text"], owner_identity(cur, user_id))[1]
+    prompt = select_prompt(CAPTURE_NORMALIZATION, account_language(cur, user_id)[0]) if needed else None
     return {
         "context": context, "needs_model": needed, "time_facts": facts["time"], "prompt": prompt,
         "redacted_spans": redacted_spans,
     }
+
+
+def insert_capture(cur, user_id: str, capture: dict, columns: dict, *, device_time: datetime,
+                   model_name: str | None, prompt_version: str | None) -> dict:
+    cur.execute(
+        """INSERT INTO text_captures (
+               id, user_id, client_capture_id, text, device_time, status, match_key, draft, question,
+               transaction_id, movement_id, recorded_rows, recorded_at, undo_until, classifier, model,
+               prompt_version, model_calls)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+           RETURNING *""",
+        (capture["id"], user_id, capture["client_capture_id"], capture["text"], device_time,
+         columns["status"], capture_key(capture["draft"]["facts"]), Jsonb(jsonable(capture["draft"])),
+         Jsonb(columns["question"]) if columns["question"] else None, columns.get("transaction_id"),
+         columns.get("movement_id"), Jsonb(columns["recorded_rows"]) if columns.get("recorded_rows") else None,
+         columns.get("recorded_at"), columns.get("undo_until"), capture["classifier"], model_name,
+         prompt_version if model_name else None, 1 if model_name else 0),
+    )
+    return cur.fetchone()
 
 
 def store_capture(user_id: str, request: dict, model: dict | None, classifier: str | None,
@@ -426,21 +462,8 @@ def store_capture(user_id: str, request: dict, model: dict | None, classifier: s
                           "item": item},
             }
             columns = advance(cur, user_id, capture)
-            cur.execute(
-                """INSERT INTO text_captures (
-                       id, user_id, client_capture_id, text, device_time, status, match_key, draft, question,
-                       transaction_id, movement_id, recorded_rows, recorded_at, undo_until, classifier, model,
-                       prompt_version, model_calls)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                   RETURNING *""",
-                (capture["id"], user_id, request["client_capture_id"], request["text"], request["device_time"],
-                 columns["status"], key, Jsonb(jsonable(capture["draft"])),
-                 Jsonb(columns["question"]) if columns["question"] else None, columns.get("transaction_id"),
-                 columns.get("movement_id"), Jsonb(columns["recorded_rows"]) if columns.get("recorded_rows") else None,
-                 columns.get("recorded_at"), columns.get("undo_until"), classifier, model_name,
-                 prompt_version if model_name else None, 1 if model_name else 0),
-            )
-            stored = cur.fetchone()
+            stored = insert_capture(cur, user_id, capture, columns, device_time=request["device_time"],
+                                    model_name=model_name, prompt_version=prompt_version)
             view = capture_view(cur, user_id, stored)
         conn.commit()
     log_capture("submitted", stored)
@@ -448,42 +471,62 @@ def store_capture(user_id: str, request: dict, model: dict | None, classifier: s
     return view
 
 
+@dataclass(frozen=True)
+class ModelReading:
+    """The model's checked reading of a text, or why there is none."""
+
+    model: dict | None = None
+    classifier: str | None = None
+    model_name: str | None = None
+    model_time: dict | None = None
+    prompt_version: str | None = None
+
+
+async def read_with_model(provider, request: dict, prepared: dict) -> ModelReading:
+    """Ask the model once when owner memory does not know the text; a failure only leaves the reading empty."""
+    from app.services.openai_notification_provider import ProviderError
+
+    if not prepared["needs_model"]:
+        return ModelReading()
+    classifier = model_unavailable(provider)
+    if classifier is None and prepared["context"] is None:
+        classifier = "incomplete_context"
+    if classifier is not None:
+        return ModelReading(classifier=classifier, prompt_version=prepared["prompt"].version)
+    model, model_time = None, None
+    model_name = getattr(provider, "model", None) or "unknown"
+    try:
+        result = await provider.normalize_capture(prepared["context"], prompt=prepared["prompt"])
+        model = validate_capture_normalization(
+            result, prepared["context"], output_language=prepared["prompt"].language,
+            raw_text=request["text"], redacted_spans=prepared.get("redacted_spans") or (),
+        )
+        classifier = "ok"
+        model_time, time_outcome = validate_capture_time(
+            result.time, text=request["text"], time_facts=prepared["time_facts"],
+            device_time=request["device_time"], tz=settings.tz,
+            threshold=processing_settings().capture_confidence_threshold,
+        )
+        if prepared["time_facts"]["status"] == "unresolved":
+            logger.info("Text capture model time outcome=%s", time_outcome)
+    except ProviderError as exc:
+        classifier = exc.code
+    except InvalidCaptureNormalization:
+        classifier = "invalid_normalization"
+    return ModelReading(model, classifier, model_name, model_time, prepared["prompt"].version)
+
+
 async def submit_capture(user_id: str, raw: dict, provider) -> dict:
     from app.services.notification_processing import database_operation
-    from app.services.openai_notification_provider import ProviderError
 
     request = validate_text_request(raw)
     prepared = await database_operation(prepare_capture, user_id, request)
     if "existing" in prepared:
         return prepared["existing"]
-    model, classifier, model_name, model_time = None, None, None, None
-    if prepared["needs_model"]:
-        classifier = model_unavailable(provider)
-        if classifier is None and prepared["context"] is None:
-            classifier = "incomplete_context"
-        if classifier is None:
-            model_name = getattr(provider, "model", None) or "unknown"
-            try:
-                result = await provider.normalize_capture(prepared["context"], prompt=prepared["prompt"])
-                model = validate_capture_normalization(
-                    result, prepared["context"], output_language=prepared["prompt"].language,
-                    raw_text=request["text"], redacted_spans=prepared.get("redacted_spans") or (),
-                )
-                classifier = "ok"
-                model_time, time_outcome = validate_capture_time(
-                    result.time, text=request["text"], time_facts=prepared["time_facts"],
-                    device_time=request["device_time"], tz=settings.tz,
-                    threshold=processing_settings().capture_confidence_threshold,
-                )
-                if prepared["time_facts"]["status"] == "unresolved":
-                    logger.info("Text capture model time outcome=%s", time_outcome)
-            except ProviderError as exc:
-                classifier = exc.code
-            except InvalidCaptureNormalization:
-                classifier = "invalid_normalization"
-    prompt_version = prepared["prompt"].version if prepared["prompt"] else None
+    reading = await read_with_model(provider, request, prepared)
     return await database_operation(
-        partial(store_capture, prompt_version=prompt_version), user_id, request, model, classifier, model_name, model_time,
+        partial(store_capture, prompt_version=reading.prompt_version), user_id, request, reading.model,
+        reading.classifier, reading.model_name, reading.model_time,
     )
 
 
