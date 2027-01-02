@@ -21,6 +21,7 @@ from app.services.notification_application import (
 )
 from app.services.arrival_sources import BASIS_FIELD, automatic_source
 from app.services.habits import basis_text, habit_applies, habit_label
+from app.services.known_salary import BASIS_FIELD as SALARY_BASIS_FIELD, salary_applies, salary_explanation
 from app.services.notification_context import load_context, sanitize_text
 from app.services.notification_evidence import EvidenceError, collect_facts, notification_text
 from app.services.notification_mapping import (
@@ -120,6 +121,10 @@ def compact_result(cur, event: dict) -> dict:
                         language, _region = account_language(cur, str(event["user_id"]))
                         result["habit"] = {"label": habit_label(language, transaction["category_name"]),
                                            "basis": basis_text(language, basis["agreeing"], basis["support"])}
+                    salary = (event.get("interpretation") or {}).get(SALARY_BASIS_FIELD)
+                    if transaction["classified_by"] == "habit" and salary:
+                        language, _region = account_language(cur, str(event["user_id"]))
+                        result["habit"] = salary_explanation(language, transaction["category_name"], salary)
         pocket_basis = (event.get("interpretation") or {}).get("pocket_habit")
         if pocket_basis and event.get("transaction_id"):
             # The pocket came from the owner's agreeing choices; shown so a wrong one is easy to spot.
@@ -387,10 +392,11 @@ def read_context(event: dict) -> tuple:
 
 
 def memory_applies(context: dict) -> bool:
-    """An owner memory hit or a learned habit records without the model; unresolved account names still need it."""
+    """An owner memory hit, a learned habit or a known salary records without the model; unresolved account
+    names still need it."""
     if (context.get("facts") or {}).get("unresolved_names") or (context.get("facts") or {}).get("needs_reading"):
         return False
-    return bool(context.get("_owner_memory_hit")) or habit_applies(context)
+    return bool(context.get("_owner_memory_hit")) or habit_applies(context) or salary_applies(context)
 
 
 def apply_deterministic_fallback(conn, cur, event: dict, facts, context: dict, reason_code: str) -> None:

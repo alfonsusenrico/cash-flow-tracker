@@ -427,6 +427,8 @@
     "question": {
       "purposeHidden": "Apa ini? Dari {account}",
       "shopHidden": "{shop}, termasuk apa? Dari {account}",
+      "salaryAmountHidden": "Apa ini? Masuk ke {account} · jumlahnya beda dari gaji biasanya",
+      "salaryRecordedHidden": "Apa ini? Masuk ke {account} · gaji periode ini sudah tercatat {date}",
       "groupCategory": "Kategori untuk {label}: {category}?",
       "groupUnknown": "Kategori untuk {label}?",
       "groupAuto": "Kategori {label} sudah benar?",
@@ -959,6 +961,7 @@
       "habitBasis": "{agreeing} dari {support} jawaban sebelumnya",
       "arrival": "Asal uang",
       "arrivalBasis": "Dari kebiasaan · {agreeing} dari {support} pilihan sebelumnya",
+      "salaryBasis": "Sama seperti {count, plural, other {# gaji}} sebelumnya",
       "goal": "Target",
       "bill": "Tagihan",
       "billValue": "{name} · <amount></amount>",

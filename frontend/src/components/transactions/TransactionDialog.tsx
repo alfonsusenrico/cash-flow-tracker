@@ -480,6 +480,9 @@ function Facts({
           {t("transactions.detail.habitBasis", { agreeing: format.integer(row.habit_basis.agreeing), support: format.integer(row.habit_basis.support) })}
         </Fact>
       )}
+      {row.salary_basis && (
+        <Fact label={t("transactions.detail.habit")}>{t("transactions.detail.salaryBasis", { count: row.salary_basis.receipts })}</Fact>
+      )}
       {row.goal_name && <Fact label={t("transactions.detail.goal")}>{row.goal_name}</Fact>}
       {allocations.map((item) => (
         <Fact key={item.obligation_id} label={t("transactions.detail.bill")}>

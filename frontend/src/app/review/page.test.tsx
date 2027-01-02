@@ -478,7 +478,8 @@ describe("Tinjau", () => {
     currentQueue = { ...base, questions: [{
       ...entry!,
       question: {
-        question_id: "question-1", prompt: "Dari mana uang ini? Rp500.000 masuk ke BCA Harian", merchant: null, allows_text: false,
+        question_id: "question-1", prompt: "Dari mana uang ini? Rp500.000 masuk ke BCA Harian",
+        prompt_code: "questions.purpose.arrival_source", merchant: null, allows_text: false,
         suggestions: [
           { id: "s1", kind: "source_account", label: "Dompet Contoh", account_id: "account-cash", category_name: null, kakeibo: null, basis: { agreeing: 2, support: 3 } },
           { id: "s2", kind: "not_own_account", label: "Bukan dari akun saya", account_id: null, category_name: null, kakeibo: null },
@@ -519,6 +520,27 @@ describe("Tinjau", () => {
     await user.selectOptions(others, "account-gopay");
     await user.click(within(pane()).getByRole("button", { name: "Lengkapi pindah saldo" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/movements/complete", { transaction_id: "tx-question", source_account_id: "account-gopay" }));
+  });
+
+  it.each([
+    ["income_salary_amount", {}, "jumlahnya beda dari gaji biasanya"],
+    ["income_salary_recorded", { date: "25 Nov" }, "gaji periode ini sudah tercatat 25 Nov"],
+  ])("A salary-worded arrival says what differs (%s)", async (code, params, reason) => {
+    const base = queue();
+    const [entry] = base.questions;
+    currentQueue = { ...base, questions: [{
+      ...entry!,
+      question: { ...entry!.question, prompt: `Apa ini? Rp3.500.000 masuk ke BCA Harian · ${reason}`, prompt_code: `questions.purpose.${code}`, prompt_params: params },
+      transaction: { ...entry!.transaction, type: "income", amount: 3_500_000 },
+    }] };
+    const { unmount } = renderPage();
+    await loaded();
+    expect(itemHeading()).toHaveTextContent(`Apa ini? Rp3.500.000 masuk ke BCA Harian · ${reason}`);
+    unmount();
+    ctx.hidden = true;
+    renderPage();
+    await loaded();
+    expect(itemHeading()).toHaveTextContent(`Apa ini? Masuk ke BCA Harian · ${reason}`);
   });
 
   it("Hidden balances", async () => {

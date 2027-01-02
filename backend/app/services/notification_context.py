@@ -218,6 +218,10 @@ def load_context(cur, user_id: str, facts: NotificationFacts, *, history_limit: 
         str(row["id"]): row["system_key"] for row in categories[:CATEGORY_LIMIT] if row["system_key"]
     }
     context["_habit"] = evaluate_habit(cur, user_id, facts, context)
+    # Loaded here because the offline benchmark imports this module without a database or settings.
+    from app.services.known_salary import evaluate_salary
+
+    context["_salary"] = evaluate_salary(cur, user_id, facts, context)
     # The language generated names are written in, once, at creation (localize-server-text D6). An unknown
     # owner has no row and gets an empty context, so nothing is composed for it.
     context["_language"] = profile.get("language")

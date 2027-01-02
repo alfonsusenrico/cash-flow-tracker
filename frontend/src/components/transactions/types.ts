@@ -141,6 +141,8 @@ export interface LedgerRow extends RowFacts, FeeLinkFields {
   habit_basis?: HabitBasis | null;
   /** How many earlier choices a move followed when the app filled in where its money came from. */
   arrival_basis?: HabitBasis | null;
+  /** How many confirmed salaries an automatically recorded salary fits. */
+  salary_basis?: { receipts: number } | null;
   offset_category_id?: string | null;
   offset_category_name?: string | null;
   is_reimbursement?: boolean;

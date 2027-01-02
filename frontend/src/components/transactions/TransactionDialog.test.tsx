@@ -344,3 +344,11 @@ describe("Where arriving money came from (learn-arrival-sources)", () => {
     expect(dialog).not.toHaveTextContent("Asal uang");
   });
 });
+
+describe("Why a salary was recorded by itself (record-known-salary)", () => {
+  it.each([["id", "Kebiasaan", "Sama seperti 3 gaji sebelumnya"], ["en", "Habit", "Same as 3 earlier salaries"]] as const)("names the confirmed salaries it fits (%s)", async (language, label, basis) => {
+    const salary = { ...purchase, id: "payment-1", type: "income", name: "Bayar SPayLater", merchant: null, classified_by: "habit", habit_basis: null, salary_basis: { receipts: 3 } } as LedgerRowDetail;
+    const dialog = await show(salary, language);
+    expect(within(dialog).getByText(label, { selector: "dt" }).nextElementSibling).toHaveTextContent(basis);
+  });
+});
