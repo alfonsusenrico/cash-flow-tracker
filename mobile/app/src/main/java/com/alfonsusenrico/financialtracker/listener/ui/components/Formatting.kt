@@ -13,6 +13,7 @@ object Formatting {
     private val indonesian = Locale("id", "ID")
     private val timeFormat = DateTimeFormatter.ofPattern("HH.mm", indonesian)
     private val dayMonthFormat = DateTimeFormatter.ofPattern("EEEE, d MMM", indonesian)
+    private val shortDayMonthFormat = DateTimeFormatter.ofPattern("d MMM", indonesian)
     private val dateTimeFormat = DateTimeFormatter.ofPattern("d MMM yyyy, HH.mm", indonesian)
 
     fun rupiah(amount: Long): String = PurposeQuestions.rupiah(amount)
@@ -31,6 +32,9 @@ object Formatting {
         dateTimeFormat.format(OffsetDateTime.parse(isoOffset).atZoneSameInstant(zone))
 
     fun dayMonth(date: LocalDate): String = dayMonthFormat.format(date)
+
+    /** "28 Sep", for a date inside a longer line. */
+    fun shortDayMonth(date: LocalDate): String = shortDayMonthFormat.format(date)
 
     /** "Hari ini", "Kemarin", or the weekday name for older days. */
     fun relativeDay(date: LocalDate, today: LocalDate): String = when (date) {

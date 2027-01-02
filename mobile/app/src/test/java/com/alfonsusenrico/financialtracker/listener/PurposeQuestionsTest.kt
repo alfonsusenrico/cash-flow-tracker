@@ -11,6 +11,7 @@ import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeQuestions
 import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeQuestions.Inspection
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -101,5 +102,39 @@ class PurposeQuestionsTest {
         assertEquals(setOf("question_id", "reply_id", "suggestion_id"), suggestion.keySet())
         val text = gson.toJsonTree(PurposeAnswerRequest(QUESTION, EVENT, text = "sewa lapangan")).asJsonObject
         assertEquals(setOf("question_id", "reply_id", "text"), text.keySet())
+    }
+
+    @Test fun aMoveMayAskWhatWasBought() {
+        val item = PurposeFixtures.move()
+        val question = PurposeQuestions.valid(item)!!
+        assertTrue(PurposeQuestions.asksForPurchase(question))
+        assertEquals("Paylater Contoh", PurposeQuestions.accountLabel(item))
+        assertEquals(listOf(false, false, true), question.suggestions!!.map(PurposeQuestions::isWayOut))
+        assertEquals(48_056L, question.suggestions!!.first().amount)
+        assertEquals(item to question, PurposeQuestions.parse(PurposeFixtures.moveJson()))
+        // The move being checked already says nothing about what was bought.
+        assertTrue(PurposeQuestions.inspect(item.copy(reviewStatus = "reviewed")) is Inspection.Valid)
+        assertFalse(PurposeQuestions.asksForPurchase(result().question!!))
+    }
+
+    @Test fun aPurchaseQuestionMustFitItsMove() {
+        val item = PurposeFixtures.move()
+        val question = item.question!!
+        fun reason(changed: com.alfonsusenrico.financialtracker.listener.data.network.model.IngestResultItem) =
+            (PurposeQuestions.inspect(changed) as Inspection.Malformed).reason
+
+        listOf(
+            item.copy(question = question.copy(amount = 75_001)), item.copy(question = question.copy(amount = 0)),
+            item.copy(question = question.copy(amount = null)), item.copy(question = question.copy(currency = "USD")),
+            item.copy(question = question.copy(transactionId = null)), item.copy(eventId = "not-a-uuid"),
+            item.copy(type = "expense"), item.copy(type = "investment"), item.copy(status = "needs_review"), item.copy(target = null)
+        ).forEach { assertEquals("purpose_question_mismatch", reason(it)) }
+        listOf(
+            question.copy(questionId = null), question.copy(prompt = " "), question.copy(suggestions = null),
+            question.copy(suggestions = emptyList(), allowsText = false)
+        ).forEach { assertEquals("purpose_question_invalid", reason(item.copy(question = it))) }
+        // The whole move may be unexplained, and a purpose question still never belongs to a move.
+        assertTrue(PurposeQuestions.inspect(item.copy(question = question.copy(amount = 75_000))) is Inspection.Valid)
+        assertEquals("purpose_question_mismatch", reason(item.copy(question = question.copy(type = "purpose"))))
     }
 }

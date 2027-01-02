@@ -2,17 +2,23 @@ package com.alfonsusenrico.financialtracker.listener.data.sync
 
 import com.alfonsusenrico.financialtracker.listener.data.network.model.IngestResultItem
 import com.alfonsusenrico.financialtracker.listener.data.network.model.PurposeQuestion
+import com.alfonsusenrico.financialtracker.listener.data.network.model.PurposeSuggestion
 import com.google.gson.Gson
 import java.text.Normalizer
 import java.util.Locale
 
-/** The "Apa ini?" question the backend attaches to a recorded expense or income (backend design D13). */
+/**
+ * The question the backend attaches to a recorded row: "Apa ini?" on an expense or income (backend design D13), or
+ * "Belanja apa?" on a move into the pocket a credit bill is paid from.
+ */
 object PurposeQuestions {
     /** The backend's own limit; a question may ask for less but never more. */
     const val TEXT_MAX_LENGTH = 200
     private const val PROMPT_MAX_LENGTH = 500
     private const val LABEL_MAX_LENGTH = 160
     private const val SUGGESTION_LIMIT = 5
+    private const val PURCHASE_TYPE = "set_aside_purchase"
+    private const val NOT_PURCHASE_KIND = "not_purchase"
     private val SUGGESTION_ID = Regex("[A-Za-z0-9_-]{1,16}")
 
     sealed interface Inspection {
@@ -24,6 +30,7 @@ object PurposeQuestions {
 
     fun inspect(item: IngestResultItem): Inspection {
         val question = item.question ?: return Inspection.Absent
+        if (asksForPurchase(question)) return inspectPurchase(item, question)
         // A reviewed transaction is already classified, so its question is closed whatever the result carries.
         if (item.reviewStatus == "reviewed") return Inspection.Absent
         if (question.type != "purpose") return Inspection.Malformed("purpose_question_unsupported")
@@ -31,6 +38,19 @@ object PurposeQuestions {
             !validUuid(item.eventId) || !validUuid(item.transactionId) || question.transactionId != item.transactionId ||
             question.direction != item.type || question.amount != item.amount || question.currency != "IDR"
         ) return Inspection.Malformed("purpose_question_mismatch")
+        return answerable(question)
+    }
+
+    /** What was bought with money set aside; the move itself is complete, so only the question can be wrong. */
+    private fun inspectPurchase(item: IngestResultItem, question: PurposeQuestion): Inspection {
+        if (item.status != "recorded" || !completeRecordedResult(item) || item.type != "internal_movement" ||
+            !validUuid(item.eventId) || !validUuid(question.transactionId) || question.currency != "IDR" ||
+            (question.amount ?: 0) !in 1..(item.amount ?: 0)
+        ) return Inspection.Malformed("purpose_question_mismatch")
+        return answerable(question)
+    }
+
+    private fun answerable(question: PurposeQuestion): Inspection {
         val suggestions = question.suggestions
         val textLimit = question.textMaxLength
         val valid = validUuid(question.questionId) &&
@@ -46,6 +66,12 @@ object PurposeQuestions {
             (suggestions.isNotEmpty() || question.allowsText == true)
         return if (valid) Inspection.Valid(question) else Inspection.Malformed("purpose_question_invalid")
     }
+
+    /** Asks what was bought, instead of what a recorded payment was. */
+    fun asksForPurchase(question: PurposeQuestion): Boolean = question.type == PURCHASE_TYPE
+
+    /** "Bukan belanja": a way out, never the suggested answer. */
+    fun isWayOut(suggestion: PurposeSuggestion): Boolean = suggestion.kind == NOT_PURCHASE_KIND
 
     fun valid(item: IngestResultItem): PurposeQuestion? = (inspect(item) as? Inspection.Valid)?.question
 
@@ -72,6 +98,9 @@ object PurposeQuestions {
     /** "Rp187.500", the backend's notation in prompts. */
     fun rupiah(amount: Long): String = "Rp" + String.format(Locale.ROOT, "%,d", amount).replace(',', '.')
 
-    /** The record's own account: the source of an expense, the target of an income. */
-    fun accountLabel(item: IngestResultItem): String? = if (item.type == "income") item.target else item.source
+    /** The account the question is about: the credit account of a purchase, the source of an expense, the target of an income. */
+    fun accountLabel(item: IngestResultItem): String? {
+        item.question?.takeIf(::asksForPurchase)?.let { return it.accountName }
+        return if (item.type == "income") item.target else item.source
+    }
 }

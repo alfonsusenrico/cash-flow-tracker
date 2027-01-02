@@ -18,11 +18,12 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Light questions wait for one evening reminder (owner decisions 2 and 3 of 2026-11-02). Purpose questions
- * ("Apa ini?", including habit guesses) are light; sender, source-pocket and account questions are urgent
- * and still interrupt at once. With the reminder turned off, light questions are prompted at once again.
+ * ("Apa ini?", including habit guesses, and "Belanja apa?") are light; sender, source-pocket and account
+ * questions are urgent and still interrupt at once. With the reminder turned off, light questions are
+ * prompted at once again.
  */
 object QuestionUrgency {
-    fun isLight(kind: QuestionKind?): Boolean = kind == QuestionKind.PURPOSE
+    fun isLight(kind: QuestionKind?): Boolean = kind == QuestionKind.PURPOSE || kind == QuestionKind.PURCHASE
 
     /** Whether light questions wait for the evening, so their alert interrupts no more than a recorded transaction. */
     fun batched(prefs: AppPreferences): Boolean = prefs.isEveningReminderEnabled

@@ -73,7 +73,7 @@ data class RowPresentation(
             val questionAmount = when (question) {
                 QuestionKind.SENDER -> SenderQuestions.parse(row.resultJson)?.confirmation?.amount
                 QuestionKind.SOURCE_POCKET -> SourcePocketQuestions.parse(row.resultJson)?.confirmation?.amount
-                QuestionKind.PURPOSE -> PurposeQuestions.parse(row.resultJson)?.second?.amount
+                QuestionKind.PURPOSE, QuestionKind.PURCHASE -> PurposeQuestions.parse(row.resultJson)?.second?.amount
                 else -> null
             }
             val direction = when {

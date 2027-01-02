@@ -10,9 +10,10 @@ import com.alfonsusenrico.financialtracker.listener.data.sync.SourcePocketQuesti
 import com.alfonsusenrico.financialtracker.listener.service.MappingConfirmationNotifier
 import com.google.gson.Gson
 
-/** The four questions the tracker can ask about a notification; [title] is the Tanya heading. */
+/** The questions the tracker can ask about a notification; [title] is the Tanya heading. */
 enum class QuestionKind(val title: String) {
     PURPOSE("Apa ini?"),
+    PURCHASE("Belanja apa?"),
     SENDER("Siapa pengirimnya?"),
     SOURCE_POCKET("Dari rekening atau kantong mana?"),
     MAPPING("Rekening yang mana?")
@@ -24,10 +25,9 @@ object OpenQuestions {
 
     /** The question a row carries, answered or not; null when the row asks nothing. */
     fun kindOf(row: RawNotificationEntity): QuestionKind? = when (row.processingStatus) {
-        "recorded" -> QuestionKind.PURPOSE.takeIf {
-            row.purposeQuestionId != null &&
-                PurposeQuestions.parse(row.resultJson)?.second?.questionId == row.purposeQuestionId
-        }
+        "recorded" -> row.purposeQuestionId?.let { PurposeQuestions.parse(row.resultJson)?.second }
+            ?.takeIf { it.questionId == row.purposeQuestionId }
+            ?.let { if (PurposeQuestions.asksForPurchase(it)) QuestionKind.PURCHASE else QuestionKind.PURPOSE }
         "needs_confirmation" -> when {
             SenderQuestions.parse(row.resultJson) != null -> QuestionKind.SENDER
             SourcePocketQuestions.parse(row.resultJson) != null -> QuestionKind.SOURCE_POCKET
@@ -39,8 +39,8 @@ object OpenQuestions {
 
     /**
      * Whether the row's question still waits for the owner. Purpose rows come from the DAO's
-     * needs-answer query ([needsAnswerIds]); sender and pocket rows wait until a reply is stored that the
-     * owner cannot replace; mapping confirmations are sent at once and wait until the server settles them.
+     * needs-answer query ([needsAnswerIds]), purchases included; sender and pocket rows wait until a reply is
+     * stored that the owner cannot replace; mapping confirmations are sent at once and wait until the server settles them.
      */
     fun awaitsOwner(
         row: RawNotificationEntity,
@@ -48,7 +48,7 @@ object OpenQuestions {
         pendingReplies: List<SenderReplyEntity>,
         needsAnswerIds: Set<Long>
     ): Boolean = when (kind) {
-        QuestionKind.PURPOSE -> row.id in needsAnswerIds
+        QuestionKind.PURPOSE, QuestionKind.PURCHASE -> row.id in needsAnswerIds
         QuestionKind.SENDER -> {
             val questionId = SenderQuestions.parse(row.resultJson)?.confirmation?.questionId
             pendingReplies.none { it.rowId == row.id && it.questionId == questionId && it.state != "invalid" }

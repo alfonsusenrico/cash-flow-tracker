@@ -173,14 +173,19 @@ data class PurposeQuestion(
     @SerializedName("merchant") val merchant: String? = null,
     @SerializedName("allows_text") val allowsText: Boolean? = null,
     @SerializedName("text_max_length") val textMaxLength: Int? = null,
-    @SerializedName("suggestions") val suggestions: List<PurposeSuggestion>? = null
+    @SerializedName("suggestions") val suggestions: List<PurposeSuggestion>? = null,
+    /** On a `set_aside_purchase` question: the credit account whose purchase is asked about. */
+    @SerializedName("account_name") val accountName: String? = null
 )
 
 data class PurposeSuggestion(
     @SerializedName("id") val id: String? = null,
     @SerializedName("kind") val kind: String? = null,
     @SerializedName("label") val label: String? = null,
-    @SerializedName("category_name") val categoryName: String? = null
+    @SerializedName("category_name") val categoryName: String? = null,
+    /** What a purchase already in the ledger cost, and when it was bought. */
+    @SerializedName("amount") val amount: Long? = null,
+    @SerializedName("date") val date: String? = null
 )
 
 data class PurposeAnswerRequest(

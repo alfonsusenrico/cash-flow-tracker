@@ -145,4 +145,12 @@ class PurposeQuestionNotifierTest {
         assertFalse(PurposeQuestionNotifier.post(context, row, result(question = null), activeOnly = false))
         assertFalse(PurposeQuestionNotifier.post(context, row.copy(pairingContext = null), result(), activeOnly = false))
     }
+
+    @Test fun aPurchaseQuestionNamesTheCreditAccount() {
+        val item = PurposeFixtures.move()
+        val content = PurposeQuestionNotifier.content(item, item.question!!)
+        assertEquals("Belanja apa? Rp48.000 · Paylater Contoh", content.title)
+        assertEquals(listOf("t0123456789abcde", "e0123456789abcde", null), content.actions.map { it.suggestionId })
+        assertTrue(content.text.endsWith("1 pilihan lain ada di aplikasi."))
+    }
 }

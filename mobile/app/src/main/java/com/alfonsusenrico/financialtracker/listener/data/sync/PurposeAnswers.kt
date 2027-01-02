@@ -209,6 +209,8 @@ fun purposeReplyMessage(state: String, errorCode: String?): String = when (state
     "failed" -> when (errorCode) {
         "unknown_suggestion", "invalid_suggestion" -> "Saran ini tidak berlaku lagi. Pilih saran lain atau tulis jawaban."
         "invalid_purpose_answer" -> "Jawaban tidak diterima. Tulis 1–200 karakter tanpa karakter khusus."
+        "set_aside_amount_too_large" -> "Jumlahnya lebih besar dari sisa uang yang disisihkan. Tulis jumlah yang lebih kecil."
+        "set_aside_answer_unclear" -> "Tulis satu belanja saja, misalnya \"bensin\" atau \"bensin 30rb\"."
         "event_not_found" -> "Transaksi tidak ditemukan di server."
         else -> "Jawaban ditolak server. Pilih saran lain atau tulis jawaban."
     }

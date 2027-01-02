@@ -22,7 +22,7 @@ fun releaseVersionCode(version: String): Int {
 
 // The source version; debug builds and untagged release builds keep it unchanged. Its code follows the
 // release scheme, so a debug build sits in the same order as the published releases.
-val sourceVersionName = "2.4.1"
+val sourceVersionName = "2.5.0"
 val sourceVersionCode = releaseVersionCode(sourceVersionName)
 
 val releaseVersionName: String? = providers.gradleProperty("companionReleaseVersion").orNull?.trim()

@@ -44,6 +44,28 @@ object PurposeFixtures {
             "question_id": "$questionId", "institution": "jago", "amount": 125000, "currency": "IDR",
             "jago_account": {"id": "$JAGO_ACCOUNT", "label": "Bank Jago"}}}"""
 
+    /** "Belanja apa?": one purchase recorded already, one earlier purchase and the way out. */
+    fun purchaseQuestionJson(amount: Long = 48_000, questionId: String = QUESTION, rest: Boolean = false): String =
+        """{"type": "set_aside_purchase", "question_id": "$questionId", "transaction_id": "$TRANSACTION",
+            "direction": "expense", "amount": $amount, "moved_amount": 75000, "currency": "IDR", "merchant": null,
+            "account_name": "Paylater Contoh", "prompt_code": "questions.set_aside.purchase",
+            "prompt": "${if (rest) "Sisanya belanja apa?" else "Belanja apa?"} Rp${"%,d".format(java.util.Locale.ROOT, amount).replace(',', '.')} di Paylater Contoh",
+            "allows_text": true, "text_max_length": 200, "suggestions": [
+            {"id": "t0123456789abcde", "kind": "typed", "label": "Kopi Contoh", "category_name": "Jajan",
+             "amount": 48056, "date": "2026-09-28T10:15:00+07:00"},
+            {"id": "e0123456789abcde", "kind": "earlier", "label": "Bensin Contoh", "category_name": "Transportasi"},
+            {"id": "not_purchase", "kind": "not_purchase", "label": "Bukan belanja", "category_name": null}]}"""
+
+    /** A recorded move into the pocket a credit bill is paid from. Movement results carry no transaction id. */
+    fun moveJson(question: String? = purchaseQuestionJson(), amount: Long = 75_000): String =
+        """{"payload_hash": "$HASH", "event_id": "$EVENT", "status": "recorded", "record_key": "movement:$EVENT",
+            "type": "internal_movement", "description": "Pindah saldo ke Tagihan Contoh", "source": "Kantong Utama",
+            "target": "Tagihan Contoh", "amount": $amount, "currency": "IDR"
+            ${question?.let { ", \"question\": $it" }.orEmpty()}}"""
+
+    fun move(question: String? = purchaseQuestionJson(), amount: Long = 75_000): IngestResultItem =
+        Gson().fromJson(moveJson(question, amount), IngestResultItem::class.java)
+
     fun ignoredJson(): String = """{"payload_hash": "$HASH", "event_id": "$EVENT", "status": "ignored"}"""
 
     fun result(question: String? = questionJson()): IngestResultItem =

@@ -248,4 +248,80 @@ class PurposeAnswersTest {
         assertTrue(recordAlerts.isEmpty())
         assertEquals(QUESTION, row().purposeQuestionId)
     }
+
+    // "Belanja apa?" on a move (answer-set-aside-purchases).
+
+    private suspend fun moveRow(): Long {
+        val id = db.notificationDao().insertOrIgnore(RawNotificationEntity(
+            deviceId = "fictional", packageName = "com.jago.digitalBanking", appLabel = "Jago", postTime = 3, payloadHash = "fictional-move"
+        ))
+        assertTrue(results.consume(db.notificationDao().getById(id)!!, move(), pairing))
+        return id
+    }
+
+    private fun move(question: String? = PurposeFixtures.purchaseQuestionJson(amount = 75_000)) =
+        PurposeFixtures.move(question).copy(payloadHash = "fictional-move", eventId = MOVE_EVENT, recordKey = "movement:fictional")
+
+    private fun moveAnswered(question: String?) = MockResponse().setBody(
+        """{"ok": true, "result": ${Gson().toJson(move(question))}, "answer": null, "undo_token": null}""")
+
+    @Test fun aPurchaseAnswerIsKeptOfflineAndSentOnce() = runBlocking {
+        val id = moveRow()
+        assertTrue(answers.enqueue(id, QUESTION, null, " bensin ").queued)
+        val saved = db.senderReplyDao().forQuestion(pairing, MOVE_EVENT, QUESTION)!!
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        answers.deliver(saved.replyId)
+        assertEquals("queued", db.senderReplyDao().get(saved.replyId)!!.state)
+        server.takeRequest()
+
+        server.enqueue(moveAnswered(question = null))
+        answers.deliver(saved.replyId)
+        answers.deliver(saved.replyId)
+        val request = server.takeRequest()
+        assertEquals("/api/ingest/notifications/$MOVE_EVENT/answer-purpose", request.path)
+        val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+        assertEquals(saved.replyId, body["reply_id"].asString)
+        assertEquals("bensin", body["text"].asString)
+        assertEquals(2, server.requestCount)
+        assertEquals("accepted", db.senderReplyDao().get(saved.replyId)!!.state)
+        assertNull(db.notificationDao().getById(id)!!.purposeQuestionId)
+    }
+
+    @Test fun aPartialAnswerAsksForTheRest() = runBlocking {
+        val id = moveRow()
+        answers.enqueue(id, QUESTION, null, "bensin 30rb")
+        val rest = "00000000-0000-4000-8000-000000000302"
+        server.enqueue(moveAnswered(PurposeFixtures.purchaseQuestionJson(amount = 45_000, questionId = rest, rest = true)))
+        answers.deliver(db.senderReplyDao().forQuestion(pairing, MOVE_EVENT, QUESTION)!!.replyId)
+        val row = db.notificationDao().getById(id)!!
+        assertEquals(rest, row.purposeQuestionId)
+        assertEquals(45_000L, com.alfonsusenrico.financialtracker.listener.data.sync.PurposeQuestions.parse(row.resultJson)!!.second.amount)
+        assertTrue(id in db.notificationDao().getNeedsAnswerFlow().first().map { it.id })
+        assertTrue(answers.enqueue(id, rest, "not_purchase", null).queued)
+    }
+
+    @Test fun aPurchaseQuestionAnsweredOnTheWebSettlesWithoutSendingAgain() = runBlocking {
+        val id = moveRow()
+        answers.enqueue(id, QUESTION, null, "bensin")
+        val replyId = db.senderReplyDao().forQuestion(pairing, MOVE_EVENT, QUESTION)!!.replyId
+        assertTrue(results.consume(db.notificationDao().getById(id)!!, move(question = null), pairing))
+        assertEquals("closed", db.senderReplyDao().get(replyId)!!.state)
+        answers.deliver(replyId)
+        assertEquals(0, server.requestCount)
+        assertFalse(id in db.notificationDao().getNeedsAnswerFlow().first().map { it.id })
+    }
+
+    @Test fun aRefusedPurchaseSaysWhyAndMayBeAnsweredAgain() = runBlocking {
+        val id = moveRow()
+        answers.enqueue(id, QUESTION, null, "sepatu 90rb")
+        server.enqueue(error(422, "set_aside_amount_too_large"))
+        answers.deliver(db.senderReplyDao().forQuestion(pairing, MOVE_EVENT, QUESTION)!!.replyId)
+        assertEquals("Jumlahnya lebih besar dari sisa uang yang disisihkan. Tulis jumlah yang lebih kecil.", states.last())
+        assertTrue(id in db.notificationDao().getNeedsAnswerFlow().first().map { it.id })
+        assertTrue(answers.enqueue(id, QUESTION, null, "sepatu 50rb").queued)
+    }
+
+    private companion object {
+        const val MOVE_EVENT = "00000000-0000-4000-8000-000000000301"
+    }
 }
