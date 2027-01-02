@@ -427,6 +427,11 @@ function Facts({
         <Fact label={t("transactions.detail.name")}>{row.name || none}</Fact>
         <Fact label={t("transactions.detail.recorded")}>{recorded}</Fact>
         <Fact label={t("transactions.detail.classified")}>{classified}</Fact>
+        {row.arrival_basis && (
+          <Fact label={t("transactions.detail.arrival")}>
+            {t("transactions.detail.arrivalBasis", { agreeing: format.integer(row.arrival_basis.agreeing), support: format.integer(row.arrival_basis.support) })}
+          </Fact>
+        )}
         <Fact label={t("transactions.detail.checked")}>{checked}</Fact>
       </dl>
     );

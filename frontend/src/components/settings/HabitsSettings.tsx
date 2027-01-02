@@ -14,6 +14,9 @@ import { QuestionRate } from "@/components/settings/QuestionRate";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 
+/** Automatic recording of a learned source starts at two agreeing choices, the payment-pocket rule. */
+const ARRIVAL_CHOICES = 2;
+
 function StatusWord({ state, confirmations, needed, autoOn }: { state: HabitState; confirmations: number; needed: number; autoOn: boolean }) {
   const t = useTranslations("settings.habits.status");
   const status = habitStatus(state, autoOn);
@@ -56,7 +59,7 @@ export function HabitsSettings() {
               end={<span className="tg-end">{data.auto_record.topups ? t("on") : t("off")}</span>}
             />
           </div>
-          {data.habits.length === 0 && data.topups.length === 0 ? (
+          {data.habits.length === 0 && data.topups.length === 0 && data.arrivals.length === 0 ? (
             <EmptyState title={t("empty")}>{t("emptyLine")}</EmptyState>
           ) : (
             <>
@@ -91,6 +94,23 @@ export function HabitsSettings() {
                         </li>
                       );
                     })}
+                  </ul>
+                </section>
+              )}
+              {data.arrivals.length > 0 && (
+                <section aria-labelledby="habits-arrivals">
+                  <SectionHeader id="habits-arrivals" label={t("arrivals")} aside={<span className="aside">{data.arrivals.length}</span>} />
+                  <ul className="list set-list" aria-labelledby="habits-arrivals">
+                    {data.arrivals.map((arrival) => (
+                      <li key={arrival.key}>
+                        <ListRow
+                          layout="stacked"
+                          title={`${arrival.label} · ${arrival.account.name}`}
+                          meta={t("arrivalMeta", { source: arrival.source_account.name, agreeing: String(arrival.agreeing), support: String(arrival.confirmations) })}
+                          actions={<StatusWord state={arrival.state} confirmations={arrival.confirmations} needed={ARRIVAL_CHOICES} autoOn={data.auto_record.arrivals} />}
+                        />
+                      </li>
+                    ))}
                   </ul>
                 </section>
               )}

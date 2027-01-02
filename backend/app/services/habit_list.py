@@ -14,6 +14,7 @@ from typing import Any
 
 from app.core.config import settings
 from app.i18n import account_language, t
+from app.services.arrival_sources import learned_arrivals
 from app.services.habits import (
     EVIDENCE_KINDS, MIN_AGREEMENT, MIN_SUPPORT, HabitDecision, Label, decide, trusted_label_sql, within_band,
 )
@@ -27,6 +28,8 @@ logger = logging.getLogger(__name__)
 # Rows read per list; the newest labels decide, so older ones beyond this never change a state.
 ROW_LIMIT = 2000
 ENTRY_LIMIT = 100
+# Kinds of arrival whose stored wording says nothing to the owner.
+UNNAMED_KINDS = frozenset({"unknown", "payment", "internal movement"})
 
 
 def _key(*parts: str) -> str:
@@ -167,6 +170,33 @@ def _topups(cur, user_id: str) -> list[dict[str, Any]]:
     return entries
 
 
+def _arrivals(cur, user_id: str, language: str) -> list[dict[str, Any]]:
+    """Where arriving money comes from (learn-arrival-sources): one entry per kind of arrival and account."""
+    learned = learned_arrivals(cur, user_id, limit=ROW_LIMIT)
+    ids = sorted({entry[field] for entry in learned for field in ("account_id", "source_account_id")})
+    names: dict[str, str] = {}
+    if ids:
+        cur.execute("SELECT id, name FROM accounts WHERE user_id = %s AND id = ANY(%s::uuid[])", (user_id, ids))
+        names = {str(row["id"]): row["name"] for row in cur.fetchall()}
+    entries = []
+    for entry in learned:
+        institution = INSTITUTION_LABELS.get(entry["institution"], entry["institution"])
+        # Only the bank's own word for the arrival, never the part that can name a sender.
+        wording = entry["signature"].split("|")[2].strip()
+        entries.append({
+            "key": "a_" + _key(user_id, entry["institution"], entry["account_id"], entry["signature"]),
+            "label": wording.capitalize() if wording and wording not in UNNAMED_KINDS
+            else t(language, "labels.fallback.unnamed_arrival", institution=institution),
+            "account": {"id": entry["account_id"], "name": names[entry["account_id"]]},
+            "source_account": {"id": entry["source_account_id"], "name": names[entry["source_account_id"]]},
+            "agreeing": entry["agreeing"],
+            "confirmations": entry["support"],
+            "state": "ready" if entry["auto"] else "learning" if entry["agreeing"] == entry["support"] else "conflicting",
+            "last_confirmed_at": entry["last_chosen_at"].isoformat(),
+        })
+    return entries
+
+
 def _newest(entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
     entries.sort(key=lambda entry: (entry["last_confirmed_at"] or "", entry["key"]), reverse=True)
     return entries[:ENTRY_LIMIT], len(entries) > ENTRY_LIMIT
@@ -174,14 +204,19 @@ def _newest(entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
 
 def habit_list(cur, user_id: str) -> dict[str, Any]:
     started = time.perf_counter()
-    habits, habits_cut = _newest(_habits(user_id, _habit_rows(cur, user_id), account_language(cur, user_id)[0]))
+    language = account_language(cur, user_id)[0]
+    habits, habits_cut = _newest(_habits(user_id, _habit_rows(cur, user_id), language))
     topups, topups_cut = _newest(_topups(cur, user_id))
+    arrivals, arrivals_cut = _newest(_arrivals(cur, user_id, language))
     # Counts and duration only: labels, merchants and amounts never reach the logs.
-    logger.info("habit_list habits=%d topups=%d ms=%.1f", len(habits), len(topups), (time.perf_counter() - started) * 1000)
+    logger.info("habit_list habits=%d topups=%d arrivals=%d ms=%.1f", len(habits), len(topups), len(arrivals),
+                (time.perf_counter() - started) * 1000)
     return {
-        "auto_record": {"habits": settings.habit_auto_record_enabled, "topups": settings.topup_auto_record_enabled},
+        "auto_record": {"habits": settings.habit_auto_record_enabled, "topups": settings.topup_auto_record_enabled,
+                        "arrivals": settings.pocket_learning_auto_record_enabled},
         "thresholds": {"min_confirmations": MIN_SUPPORT, "min_agreement": MIN_AGREEMENT},
         "habits": habits,
         "topups": topups,
-        "truncated": habits_cut or topups_cut,
+        "arrivals": arrivals,
+        "truncated": habits_cut or topups_cut or arrivals_cut,
     }

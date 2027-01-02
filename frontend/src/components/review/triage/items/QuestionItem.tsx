@@ -10,10 +10,28 @@ import { Answer, AnswerList } from "../Answers";
 import { SignedAmount } from "../ItemBody";
 import { dateTime } from "../copy";
 import type { ItemContext, ItemParts, SaveResult } from "../types";
+import { ExistingSides, OtherCounterpart, counterpartChoices } from "./Counterparts";
+import type { AwaitingHandlers } from "./MovementItems";
 
 export type PurposeAnswerBody = { suggestion_id: string } | { text: string };
 
+/** The accounts an arrival can come from besides the suggested ones (learn-arrival-sources). */
+export type SourceHandlers = Pick<AwaitingHandlers, "accounts" | "candidates" | "onComplete" | "onLinkExisting">;
+
+function asksForSource(entry: PurposeQuestionEntry): boolean {
+  return entry.question.suggestions.some((suggestion) => suggestion.kind === "source_account" || suggestion.kind === "not_own_account");
+}
+
 function suggestionDetail({ t, format }: Words, suggestion: PurposeSuggestion, first: boolean): string {
+  if (suggestion.kind === "not_own_account") return t("review.answer.notOwnDetail");
+  if (suggestion.kind === "source_account") {
+    const { basis } = suggestion;
+    if (!basis) return t("review.answer.fromAccount");
+    return [
+      first ? t("review.answer.suggested") : null,
+      t("review.answer.choiceBasis", { agreeing: format.integer(basis.agreeing), support: format.integer(basis.support) }),
+    ].filter(Boolean).join(" · ");
+  }
   return [
     first ? t("review.answer.suggested") : null,
     suggestion.category_name === suggestion.label ? null : suggestion.category_name,
@@ -30,11 +48,13 @@ function QuestionAnswers({
   question,
   ctx,
   onAnswer,
+  source,
 }: {
   entry: PurposeQuestionEntry;
   question: string;
   ctx: ItemContext;
   onAnswer: (body: PurposeAnswerBody) => Promise<SaveResult>;
+  source: SourceHandlers;
 }) {
   const t = useTranslations();
   const [typing, setTyping] = useState(false);
@@ -44,6 +64,10 @@ function QuestionAnswers({
     opener.current?.focus();
   };
   const { suggestions } = entry.question;
+  const suggested = new Set(suggestions.map((suggestion) => suggestion.account_id));
+  const otherAccounts = asksForSource(entry)
+    ? counterpartChoices(source.accounts, entry.transaction.account_id).filter((account) => !account.credit && !suggested.has(account.id))
+    : [];
   return (
     <>
       {suggestions.length > 0 && (
@@ -61,11 +85,15 @@ function QuestionAnswers({
           ))}
         </AnswerList>
       )}
-      <div className="tj-after">
-        <button ref={opener} type="button" className="ws-btn ws-btn-quiet" aria-haspopup="dialog" onClick={() => setTyping(true)}>
-          {t("review.answer.typeOwn")}
-        </button>
-      </div>
+      <OtherCounterpart accounts={otherAccounts} outgoing={false} pending={ctx.pending} onChoose={(accountId) => source.onComplete(entry.transaction, accountId)} />
+      <ExistingSides leg={entry.transaction} candidates={source.candidates} ctx={ctx} onLink={source.onLinkExisting} onCreate={source.onComplete} />
+      {entry.question.allows_text !== false && (
+        <div className="tj-after">
+          <button ref={opener} type="button" className="ws-btn ws-btn-quiet" aria-haspopup="dialog" onClick={() => setTyping(true)}>
+            {t("review.answer.typeOwn")}
+          </button>
+        </div>
+      )}
       <AnswerDialog
         open={typing}
         onClose={close}
@@ -86,14 +114,17 @@ export function questionParts(
   entry: PurposeQuestionEntry,
   ctx: ItemContext,
   onAnswer: (body: PurposeAnswerBody) => Promise<SaveResult>,
+  source: SourceHandlers,
 ): ItemParts {
   const { t, format } = ctx.words;
   const { transaction } = entry;
   const income = transaction.type === "income";
   const shop = entry.question.merchant;
-  const hiddenQuestion = shop
-    ? t("review.question.shopHidden", { shop, account: transaction.account_name })
-    : t("review.question.purposeHidden", { account: transaction.account_name });
+  const hiddenQuestion = asksForSource(entry)
+    ? t("review.question.awaitingIn", { account: transaction.account_name })
+    : shop
+      ? t("review.question.shopHidden", { shop, account: transaction.account_name })
+      : t("review.question.purposeHidden", { account: transaction.account_name });
   const question = ctx.hidden ? hiddenQuestion : entry.question.prompt;
   return {
     question,
@@ -103,7 +134,7 @@ export function questionParts(
       dateTime(format, transaction.date),
       transaction.account_name,
     ],
-    answers: <QuestionAnswers key={`answers:${entry.event_id}`} entry={entry} question={question} ctx={ctx} onAnswer={onAnswer} />,
+    answers: <QuestionAnswers key={`answers:${entry.event_id}`} entry={entry} question={question} ctx={ctx} onAnswer={onAnswer} source={source} />,
     raw: transaction.name,
   };
 }

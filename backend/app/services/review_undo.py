@@ -108,7 +108,8 @@ def event_images(cur, user_id: str, transaction_ids: list[str], event_ids: list[
         return {}
     cur.execute(
         f"""SELECT id, transaction_id, processing_state, active_question, movement_id, confirmed_role, result_key,
-                   result_snapshot, interpretation -> 'purpose_answer' AS purpose_answer
+                   result_snapshot, interpretation -> 'purpose_answer' AS purpose_answer,
+                   interpretation -> 'arrival_answer' AS arrival_answer
             FROM notification_events
             WHERE user_id = %s AND (transaction_id = ANY(%s::uuid[]) OR id = ANY(%s::uuid[]))
             ORDER BY id {"FOR UPDATE" if lock else ""}""",
@@ -367,8 +368,13 @@ def conflicting_ids(cur, user_id: str, snapshot: dict) -> list[str]:
     if events:
         current_events = event_images(cur, user_id, [], list(events))
         for event_id, images in events.items():
-            if current_events.get(event_id) != images["after"]:
-                after = images["after"] or images["before"] or {}
+            after = images["after"]
+            current_image = current_events.get(event_id)
+            if after and current_image:
+                # A record written by an earlier release has fewer fields; only the ones it knows can conflict.
+                current_image = {key: value for key, value in current_image.items() if key in after}
+            if current_image != after:
+                after = after or images["before"] or {}
                 changed.add(str(after.get("transaction_id")) if after.get("transaction_id") else event_id)
     topup = snapshot.get("topup")
     if topup and topup_image(cur, user_id, topup["id"], lock=True) != topup["after"]:
@@ -408,10 +414,11 @@ def restore_events(cur, user_id: str, snapshot: dict) -> None:
                interpretation = CASE
                    WHEN NULLIF(r.purpose_answer, 'null'::jsonb) IS NULL THEN e.interpretation - 'purpose_answer'
                    ELSE COALESCE(e.interpretation, '{}'::jsonb) || jsonb_build_object('purpose_answer', r.purpose_answer)
-               END,
+               END - CASE WHEN NULLIF(r.arrival_answer, 'null'::jsonb) IS NULL THEN 'arrival_answer' ELSE '' END,
                updated_at = NOW()
            FROM jsonb_to_recordset(%s) AS r(id uuid, active_question jsonb, movement_id uuid, confirmed_role text,
-                                             result_key text, result_snapshot jsonb, purpose_answer jsonb)
+                                             result_key text, result_snapshot jsonb, purpose_answer jsonb,
+                                             arrival_answer jsonb)
            WHERE e.user_id = %s AND e.id = r.id""",
         (Jsonb(rows), user_id),
     )

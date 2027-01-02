@@ -6,7 +6,7 @@ import { AmountInput } from "@/components/ui/AmountInput";
 import { bucketName } from "@/components/beranda/words";
 import { parseAmountExpression } from "@/components/capture/amount";
 import type { CategoriesState } from "@/components/review/CategoryDialog";
-import { counterpartChoices } from "@/components/review/triage/items/MovementItems";
+import { counterpartChoices } from "@/components/review/triage/items/Counterparts";
 import type { SaveResult } from "@/components/review/triage/types";
 import type { AccountOptionItem } from "@/components/ui/AccountSelectOptions";
 import { ShellDialog } from "@/components/workspace/ShellDialog";

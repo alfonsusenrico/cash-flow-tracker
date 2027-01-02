@@ -18,7 +18,7 @@ vi.mock("@/components/workspace/shortcuts", () => ({ useShortcuts: () => ({ sing
 
 const listing = {
   ok: true,
-  auto_record: { habits: true, topups: true },
+  auto_record: { habits: true, topups: true, arrivals: true },
   thresholds: { min_confirmations: 3, min_agreement: 0.9 },
   habits: [
     { key: "h_1", label: "Kedai Awan", name: "makan siang", account: { id: "a", name: "Dompet Digital" }, category: { id: "c", name: "Makanan & Minuman" }, kakeibo: "want",
@@ -28,6 +28,12 @@ const listing = {
   ],
   topups: [{ key: "t_1", source_account: { id: "r", name: "RDN Contoh" }, amount: 112590, product: { id: "p", name: "Reksa Dana A", parent_name: "Bibit Contoh" },
     confirmations: 2, state: "learning", last_confirmed_at: "2026-10-01T02:15:00Z" }],
+  arrivals: [
+    { key: "a_1", label: "Cash deposit", account: { id: "b", name: "Bank Utama" }, source_account: { id: "w", name: "Dompet Contoh" },
+      agreeing: 2, confirmations: 2, state: "ready", last_confirmed_at: "2026-11-01T05:40:00Z" },
+    { key: "a_2", label: "Uang masuk · GoPay", account: { id: "g", name: "GoPay" }, source_account: { id: "b", name: "Bank Utama" },
+      agreeing: 1, confirmations: 1, state: "learning", last_confirmed_at: "2026-10-01T05:40:00Z" },
+  ],
   truncated: false,
 };
 
@@ -77,6 +83,20 @@ describe("Kebiasaan", () => {
     expect((await axe(view.container)).violations).toHaveLength(0);
   });
 
+  it("lists where arriving money comes from, and leaves the group out when nothing is learned", async () => {
+    const { unmount } = renderWith(<HabitsSettings />);
+    const arrivals = await screen.findByRole("list", { name: "Uang masuk" });
+    expect(row(arrivals, /Cash deposit/)).toHaveTextContent("Cash deposit · Bank Utama");
+    expect(row(arrivals, /Cash deposit/)).toHaveTextContent("dari Dompet Contoh · 2 dari 2 pilihan");
+    expect(row(arrivals, /Cash deposit/)).toHaveTextContent("Dicatat otomatis");
+    expect(row(arrivals, /GoPay/)).toHaveTextContent("Masih belajar · 1 dari 2");
+    unmount();
+    serve({ ...listing, arrivals: [] });
+    renderWith(<HabitsSettings />);
+    await screen.findByRole("list", { name: "Kebiasaan pembayaran" });
+    expect(screen.queryByRole("list", { name: "Uang masuk" })).not.toBeInTheDocument();
+  });
+
   it("reads the server states as words, never as a switch (spec \"Server states are not switches\")", async () => {
     renderWith(<HabitsSettings />);
     await screen.findByRole("list", { name: "Kebiasaan pembayaran" });
@@ -87,7 +107,7 @@ describe("Kebiasaan", () => {
 
   it("says when the server switch is off and masks hidden amounts", async () => {
     ctx.hide = true;
-    serve({ ...listing, auto_record: { habits: false, topups: true } });
+    serve({ ...listing, auto_record: { habits: false, topups: true, arrivals: true } });
     renderWith(<HabitsSettings />);
     expect(await screen.findByText("Siap, pencatatan otomatis nonaktif")).toBeInTheDocument();
     expect(screen.getByText("Nonaktif")).toBeInTheDocument();
@@ -110,7 +130,7 @@ describe("Kebiasaan", () => {
   });
 
   it("explains an empty list and shows an error with retry instead of an empty list", async () => {
-    serve({ ...listing, habits: [], topups: [] });
+    serve({ ...listing, habits: [], topups: [], arrivals: [] });
     const view = renderWith(<HabitsSettings />);
     expect(await screen.findByText("Belum ada kebiasaan yang dipelajari.")).toBeInTheDocument();
     view.unmount();

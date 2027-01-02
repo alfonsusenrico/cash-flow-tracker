@@ -272,6 +272,7 @@ class ErrorCode(StrEnum):
     SETTLEMENT_UNPROVEN = "settlement_unproven"
     WORDING_UNCONFIRMED = "wording_unconfirmed"
     SOURCE_ACCOUNT_NOT_FOUND = "source_account_not_found"
+    SOURCE_ACCOUNT_UNAVAILABLE = "source_account_unavailable"
     SOURCE_ACCOUNT_REQUIRED = "source_account_required"
     SOURCE_ANSWER_CONFLICT = "source_answer_conflict"
     SOURCE_CONFIRMATION_NOT_PENDING = "source_confirmation_not_pending"

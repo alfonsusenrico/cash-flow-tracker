@@ -15,7 +15,7 @@ import { Answer, AnswerList, NestedAnswers } from "../Answers";
 import { SignedAmount } from "../ItemBody";
 import { dateTime, heldDirection } from "../copy";
 import type { ItemContext, ItemParts, SaveResult } from "../types";
-import { counterpartChoices } from "./MovementItems";
+import { counterpartChoices } from "./Counterparts";
 
 /** The server's limit for a sender's name. */
 const SENDER_NAME_MAX_LENGTH = 80;

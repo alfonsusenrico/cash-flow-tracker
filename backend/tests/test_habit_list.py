@@ -50,14 +50,14 @@ def test_a_ready_habit_reads_like_the_spec(owner):
     for minutes, amount in enumerate((30_000, 31_000, 28_000)):
         label(owner, amount, minutes=minutes, kind="purpose_answer")
     data = habits(owner)
-    assert data["auto_record"] == {"habits": True, "topups": True}
+    assert data["auto_record"] == {"habits": True, "topups": True, "arrivals": True}
     assert data["thresholds"] == {"min_confirmations": 3, "min_agreement": 0.9}
     [entry] = data["habits"]
     assert (entry["label"], entry["category"]["name"], entry["kakeibo"]) == ("Kedai Awan", "Makan Contoh", "need")
     assert (entry["confirmations"], entry["agreeing"], entry["agreement"], entry["state"]) == (3, 3, 1.0, "ready")
     assert entry["account"] == {"id": owner["wallet"], "name": "Dompet Contoh"}
     assert entry["amount_anchor"] == 28_000 and entry["key"].startswith("h_")
-    assert data["truncated"] is False and data["topups"] == []
+    assert data["truncated"] is False and data["topups"] == [] and data["arrivals"] == []
 
 
 def test_learning_and_conflicting_states_and_corrections_weigh_two(owner):

@@ -865,7 +865,7 @@ def complete_movement(
                 response = {**response, "created_transaction_id": None, "linked_transaction_id": str(partner["id"])}
             return response
         raise api_error(409, ErrorCode.ALREADY_LINKED)
-    if not is_movement(row["category_system_key"]):
+    if not is_movement(row["category_system_key"]) and not asks_for_source(cur, user_id, transaction_id):
         raise api_error(422, ErrorCode.NOT_AWAITING_COUNTERPART)
     if row["goal_id"] or row["obligation_id"] or row["recurring_rule_id"] or row["fee_for_movement_id"]:
         raise api_error(409, ErrorCode.TRANSACTION_NOT_COMPLETABLE)
@@ -910,6 +910,18 @@ def complete_movement(
     attach_events_to_movement(cur, user_id, result["movement_id"], load_accounts(cur, user_id))
     row = {**row, "movement_id": result["movement_id"]}
     return completion_response(row, partner, idempotent=False)
+
+
+def asks_for_source(cur, user_id: str, transaction_id: str) -> bool:
+    """Whether Tinjau asks which account this arrival came from; naming any account then answers it
+    (learn-arrival-sources D7)."""
+    cur.execute(
+        """SELECT 1 FROM notification_events
+           WHERE user_id = %s AND transaction_id = %s
+             AND active_question ->> 'prompt_code' = 'questions.purpose.arrival_source' LIMIT 1""",
+        (user_id, transaction_id),
+    )
+    return cur.fetchone() is not None
 
 
 def existing_counterparts(cur, user_id: str, row: dict, account_id: str, counterpart_type: str) -> list[dict]:

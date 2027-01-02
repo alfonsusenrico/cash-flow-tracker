@@ -325,3 +325,22 @@ describe("Balance adjustment in the transaction detail (fix-balance-adjustment-l
     expect(await screen.findByRole("dialog", { name: "Ubah transaksi" })).toBeInTheDocument();
   });
 });
+
+describe("Where arriving money came from (learn-arrival-sources)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hideBalances = false;
+  });
+
+  it.each([["id", "Asal uang", "Dari kebiasaan · 2 dari 2 pilihan sebelumnya"], ["en", "Money from", "From a habit · 2 of 2 earlier choices"]] as const)(
+    "names the earlier choices an automatic move followed (%s)", async (language, label, basis) => {
+      const dialog = await show({ ...payment({}), arrival_basis: { agreeing: 2, support: 2 } }, language);
+      expect(within(dialog).getByText(label).nextElementSibling).toHaveTextContent(basis);
+    },
+  );
+
+  it("says nothing on a move the owner completed", async () => {
+    const dialog = await show({ ...payment({}), arrival_basis: null });
+    expect(dialog).not.toHaveTextContent("Asal uang");
+  });
+});
