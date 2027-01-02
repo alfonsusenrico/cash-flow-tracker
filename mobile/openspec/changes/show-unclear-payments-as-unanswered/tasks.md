@@ -1,8 +1,8 @@
 # Tasks
 
 ## 1. Alert and list
-- [ ] 1.1 One "Perlu dijawab" alert with answer actions, reminder on and off. Evidence: unit tests that no second alert is posted, and for locked, answered, closed and invalid questions.
-- [ ] 1.2 "Perlu dicek" in the list and detail page. Evidence: `CompanionModelTest` and a result without a review status.
+- [x] 1.1 One "Perlu dijawab" alert with answer actions, reminder on and off. Evidence: unit tests that no second alert is posted, and for locked, answered, closed and invalid questions.
+- [x] 1.2 "Perlu dicek" in the list and detail page. Evidence: `CompanionModelTest` and a result without a review status.
 
 Expected Result: the phone never calls an unanswered payment done.
 
