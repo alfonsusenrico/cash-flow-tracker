@@ -105,6 +105,7 @@ def provenance_fields(row: dict[str, Any]) -> dict[str, Any]:
         "offset_category_name": row.get("offset_category_name"),
         "habit_basis": habit_basis_fields(row.get("habit_basis")),
         "arrival_basis": habit_basis_fields(row.get("arrival_basis")),
+        "salary_basis": {"receipts": int(row["salary_basis"]["receipts"])} if row.get("salary_basis") else None,
     }
 
 
@@ -208,6 +209,11 @@ PROVENANCE_SELECT = """
         WHERE habit_event.user_id = t.user_id AND habit_event.transaction_id = t.id
         ORDER BY habit_event.post_time, habit_event.id LIMIT 1
     ) END AS habit_basis,
+    CASE WHEN t.classified_by = 'habit' THEN (
+        SELECT salary_event.interpretation -> 'known_salary' FROM notification_events salary_event
+        WHERE salary_event.user_id = t.user_id AND salary_event.transaction_id = t.id
+        ORDER BY salary_event.post_time, salary_event.id LIMIT 1
+    ) END AS salary_basis,
     CASE WHEN t.movement_id IS NOT NULL THEN (
         -- The learned source of a completed arrival, while the move still comes from it (learn-arrival-sources D4).
         SELECT arrival.interpretation -> 'arrival_habit'

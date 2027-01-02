@@ -109,6 +109,18 @@ function QuestionAnswers({
   );
 }
 
+/** The question while balances are hidden; what a salary-worded arrival differs in is still said. */
+function questionWithoutAmount({ t }: Words, { question, transaction }: PurposeQuestionEntry): string {
+  const account = transaction.account_name;
+  if (question.prompt_code === "questions.purpose.arrival_source") return t("review.question.awaitingIn", { account });
+  if (question.prompt_code === "questions.purpose.income_salary_amount") return t("review.question.salaryAmountHidden", { account });
+  if (question.prompt_code === "questions.purpose.income_salary_recorded") {
+    return t("review.question.salaryRecordedHidden", { account, date: String(question.prompt_params?.date ?? "") });
+  }
+  if (question.merchant) return t("review.question.shopHidden", { shop: question.merchant, account });
+  return t("review.question.purposeHidden", { account });
+}
+
 /** "Belum dikenali": the server's question, or one without its amount while balances are hidden (D9, D17). */
 export function questionParts(
   entry: PurposeQuestionEntry,
@@ -120,12 +132,7 @@ export function questionParts(
   const { transaction } = entry;
   const income = transaction.type === "income";
   const shop = entry.question.merchant;
-  const hiddenQuestion = asksForSource(entry)
-    ? t("review.question.awaitingIn", { account: transaction.account_name })
-    : shop
-      ? t("review.question.shopHidden", { shop, account: transaction.account_name })
-      : t("review.question.purposeHidden", { account: transaction.account_name });
-  const question = ctx.hidden ? hiddenQuestion : entry.question.prompt;
+  const question = ctx.hidden ? questionWithoutAmount(ctx.words, entry) : entry.question.prompt;
   return {
     question,
     meta: [

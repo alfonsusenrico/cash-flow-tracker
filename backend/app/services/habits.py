@@ -267,10 +267,10 @@ def load_labels(cur, user_id: str, *, institution: str, signature: str, account_
     ) for row in cur.fetchall()]
 
 
-def habit_account(facts, context: dict) -> dict | None:
-    """The observed account of a merchant-less expense that a habit may classify, else None (design D6).
+def habit_account(facts, context: dict, *, direction: str = "expense") -> dict | None:
+    """The observed account of a merchant-less payment that the owner's answers may classify, else None (design D6).
 
-    Income, movements, own-account and transfer-shaped payments, payments naming the owner and payments
+    The other direction, movements, own-account and transfer-shaped payments, payments naming the owner and payments
     whose account still needs the model or the owner are never habit candidates.
     """
     from app.services.notification_evidence import EvidenceError
@@ -278,7 +278,7 @@ def habit_account(facts, context: dict) -> dict | None:
 
     key = context.get("_classification_key")
     endpoint_facts = context.get("facts") or {}
-    if (not key or not key.get("merchant_less") or facts.status != "candidate" or facts.direction != "expense"
+    if (not key or not key.get("merchant_less") or facts.status != "candidate" or facts.direction != direction
             or not facts.amount or facts.parsed.own_account_transfer or facts.parsed.rdn_deposit
             or context.get("self_identity_detected") or endpoint_facts.get("counterparty_is_owner")
             or endpoint_facts.get("unresolved_names") or endpoint_facts.get("mapping_error")

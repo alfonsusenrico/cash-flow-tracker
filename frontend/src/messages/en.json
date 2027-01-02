@@ -427,6 +427,8 @@
     "question": {
       "purposeHidden": "What was this for? From {account}",
       "shopHidden": "What kind of payment is {shop}? From {account}",
+      "salaryAmountHidden": "What was this for? Into {account} · not the usual salary amount",
+      "salaryRecordedHidden": "What was this for? Into {account} · this period''s salary is already recorded on {date}",
       "groupCategory": "Category for {label}: {category}?",
       "groupUnknown": "Category for {label}?",
       "groupAuto": "Is the category for {label} right?",
@@ -959,6 +961,7 @@
       "habitBasis": "{agreeing} of {support} earlier answers",
       "arrival": "Money from",
       "arrivalBasis": "From a habit · {agreeing} of {support} earlier choices",
+      "salaryBasis": "Same as {count, plural, one {# earlier salary} other {# earlier salaries}}",
       "goal": "Goal",
       "bill": "Bill",
       "billValue": "{name} · <amount></amount>",

@@ -16,6 +16,7 @@ from app.errors import ErrorCode, api_error
 from app.i18n import account_language, format_money, t
 from app.services.arrival_questions import SOURCE_KINDS, apply_source_answer
 from app.services.habits import HabitDecision, guess_label
+from app.services.known_salary import KnownSalary, salary_doubt
 from app.services.merchant_memory import (
     insert_feedback, live_feedback_sql, is_masked, is_movement_category, learn_from_owner, local_time_features,
     owner_identity, snapshot_rows, transaction_event_key,
@@ -282,13 +283,15 @@ def sender_display(event: dict, facts) -> str | None:
 
 def purpose_prompt(
     language: str, region: str, *, direction: str, amount: int, account: str, hint: str | None, sender: str | None,
-    shop: str | None = None,
+    shop: str | None = None, doubt: KnownSalary | None = None,
 ) -> dict:
     """The question's text in the account's language, with the code and parameters it was rendered from (D5)."""
     if shop:
         code, params = f"questions.purpose.{direction}_shop", {"shop": shop}
     elif direction == "expense":
         code, params = ("questions.purpose.expense_hint", {"hint": hint}) if hint else ("questions.purpose.expense", {})
+    elif doubt:
+        code, params = doubt.question(language)
     else:
         code, params = ("questions.purpose.income_sender", {"sender": sender}) if sender else ("questions.purpose.income", {})
     params = {"amount": amount, "account": account, **params}
@@ -322,7 +325,8 @@ def attach_purpose_question(
     habit = learned["decision"] if learned and learned["account_id"] == str(observed["id"]) else None
     prompt = purpose_prompt(language, region, direction=facts.direction, amount=facts.amount,
                             account=account_label(observed, context["accounts"]),
-                            hint=hint if facts.direction == "expense" else None, sender=sender, shop=shop)
+                            hint=hint if facts.direction == "expense" else None, sender=sender, shop=shop,
+                            doubt=salary_doubt(context, str(observed["id"])))
     evidence = {"direction": facts.direction, "signature": key.get("text_signature"),
                 "account_id": str(observed["id"]), "amount": facts.amount, "moment": facts.timestamp,
                 "current": current, "repayment_note": repayment_note, "language": language}

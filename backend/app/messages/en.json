@@ -361,6 +361,8 @@
       "expense_hint": "What was this for? {amount} from {account} · bank category: {hint}",
       "income": "What was this for? {amount} into {account}",
       "income_sender": "What was this for? {amount} into {account} from {sender}",
+      "income_salary_amount": "What was this for? {amount} into {account} · not the usual salary amount",
+      "income_salary_recorded": "What was this for? {amount} into {account} · this period's salary is already recorded on {date}",
       "expense_shop": "What kind of spending is {shop}? {amount} from {account}",
       "income_shop": "What kind of income is {shop}? {amount} into {account}",
       "arrival_source": "Where did this money come from? {amount} into {account}",
@@ -395,6 +397,9 @@
     },
     "habit": {
       "basis": "{agreeing} of {support} earlier answers"
+    },
+    "salary": {
+      "basis": "same as {count} earlier salaries"
     },
     "pocketHabit": {
       "basis": "{agreeing} of {support} earlier choices"
@@ -567,6 +572,9 @@
     "habit": {
       "recorded": "Recorded from a habit: {category}",
       "recorded_bare": "Recorded from a habit"
+    },
+    "salary": {
+      "recorded": "Recorded automatically: {category}"
     },
     "pocketHabit": {
       "recorded": "Pocket from a habit: {pocket}"

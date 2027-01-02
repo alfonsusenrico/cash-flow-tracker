@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.i18n import account_language, t
 from app.services.account_colours import INVESTMENT_ACCOUNT_COLOR
 from app.services.arrival_sources import ASK, BASIS_FIELD, COMPLETE, WAIT, learned_arrival
+from app.services.known_salary import KnownSalary, salary_applies, salary_doubt
 from app.services.ledger_mutations import (
     LIQUID_ACCOUNT_TYPES, create_bilateral_movement, get_locked_ledger_balance, lock_owned_accounts,
     movement_kakeibo,
@@ -701,8 +702,21 @@ def record_observed_leg(
         reasons, ask_purpose = [], False
         signature = {**signature, "category_id": category_id, "kakeibo": kakeibo, "source": "habit",
                      "habit": habit.basis()}
+    salary = None
+    if ask_purpose and not pairing.ambiguous and not doubtful_arrivals and sender_description is None:
+        salary = recordable_salary(context, account_id)
+    if salary is not None:
+        # It fits the salaries the owner confirmed (record-known-salary D1); the detection then confirms the receipt.
+        category_id, kakeibo = salary.latest.category_id, None
+        description = salary.latest.name or generic_description(facts, context["_language"])
+        merchant = salary.latest.merchant
+        provenance = habit_provenance()
+        reasons, ask_purpose = [], False
+        signature = {**signature, "category_id": category_id, "kakeibo": None, "source": "habit", **salary.evidence()}
+    elif doubt := salary_doubt(context, account_id):
+        signature = {**signature, **doubt.evidence()}
     origin = None
-    if (facts.direction == "income" and pair_counterpart and not counterpart and not pairing.ambiguous
+    if (facts.direction == "income" and salary is None and pair_counterpart and not counterpart and not pairing.ambiguous
             and not doubtful_arrivals and not memory_id and sender_description is None
             and provenance.classified_by != "owner"
             and (self_transfer or in_movement_category or (key and key["merchant_less"]))):
@@ -853,6 +867,16 @@ def recordable_habit(
     if not any(str(row["id"]) == decision.category_id and row["kind"] == "expense" for row in context["categories"]):
         return None
     return decision
+
+
+def recordable_salary(context: dict, account_id: str) -> KnownSalary | None:
+    """The known salary that records this arrival without a question, or None."""
+    salary = context.get("_salary")
+    if not salary_applies(context) or salary.account_id != account_id:
+        return None
+    if not any(str(row["id"]) == salary.latest.category_id and row["kind"] == "income" for row in context["categories"]):
+        return None
+    return salary
 
 
 def movement_category_ids(context: dict) -> set[str]:
