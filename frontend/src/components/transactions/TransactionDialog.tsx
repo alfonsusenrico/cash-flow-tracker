@@ -340,7 +340,8 @@ export function TransactionDialog({
           }}
         />
       )}
-      {row && editing && (kind === "expense" || kind === "income" || kind === "adjustment") && (
+      {/* A move without its other side is still a single row, so it is edited like one. */}
+      {row && editing && kind !== "topup" && !(kind === "movement" && row.movement_id) && (
         <TransactionEditDialog
           tx={row}
           onClose={endEdit}

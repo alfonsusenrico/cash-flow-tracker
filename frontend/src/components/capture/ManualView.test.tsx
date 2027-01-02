@@ -66,6 +66,8 @@ describe("Catat transaksi (manual view)", () => {
             { id: "need-category", name: "Makan", kind: "expense", kakeibo_type: "need" },
             { id: "culture-category", name: "Olahraga", kind: "expense", kakeibo_type: "culture" },
             { id: "income-category", name: "Gaji", kind: "income" },
+            { id: "income-transfer", name: "Pindah saldo", kind: "income", system_key: "internal_movement" },
+            { id: "expense-transfer", name: "Pindah saldo", kind: "expense", system_key: "internal_movement" },
           ],
         };
       }
@@ -84,6 +86,7 @@ describe("Catat transaksi (manual view)", () => {
     await screen.findByRole("option", { name: "Hobi" });
     expect(screen.queryByRole("option", { name: "Gaji" })).not.toBeInTheDocument();
     expect(within(categorySelect).getByRole("group", { name: "Keinginan" })).toBeInTheDocument();
+    expect(within(categorySelect).queryByRole("option", { name: "Pindah saldo" })).not.toBeInTheDocument();
     await user.selectOptions(categorySelect, "want-category");
     expect(screen.getByRole("radio", { name: "Keinginan" })).toHaveAttribute("aria-checked", "true");
 
@@ -196,6 +199,8 @@ describe("Catat transaksi (manual view)", () => {
     expect(screen.queryByRole("option", { name: "Hobi" })).not.toBeInTheDocument();
     expect(screen.queryByText("Pilar Kakeibo")).not.toBeInTheDocument();
     expect(categorySelect).toHaveValue("");
+    // A transfer is its own type with two accounts; as a category it would leave the other side unknown.
+    expect(within(categorySelect).queryByRole("option", { name: "Pindah saldo" })).not.toBeInTheDocument();
     expect((await axe(baseElement)).violations).toHaveLength(0);
   });
 

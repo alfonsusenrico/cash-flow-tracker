@@ -11,7 +11,7 @@ import type { CreditBlock, CreditSettledItem, LedgerRowDetail } from "./types";
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
-  api: { get: vi.fn(), post: vi.fn(), del: vi.fn() },
+  api: { patch: vi.fn(), get: vi.fn(), post: vi.fn(), del: vi.fn() },
 }));
 
 let hideBalances = false;
@@ -402,6 +402,46 @@ describe("Balance adjustment in the transaction detail (fix-balance-adjustment-l
 
     await user.click(within(dialog).getByRole("button", { name: "Ubah" }));
     expect(await screen.findByRole("dialog", { name: "Ubah transaksi" })).toBeInTheDocument();
+  });
+});
+
+describe("A move without its other side in the transaction detail", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hideBalances = false;
+  });
+
+  it("opens the edit dialog, and an ordinary category makes it income", async () => {
+    const user = userEvent.setup();
+    const categories = [
+      { id: "cat-move", name: "Pindah saldo", kind: "income", system_key: "internal_movement" },
+      { id: "cat-pay", name: "Hadiah", kind: "income", system_key: null },
+    ];
+    const received = {
+      id: "move-1", type: "income", amount: 25_000, account_id: "acc-1", account_name: "Dompet", account_parent_name: null,
+      category_id: "cat-move", category_name: "Pindah saldo", category_system_key: "internal_movement", is_excluded_from_budget: true,
+      name: "Uang contoh", date: "2026-11-30T06:35:00+07:00", movement_id: null, goal_id: null, goal_name: null, obligation_id: null,
+      obligation_name: null, receipt_path: null, created_at: "2026-11-30T06:35:00+07:00", review_status: "reviewed", source: "manual", classified_by: "user",
+    } as LedgerRowDetail;
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path === "/accounts") return { accounts: [{ id: "acc-1", name: "Dompet", type: "cash", balance: 100_000 }] };
+      if (path === "/categories") return { categories };
+      if (path === "/goals") return { goals: [] };
+      if (path === "/obligations") return { obligations: [] };
+      if (path === "/transactions/move-1") return { transaction: received };
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    vi.mocked(api.patch).mockResolvedValue({ ok: true });
+
+    render(dialogFor("move-1"));
+    await user.click(await screen.findByRole("button", { name: "Ubah" }));
+
+    const edit = await screen.findByRole("dialog", { name: "Ubah transaksi" });
+    const category = within(edit).getByRole("combobox", { name: "Kategori" });
+    await waitFor(() => expect(category).toHaveValue("cat-move"));
+    await user.selectOptions(category, "cat-pay");
+    await user.click(within(edit).getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/transactions/move-1", expect.objectContaining({ type: "income", category_id: "cat-pay" })));
   });
 });
 
