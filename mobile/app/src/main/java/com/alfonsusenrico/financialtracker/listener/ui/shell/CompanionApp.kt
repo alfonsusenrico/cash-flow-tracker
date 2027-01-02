@@ -153,6 +153,15 @@ fun CompanionApp(
 
     val reminderLabel = if (prefs.isEveningReminderEnabled) EveningReminder.label(prefs.eveningReminderMinute) else null
     val questions = remember(lists.questions) { QuestionUrgency.ordered(lists.questions, OpenQuestions::kindOf) }
+    val draft by viewModel.draft.collectAsState()
+    val checkingWeb by viewModel.checkingWeb.collectAsState()
+    // A card the owner is typing in stays on the hub, also when its question is settled on the web meanwhile.
+    // Sending an answer drops the draft, so a draft whose question no longer waits was settled elsewhere.
+    val settledDraft = remember(lists, questions, draft) {
+        draft?.takeIf { typed -> questions.none { it.id == typed.rowId } }
+            ?.let { typed -> (lists.visible + lists.ignored).firstOrNull { it.id == typed.rowId } }
+    }
+    val topRow = settledDraft ?: questions.firstOrNull { it.id == draft?.rowId } ?: questions.firstOrNull()
     val today = Formatting.localDate(now())
     val counts = remember(lists, captureRows, today) { HubCounts.of(lists, captureRows, today) }
     val status = HubStatus.of(
@@ -205,7 +214,7 @@ fun CompanionApp(
     }
 
     // The hub's top question needs its source-pocket options while no sheet has taken the focus.
-    val topId = questions.firstOrNull()?.id
+    val topId = topRow?.id
     LaunchedEffect(sheets.isOpen, topId) { if (!sheets.isOpen) viewModel.focusRow(topId) }
 
     Box(Modifier.fillMaxSize()) {
@@ -215,7 +224,9 @@ fun CompanionApp(
                     status = status, fixing = selfTest.running, note = note, report = report,
                     questionCount = if (lists.loaded) questions.size else null,
                     lightCount = questions.count { QuestionUrgency.isLight(OpenQuestions.kindOf(it)) },
-                    reminderLabel = reminderLabel
+                    reminderLabel = reminderLabel,
+                    checkingWeb = checkingWeb && draft == null,
+                    settledDraft = settledDraft != null
                 ),
                 actions = HubActions(
                     onFix = ::fix,
@@ -228,8 +239,11 @@ fun CompanionApp(
                     onWeb = { sheets.open(SheetKind.WEB) }
                 ),
                 topQuestion = {
-                    questions.firstOrNull()?.let { row ->
-                        HubQuestion(viewModel, actions, row, reminderLabel, onOpenDetail = { sheets.openDetail(SheetKind.DETAIL, it) })
+                    topRow?.let { row ->
+                        HubQuestion(
+                            viewModel, actions, row, reminderLabel, active = !sheets.isOpen,
+                            onOpenDetail = { sheets.openDetail(SheetKind.DETAIL, it) }
+                        )
                     }
                 }
             )

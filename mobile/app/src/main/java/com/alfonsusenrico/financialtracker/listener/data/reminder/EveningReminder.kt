@@ -8,9 +8,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.alfonsusenrico.financialtracker.listener.data.db.AppDatabase
 import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
+import com.alfonsusenrico.financialtracker.listener.data.sync.OpenItemCheck
 import com.alfonsusenrico.financialtracker.listener.ui.model.OpenQuestions
 import com.alfonsusenrico.financialtracker.listener.ui.model.QuestionKind
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -100,11 +102,16 @@ class EveningReminder(
     }
 }
 
-/** At the reminder time: one summary when light questions wait, then the next evening is planned. */
+/**
+ * At the reminder time: one summary when light questions wait, then the next evening is planned. The tracker is
+ * asked first, so nothing settled on the web is counted; without an answer the stored questions count, because a
+ * reminder that may be outdated is better than none.
+ */
 class EveningReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val prefs = AppPreferences(applicationContext)
         if (prefs.isEveningReminderEnabled) {
+            withTimeoutOrNull(CHECK_WAIT_MILLIS) { OpenItemCheck(applicationContext).run() }
             val waiting = lightQuestionCount(AppDatabase.getDatabase(applicationContext))
             if (waiting > 0) EveningReminderNotifier.post(applicationContext, waiting)
         }
@@ -113,6 +120,8 @@ class EveningReminderWorker(context: Context, params: WorkerParameters) : Corout
     }
 
     companion object {
+        const val CHECK_WAIT_MILLIS = 10_000L
+
         suspend fun lightQuestionCount(db: AppDatabase): Int {
             val dao = db.notificationDao()
             val open = OpenQuestions.open(dao.getAllNotificationsFlow().first(), db.senderReplyDao().pendingFlow().first(),

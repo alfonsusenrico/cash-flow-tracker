@@ -21,6 +21,10 @@ object EveningReminderNotifier {
     fun title(count: Int) = "Ada $count pertanyaan ringan hari ini"
     const val TEXT = "Jawab bentar, biar aku makin hafal kebiasaanmu."
 
+    fun cancel(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+    }
+
     fun post(context: Context, count: Int): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

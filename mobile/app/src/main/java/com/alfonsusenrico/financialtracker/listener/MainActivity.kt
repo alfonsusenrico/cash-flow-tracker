@@ -21,8 +21,6 @@ import com.alfonsusenrico.financialtracker.listener.data.health.HealthReports
 import com.alfonsusenrico.financialtracker.listener.data.health.HealthSnapshots
 import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
 import com.alfonsusenrico.financialtracker.listener.data.reminder.EveningReminderNotifier
-import com.alfonsusenrico.financialtracker.listener.data.sync.QuestionRefresh
-import com.alfonsusenrico.financialtracker.listener.data.sync.ReviewResultRefresh
 import com.alfonsusenrico.financialtracker.listener.data.sync.SenderReplies
 import com.alfonsusenrico.financialtracker.listener.data.textcapture.TextCaptures
 import com.alfonsusenrico.financialtracker.listener.service.FinancialNotificationListenerService
@@ -105,10 +103,7 @@ class MainActivity : ComponentActivity() {
         ForegroundState.setForeground(true)
         lifecycleScope.launch { SenderReplies(this@MainActivity).recover() }
         lifecycleScope.launch { TextCaptures(this@MainActivity).resumeQueued() }
-        lifecycleScope.launch {
-            QuestionRefresh.refreshOpen(this@MainActivity)
-            ReviewResultRefresh.refresh(this@MainActivity)
-        }
+        viewModel.checkOpenItems()
         viewModel.loadMetadata()
         viewModel.refreshReport()
         HealthReports.request(this)

@@ -4,7 +4,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.pool import db_conn
 from app.errors import ErrorCode, api_error
@@ -87,6 +87,24 @@ class SenderAliasUpdate(BaseModel):
     name: str = Field(max_length=80)
 
 
+class NotificationResultsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+class UnreadableResult(BaseModel):
+    event_id: UUID
+    error_code: str
+
+
+class NotificationResultsOut(BaseModel):
+    ok: bool
+    results: list[dict[str, Any]]
+    missing: list[UUID] = Field(description="Ids that are unknown or belong to another owner.")
+    failed: list[UnreadableResult]
+
+
 class NotificationLabelUpdate(BaseModel):
     is_financial: bool | None = None
     event_class: str | None = Field(default=None, max_length=50)
@@ -154,17 +172,20 @@ async def dry_run_stored_notification(event_id: UUID, request: Request, current_
 
 @router.get("/notifications/{event_id}/result")
 def notification_result(event_id: UUID, current_user: dict = Depends(get_current_user)):
-    from app.services.notification_processing import compact_result
+    from app.services.notification_results import read_result
 
-    with db_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM notification_events WHERE user_id = %s AND id = %s FOR UPDATE", (current_user["id"], str(event_id)))
-            event = cur.fetchone()
-            if not event:
-                raise api_error(404, ErrorCode.EVENT_NOT_FOUND)
-            result = compact_result(cur, event)
-        conn.commit()
+    result = read_result(str(current_user["id"]), str(event_id))
+    if result is None:
+        raise api_error(404, ErrorCode.EVENT_NOT_FOUND)
     return {"ok": True, "result": result}
+
+
+@router.post("/notifications/results", response_model=NotificationResultsOut)
+def notification_results(payload: NotificationResultsRequest, current_user: dict = Depends(get_current_user)):
+    """The current results of up to 100 notifications, each as the single request returns it."""
+    from app.services.notification_results import read_results
+
+    return {"ok": True, **read_results(str(current_user["id"]), payload.event_ids)}
 
 
 @router.post("/notifications/{event_id}/retry")

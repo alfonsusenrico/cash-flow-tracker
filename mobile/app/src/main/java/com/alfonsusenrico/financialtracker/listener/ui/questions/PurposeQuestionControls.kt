@@ -50,16 +50,25 @@ fun PurposeQuestionControls(
     /** Says that an answer from the notification was not stored; the options stay open for a new one. */
     unsavedNotice: String? = null,
     onRetryPending: (() -> Unit)? = null,
+    /** What was typed here before and not sent; the field starts with it. */
+    draft: String? = null,
+    /** Hears what is typed and not sent, blank when nothing is; null while another screen covers this card. */
+    onDraft: ((String) -> Unit)? = null,
     onAnswer: (suggestionId: String?, text: String?) -> Unit
 ) {
     val colors = CompanionTheme.colors
-    var writing by rememberSaveable(question.questionId) { mutableStateOf(false) }
-    var text by rememberSaveable(question.questionId) { mutableStateOf("") }
+    val active = onDraft != null
+    // The hub and the question sheet can hold the same card, so whichever comes to the front takes up the draft.
+    var writing by rememberSaveable(question.questionId, active) { mutableStateOf(draft != null) }
+    var text by rememberSaveable(question.questionId, active) { mutableStateOf(draft.orEmpty()) }
     var invalid by rememberSaveable(question.questionId) { mutableStateOf(false) }
     val focus = remember(question.questionId) { FocusRequester() }
     val limit = question.textMaxLength ?: PurposeQuestions.TEXT_MAX_LENGTH
     val pending = replyState != null && replyState != "failed"
     val enabled = !busy && canAnswer
+    LaunchedEffect(question.questionId, writing, text, pending, active) {
+        onDraft?.invoke(if (writing && !pending) text else "")
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (replyState != null) {
             Text(

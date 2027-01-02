@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,7 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,6 +70,7 @@ import com.alfonsusenrico.financialtracker.listener.ui.model.OpenQuestions
 import com.alfonsusenrico.financialtracker.listener.ui.model.QuestionKind
 import com.alfonsusenrico.financialtracker.listener.ui.model.RowPresentation
 import com.alfonsusenrico.financialtracker.listener.ui.model.StatusTone
+import com.alfonsusenrico.financialtracker.listener.ui.shell.AnswerDraft
 import com.alfonsusenrico.financialtracker.listener.ui.shell.CompanionViewModel
 import com.alfonsusenrico.financialtracker.listener.ui.shell.ShellActions
 import com.alfonsusenrico.financialtracker.listener.ui.theme.CompanionTheme
@@ -131,15 +137,18 @@ fun QuestionsRoute(
     val busy by viewModel.isUpdating.collectAsState()
     val pocketOptions by viewModel.sourcePocketOptions.collectAsState()
     val attempts by viewModel.answerAttempts.collectAsState()
+    val draft by viewModel.draft.collectAsState()
+    val checkingWeb by viewModel.checkingWeb.collectAsState()
     val ordered = remember(lists.questions) { QuestionUrgency.ordered(lists.questions, OpenQuestions::kindOf) }
     var currentId by rememberSaveable(requestedRowId) { mutableStateOf(requestedRowId) }
     val shownId = currentId ?: ordered.firstOrNull()?.id
     val row by remember(shownId) { shownId?.let(viewModel::row) ?: flowOf(null) }.collectAsState(initial = null)
     val pairing = remember { AppPreferences(context).pairingContext }
 
-    LaunchedEffect(shownId) {
+    LaunchedEffect(shownId, checkingWeb) {
         // Pin the shown question, so answering it does not jump to the next one before the owner sees the result.
-        if (currentId == null && shownId != null) currentId = shownId
+        // Not while the tracker is asked: the first question may be settled already.
+        if (currentId == null && shownId != null && !checkingWeb) currentId = shownId
         viewModel.focusRow(shownId)
     }
     DisposableEffect(Unit) { onDispose { viewModel.focusRow(null) } }
@@ -153,12 +162,21 @@ fun QuestionsRoute(
         pocketOptions = pocketOptions,
         busy = busy,
         today = LocalDate.now(),
-        onShow = { currentId = it },
+        onShow = {
+            viewModel.dropDraft()
+            currentId = it
+        },
         onOpenDetail = onOpenDetail,
-        onHome = onHome,
+        onHome = {
+            viewModel.dropDraft()
+            onHome()
+        },
         answers = remember(viewModel) { questionAnswers(viewModel, actions.message) },
         attempts = attempts,
-        reminderLabel = reminderLabel
+        reminderLabel = reminderLabel,
+        checkingWeb = checkingWeb,
+        draft = draft,
+        onDraft = viewModel::keepDraft
     )
 }
 
@@ -181,8 +199,16 @@ fun QuestionsScreen(
     onHome: () -> Unit,
     answers: QuestionAnswers,
     attempts: List<AnswerAttemptEntity> = emptyList(),
-    reminderLabel: String? = null
+    reminderLabel: String? = null,
+    checkingWeb: Boolean = false,
+    draft: AnswerDraft? = null,
+    onDraft: ((rowId: Long, questionId: String, text: String) -> Unit)? = null
 ) {
+    // A card the owner is typing in never steps aside for the check.
+    if (checkingWeb && draft == null && questions.isNotEmpty() && (row == null || OpenQuestions.kindOf(row) != null)) {
+        CheckingWeb(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        return
+    }
     val index = row?.let { r -> questions.indexOfFirst { it.id == r.id } } ?: -1
     val subtitle = when {
         index >= 0 -> "${index + 1} dari ${questions.size} menunggu"
@@ -208,7 +234,10 @@ fun QuestionsScreen(
             }
             if (index >= 0) UrgencyTag(urgencyLabel(row, reminderLabel))
             OriginalNotification(row, today)
-            QuestionCard(row, index >= 0, questions, replies, attempts, currentPairing, accounts, pocketOptions, busy, onShow, onOpenDetail, onHome, answers)
+            QuestionCard(
+                row, index >= 0, questions, replies, attempts, currentPairing, accounts, pocketOptions, busy, onShow,
+                onOpenDetail, onHome, answers, draft?.takeIf { it.rowId == row.id }, onDraft
+            )
             if (index >= 0) Pager(index, questions, onShow)
         }
     }
@@ -232,7 +261,15 @@ fun UrgencyTag(label: String) {
  * so it is answered in place. The shell focuses its row while no sheet is open, for source-pocket options.
  */
 @Composable
-fun HubQuestion(viewModel: CompanionViewModel, actions: ShellActions, row: RawNotificationEntity, reminderLabel: String?, onOpenDetail: (Long) -> Unit) {
+fun HubQuestion(
+    viewModel: CompanionViewModel,
+    actions: ShellActions,
+    row: RawNotificationEntity,
+    reminderLabel: String?,
+    /** False while a sheet covers the hub, whose own card then holds the draft. */
+    active: Boolean,
+    onOpenDetail: (Long) -> Unit
+) {
     val context = LocalContext.current
     val lists by viewModel.lists.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
@@ -241,13 +278,17 @@ fun HubQuestion(viewModel: CompanionViewModel, actions: ShellActions, row: RawNo
     val attempts by viewModel.answerAttempts.collectAsState()
     val pairing = remember { AppPreferences(context).pairingContext }
     val answers = remember(viewModel) { questionAnswers(viewModel, actions.message) }
+    val draft by viewModel.draft.collectAsState()
+    val open = lists.questions.any { it.id == row.id }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        UrgencyTag(urgencyLabel(row, reminderLabel))
+        if (open) UrgencyTag(urgencyLabel(row, reminderLabel))
         OriginalNotification(row, LocalDate.now())
         QuestionCard(
-            row, open = true, questions = lists.questions, replies = lists.replies, attempts = attempts, currentPairing = pairing,
-            accounts = accounts, pocketOptions = pocketOptions, busy = busy, onShow = {}, onOpenDetail = onOpenDetail,
-            onHome = {}, answers = answers
+            row, open, questions = lists.questions, replies = lists.replies, attempts = attempts, currentPairing = pairing,
+            accounts = accounts, pocketOptions = pocketOptions, busy = busy, onShow = { viewModel.dropDraft() },
+            onOpenDetail = onOpenDetail, onHome = viewModel::dropDraft, answers = answers,
+            draft = draft?.takeIf { it.rowId == row.id },
+            onDraft = if (active) viewModel::keepDraft else null, lastLabel = "Oke"
         )
     }
 }
@@ -266,9 +307,15 @@ private fun QuestionCard(
     onShow: (Long) -> Unit,
     onOpenDetail: (Long) -> Unit,
     onHome: () -> Unit,
-    answers: QuestionAnswers
+    answers: QuestionAnswers,
+    /** What is typed on this card and not sent. */
+    draft: AnswerDraft? = null,
+    onDraft: ((rowId: Long, questionId: String, text: String) -> Unit)? = null,
+    lastLabel: String = LAST_QUESTION
 ) {
     val colors = CompanionTheme.colors
+    fun typed(questionId: String): ((String) -> Unit)? = onDraft?.let { keep -> { text -> keep(row.id, questionId, text) } }
+    fun draftFor(questionId: String): String? = draft?.takeIf { it.questionId == questionId }?.text
     val item = remember(row) { RowPresentation.of(row) }
     val kind = item.question
     val shape = RoundedCornerShape(22.dp)
@@ -284,8 +331,8 @@ private fun QuestionCard(
             MoneyText(questionAmount(item), item.direction, CompanionType.questionAmount)
         }
         if (kind == null) {
-            ClosedQuestion(row, replies, onOpenDetail)
-            NextAction(questions, row.id, onShow, onHome)
+            if (draft != null) SettledWhileTyping(draft.text, onOpen = { onOpenDetail(row.id) }) else ClosedQuestion(row, replies, onOpenDetail)
+            NextAction(questions, row.id, onShow, onHome, lastLabel)
             return@Column
         }
         Text(questionHeading(item, kind), style = CompanionType.questionTitle, color = colors.text, modifier = Modifier.semantics { heading() })
@@ -296,10 +343,10 @@ private fun QuestionCard(
                 val reply = OpenQuestions.purposeReply(row, replies)
                 val unsaved = AnswerAttempts.noticeFor(attempts, row.backendEventId, question.questionId)
                 PurposeQuestionControls(
-                    question, reply?.state, reply?.errorCode, busy, canAnswer, unsaved,
-                    onRetryPending = answers.retryPending
+                    question, reply?.state, reply?.errorCode, busy, canAnswer, unsaved, onRetryPending = answers.retryPending,
+                    draft = draftFor(question.questionId!!), onDraft = typed(question.questionId)
                 ) { suggestion, text ->
-                    answers.purpose(row.id, question.questionId!!, suggestion, text)
+                    answers.purpose(row.id, question.questionId, suggestion, text)
                 }
             }
             QuestionKind.SENDER -> {
@@ -307,9 +354,9 @@ private fun QuestionCard(
                 val state = replies.firstOrNull { it.rowId == row.id && it.questionId == question.questionId }?.state
                 val unsaved = AnswerAttempts.noticeFor(attempts, row.backendEventId, question.questionId)
                 SenderQuestionControls(
-                    question, state, busy, canAnswer, unsaved,
-                    onRetryPending = answers.retryPending
-                ) { name -> answers.sender(row.id, question.questionId!!, name) }
+                    question, state, busy, canAnswer, unsaved, onRetryPending = answers.retryPending,
+                    draft = draftFor(question.questionId!!), onDraft = typed(question.questionId)
+                ) { name -> answers.sender(row.id, question.questionId, name) }
             }
             QuestionKind.SOURCE_POCKET -> {
                 val question = SourcePocketQuestions.parse(row.resultJson)?.confirmation ?: return@Column
@@ -330,7 +377,7 @@ private fun QuestionCard(
                 MappingQuestionControls(proposal, accounts, busy, canAnswer, unsaved) { answers.mapping(row.id, it) }
             }
         }
-        if (!open) NextAction(questions, row.id, onShow, onHome)
+        if (!open) NextAction(questions, row.id, onShow, onHome, lastLabel)
     }
 }
 
@@ -344,14 +391,45 @@ private fun ClosedQuestion(row: RawNotificationEntity, replies: List<SenderReply
     CompanionButton("Lihat transaksi", { onOpenDetail(row.id) }, Modifier.fillMaxWidth(), ButtonKind.GHOST)
 }
 
+/** The question was settled on the web while the owner typed: the text stays readable here and is never sent. */
 @Composable
-private fun NextAction(questions: List<RawNotificationEntity>, shownId: Long, onShow: (Long) -> Unit, onHome: () -> Unit) {
+private fun SettledWhileTyping(text: String, onOpen: () -> Unit) {
+    StateBox(
+        StatusTone.MUTED, Icons.Rounded.Check, "Sudah selesai di web", "Jawaban yang kamu tulis tidak dikirim.",
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    )
+    SelectionContainer {
+        Text("“$text”", style = CompanionType.body, color = CompanionTheme.colors.text)
+    }
+    CompanionButton("Lihat transaksi", onOpen, Modifier.fillMaxWidth(), ButtonKind.GHOST)
+}
+
+/** Shown in place of the questions while the app, just opened, asks the tracker which of them are still open. */
+@Composable
+fun CheckingWeb(modifier: Modifier = Modifier) {
+    CompanionCard(modifier) {
+        Row(
+            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CircularProgressIndicator(Modifier.size(18.dp).clearAndSetSemantics {}, strokeWidth = 2.dp, color = CompanionTheme.colors.text)
+            Text("Mengecek jawaban dari web", style = CompanionType.body, color = CompanionTheme.colors.text)
+        }
+    }
+}
+
+private const val LAST_QUESTION = "Kembali ke beranda"
+
+@Composable
+private fun NextAction(
+    questions: List<RawNotificationEntity>, shownId: Long, onShow: (Long) -> Unit, onHome: () -> Unit, lastLabel: String = LAST_QUESTION
+) {
     val next = questions.firstOrNull { it.id != shownId }
     if (next != null) {
         val left = questions.count { it.id != shownId }
         CompanionButton("Berikutnya · $left lagi", { onShow(next.id) }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Rounded.ArrowForward)
     } else {
-        CompanionButton("Kembali ke beranda", onHome, Modifier.fillMaxWidth())
+        CompanionButton(lastLabel, onHome, Modifier.fillMaxWidth())
     }
 }
 
