@@ -164,11 +164,14 @@ def test_model_needs_review_resolved_deterministically_is_recorded_flagged(clien
     run_claim(provider)
     row = tx_for(event["event_id"])
     assert row["review_status"] == "needs_review" and row["merchant"] == "Kedai Awan"
-    assert event_row(event["event_id"])["interpretation"]["review_reasons"] == ["model_fallback"]
-    assert event_row(event["event_id"])["active_question"] is None
+    assert event_row(event["event_id"])["interpretation"]["review_reasons"] == [
+        "model_fallback", "purpose_question"]
+    assert event_row(event["event_id"])["active_question"]["merchant"] == "Kedai Awan"
 
 
-@pytest.mark.parametrize("confidence,status,reasons", [(0.92, "auto", []), (0.6, "needs_review", ["low_confidence"])])
+@pytest.mark.parametrize("confidence,status,reasons", [
+    (0.92, "auto", []), (0.6, "needs_review", ["low_confidence", "purpose_question"]),
+])
 def test_confidence_gate(client, owner, monkeypatch, confidence, status, reasons):
     enable_ai(monkeypatch)
     event = ingest(client, notification(KEDAI))["results"][0]

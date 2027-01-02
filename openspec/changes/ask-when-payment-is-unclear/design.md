@@ -20,6 +20,9 @@
 5. **An answer for a named shop keeps the shop's name** unless the owner types another one, and teaches that shop through the existing memory.
 6. **No new switch.** Habits, shop memory and the confidence limit keep their settings.
 
+7. **A named shop is asked for its category only.** The prompt is "Kedai Awan, termasuk apa?", the buttons are categories, and the guess comes first. Typing a category's name also keeps the shop's name.
+8. **A possible transfer is never asked twice.** With `ambiguous_movement` among the reasons, a named payment stays in Tinjau's transfer list.
+
 ## Failure behaviour
 If the question cannot be created, the payment stays recorded and flagged in Tinjau, as today.
 
@@ -27,4 +30,5 @@ If the question cannot be created, the payment stays recorded and flagged in Tin
 Revert the merge. Questions already open can still be answered.
 
 ## Risks
-Neutral names look plainer until they are answered. That is intended: the payment is not known yet.
+- Neutral names look plainer until they are answered. That is intended: the payment is not known yet.
+- A name in wording the parser does not read yet is treated as a guess. It is the first button, so it costs one tap.

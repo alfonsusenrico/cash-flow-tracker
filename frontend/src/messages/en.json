@@ -426,6 +426,7 @@
     },
     "question": {
       "purposeHidden": "What was this for? From {account}",
+      "shopHidden": "What kind of payment is {shop}? From {account}",
       "groupCategory": "Category for {label}: {category}?",
       "groupUnknown": "Category for {label}?",
       "groupAuto": "Is the category for {label} right?",

@@ -359,7 +359,9 @@
       "expense": "What was this for? {amount} from {account}",
       "expense_hint": "What was this for? {amount} from {account} · bank category: {hint}",
       "income": "What was this for? {amount} into {account}",
-      "income_sender": "What was this for? {amount} into {account} from {sender}"
+      "income_sender": "What was this for? {amount} into {account} from {sender}",
+      "expense_shop": "What kind of spending is {shop}? {amount} from {account}",
+      "income_shop": "What kind of income is {shop}? {amount} into {account}"
     },
     "topup": {
       "choose": "A debit of {amount} from {account} usually becomes a top-up to {products}. Which one?",

@@ -23,4 +23,4 @@ Asking about payments that are clear today, changing when a repeated payment bec
 Modified: `notification-record-and-flag`, `notification-purpose-questions`. No project capability is added.
 
 ## Impact
-No migration. Files: notification application, purpose questions, and messages in both languages. Merging to `main` deploys to production.
+No migration. Files: notification application, purpose questions, the question card in Tinjau, and messages in both languages. Merging to `main` deploys to production.

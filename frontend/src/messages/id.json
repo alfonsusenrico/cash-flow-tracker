@@ -426,6 +426,7 @@
     },
     "question": {
       "purposeHidden": "Apa ini? Dari {account}",
+      "shopHidden": "{shop}, termasuk apa? Dari {account}",
       "groupCategory": "Kategori untuk {label}: {category}?",
       "groupUnknown": "Kategori untuk {label}?",
       "groupAuto": "Kategori {label} sudah benar?",

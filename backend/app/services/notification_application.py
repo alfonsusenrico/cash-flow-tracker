@@ -117,6 +117,10 @@ def generic_description(facts: NotificationFacts, language: str) -> str:
     return t(language, f"notes.generic_{kind}_hint", hint=hint)
 
 
+# Doubts about a payment's classification, each worth a question. Movement doubts have their own flow in Tinjau.
+CLASSIFICATION_DOUBTS = frozenset({"low_confidence", "model_flagged", "model_fallback", "uncertain_category"})
+
+
 def notification_description(facts: NotificationFacts, context: dict) -> str:
     key = context.get("_classification_key") or {}
     if key.get("merchant"):
@@ -555,7 +559,8 @@ def record_observed_leg(
     """Record one observed leg, linking it to a unique counterpart leg when evidence allows.
 
     Without a counterpart the leg is recorded alone and flagged needs_review for every doubt about its
-    classification; a merchant-less leg also gets a purpose question (design D1, D9). A second app's
+    classification. A merchant-less leg gets a neutral name and a purpose question, and a named one gets
+    the question when its classification is in doubt (ask-when-payment-is-unclear D1, D4). A second app's
     report of a leg already recorded books nothing (recognise-one-arrival-seen-twice D1, D2), unless
     `arrival_guard` is off because the owner asked to record it separately.
     """
@@ -672,6 +677,11 @@ def record_observed_leg(
         not counterpart and key and key["merchant_less"] and not self_transfer
         and provenance.classified_by != "owner" and not in_movement_category
     )
+    guess = {"merchant": merchant, "notes": description}
+    if (key and key["merchant_less"] and not self_transfer and sender_description is None
+            and provenance.classified_by != "owner"):
+        # The model may propose a name from an earlier payment; only an answer makes it this payment's name.
+        description, merchant = notification_description(facts, context), None
     habit = recordable_habit(context, facts, account_id, signature, ask_purpose=ask_purpose,
                              ambiguous=bool(pairing.ambiguous))
     if habit is not None:
@@ -684,6 +694,12 @@ def record_observed_leg(
         reasons, ask_purpose = [], False
         signature = {**signature, "category_id": category_id, "kakeibo": kakeibo, "source": "habit",
                      "habit": habit.basis()}
+    ask_about_shop = bool(
+        not counterpart and key and key["merchant"] and not self_transfer and provenance.classified_by != "owner"
+        and not in_movement_category and "ambiguous_movement" not in reasons
+        and CLASSIFICATION_DOUBTS.intersection(reasons)
+    )
+    ask_purpose = ask_purpose or ask_about_shop
     if ask_purpose:
         reasons.append("purpose_question")
     if reasons and provenance.review_status == "auto":
@@ -754,7 +770,8 @@ def record_observed_leg(
 
             attach_purpose_question(
                 cur, event, facts, context, observed=observed, transaction_id=tx_id, key=key,
-                current={"merchant": stored_merchant, "notes": sanitize_text(description)[:160],
+                current={"merchant": normalize_merchant((guess["merchant"] or "")[:MERCHANT_MAX_LENGTH]),
+                         "notes": sanitize_text(sender_description or guess["notes"])[:160],
                          "category_id": category_id, "kakeibo": kakeibo if facts.direction == "expense" else None,
                          "offset_category_id": None},
             )

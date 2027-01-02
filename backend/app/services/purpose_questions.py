@@ -1,4 +1,4 @@
-"""The "Apa ini?" question for notifications that name no merchant (design D9–D14)."""
+"""The question on a recorded payment: "Apa ini?" without a merchant (design D9–D14), or the category of a named one."""
 
 from __future__ import annotations
 
@@ -140,17 +140,11 @@ def habit_suggestion(
             "basis": {"agreeing": habit.agreeing, "support": habit.support}}
 
 
-def rank_suggestions(
-    cur, user_id: str, *, direction: str, signature: str | None, account_id: str, amount: int,
-    moment: datetime, current: dict | None, repayment_note: str | None, language: str,
-    habit: HabitDecision | None = None, neutral_name: str,
-) -> list[dict]:
-    """The habit's guess, then the owner's past names, the current classification and a repayment option.
-
-    Each past name is offered once, with its best-matching classification (ask-less-and-keep-names D4). The
-    neutral name is no past name: it says nothing about the purpose.
-    """
-    categories = owner_categories(cur, user_id)
+def scored_examples(
+    cur, user_id: str, categories: dict[str, dict], *, direction: str, signature: str | None, account_id: str,
+    amount: int, moment: datetime,
+) -> list[tuple[dict, dict, int]]:
+    """The owner's earlier answers that resemble this payment: (example, its classification, score), newest first."""
     weekday, hour = local_time_features(moment)
     cur.execute(
         f"""SELECT f.after_merchant, f.after_notes, f.after_category_id, f.after_kakeibo_type,
@@ -162,7 +156,7 @@ def rank_suggestions(
             ORDER BY f.created_at DESC, f.id LIMIT %s""",
         (user_id, direction, FEEDBACK_EXAMPLE_LIMIT),
     )
-    groups: dict[tuple, dict] = {}
+    scored = []
     for example in cur.fetchall():
         category = categories.get(str(example["after_category_id"]))
         if not category or category["is_archived"] or category["kind"] != direction:
@@ -177,6 +171,27 @@ def rank_suggestions(
             "kakeibo": example["after_kakeibo_type"] if direction == "expense" else None,
             "offset_category_id": example["after_offset_category_id"],
         }
+        scored.append((example, values, score))
+    return scored
+
+
+def rank_suggestions(
+    cur, user_id: str, *, direction: str, signature: str | None, account_id: str, amount: int,
+    moment: datetime, current: dict | None, repayment_note: str | None, language: str,
+    habit: HabitDecision | None = None, neutral_name: str,
+) -> list[dict]:
+    """The habit's guess, then the owner's past names, the current classification and a repayment option.
+
+    Each name is offered once: a past one with its best-matching classification (ask-less-and-keep-names D4),
+    and the model's guess only when no past answer has it. The neutral name is no past name: it says nothing
+    about the purpose.
+    """
+    categories = owner_categories(cur, user_id)
+    groups: dict[tuple, dict] = {}
+    for example, values, score in scored_examples(
+        cur, user_id, categories, direction=direction, signature=signature, account_id=account_id, amount=amount,
+        moment=moment,
+    ):
         group = groups.setdefault(classification_group(values), {"values": values, "score": 0,
                                                                  "latest": example["created_at"]})
         group["score"] += score
@@ -198,19 +213,57 @@ def rank_suggestions(
         suggestion("history", item["values"], categories, language) for item in past_names[:history_slots]
     ]
     seen = {classification_group(item) for item in suggestions}
-    if current and current.get("category_id") and classification_group(current) not in seen:
-        if len(suggestions) < SUGGESTION_LIMIT:
-            suggestions.append(suggestion("current", current, categories, language))
-    if repayment_note is not None:
-        repayment = next((row for row in sorted(categories.values(), key=lambda row: row["name"])
-                          if row["kind"] == "income" and row["offsets_spending"] and not row["is_archived"]), None)
-        if repayment and not any(item["category_id"] == str(repayment["id"]) for item in suggestions):
-            entry = suggestion("repayment", {"notes": repayment_note, "category_id": repayment["id"]}, categories, language)
-            if len(suggestions) >= SUGGESTION_LIMIT:
-                suggestions[SUGGESTION_LIMIT - 1] = entry
-            else:
-                suggestions.append(entry)
+    past = {offered_name(item) for item in suggestions} - {folded(neutral_name)}
+    if (current and current.get("category_id") and classification_group(current) not in seen
+            and offered_name(current) not in past and len(suggestions) < SUGGESTION_LIMIT):
+        suggestions.append(suggestion("current", current, categories, language))
+    return numbered(with_repayment(suggestions, categories, {"notes": repayment_note}, language))
+
+
+def with_repayment(suggestions: list[dict], categories: dict[str, dict], values: dict, language: str) -> list[dict]:
+    """Adds the repayment option under the name in `values`, unless it has none or its category is offered already."""
+    repayment = next((row for row in sorted(categories.values(), key=lambda row: row["name"])
+                      if row["kind"] == "income" and row["offsets_spending"] and not row["is_archived"]), None)
+    if (values["notes"] is None or not repayment
+            or any(item["category_id"] == str(repayment["id"]) for item in suggestions)):
+        return suggestions
+    entry = suggestion("repayment", {**values, "category_id": repayment["id"]}, categories, language)
+    return [*suggestions[:SUGGESTION_LIMIT - 1], entry]
+
+
+def numbered(suggestions: list[dict]) -> list[dict]:
     return [{"id": f"s{index}", **item} for index, item in enumerate(suggestions, start=1)]
+
+
+def rank_shop_categories(
+    cur, user_id: str, *, shop: str, direction: str, signature: str | None, account_id: str, amount: int,
+    moment: datetime, current: dict | None, repayment_note: str | None, language: str,
+) -> list[dict]:
+    """Categories for a named shop: the current one, then those of the owner's most similar payments.
+
+    Every answer keeps the shop's name (ask-when-payment-is-unclear D5), so the label is the category.
+    """
+    categories = owner_categories(cur, user_id)
+    groups: dict[str, dict] = {}
+    for example, values, score in scored_examples(
+        cur, user_id, categories, direction=direction, signature=signature, account_id=account_id, amount=amount,
+        moment=moment,
+    ):
+        group = groups.setdefault(str(values["category_id"]), {"kakeibo": values["kakeibo"], "score": 0,
+                                                               "latest": example["created_at"]})
+        group["score"] += score
+    ranked = sorted(groups.items(), key=lambda item: (item[1]["score"], item[1]["latest"]), reverse=True)
+    offered = [("history", category_id, group["kakeibo"]) for category_id, group in ranked
+               if not is_movement_category(categories[category_id]["system_key"])]
+    if current and current.get("category_id"):
+        chosen = str(current["category_id"])
+        offered = [("current", chosen, current.get("kakeibo"))] + [item for item in offered if item[1] != chosen]
+    suggestions = []
+    for kind, category_id, kakeibo in offered[:SUGGESTION_LIMIT]:
+        values = {"merchant": shop, "notes": shop, "category_id": category_id, "kakeibo": kakeibo}
+        suggestions.append({**suggestion(kind, values, categories, language),
+                            "label": categories[category_id]["name"][:160]})
+    return numbered(with_repayment(suggestions, categories, {"merchant": shop, "notes": repayment_note}, language))
 
 
 def sender_display(event: dict, facts) -> str | None:
@@ -223,9 +276,12 @@ def sender_display(event: dict, facts) -> str | None:
 
 def purpose_prompt(
     language: str, region: str, *, direction: str, amount: int, account: str, hint: str | None, sender: str | None,
+    shop: str | None = None,
 ) -> dict:
     """The question's text in the account's language, with the code and parameters it was rendered from (D5)."""
-    if direction == "expense":
+    if shop:
+        code, params = f"questions.purpose.{direction}_shop", {"shop": shop}
+    elif direction == "expense":
         code, params = ("questions.purpose.expense_hint", {"hint": hint}) if hint else ("questions.purpose.expense", {})
     else:
         code, params = ("questions.purpose.income_sender", {"sender": sender}) if sender else ("questions.purpose.income", {})
@@ -249,28 +305,32 @@ def attach_purpose_question(
     # Stored with the event in the account's language at creation, and never rewritten (D5, D6).
     language, region = account_language(cur, user_id)
     sender = sender_display(event, facts) if facts.direction == "income" else None
+    shop = key.get("merchant")
     repayment_note = None
     if is_transfer_income(facts):
-        name = (event.get("sender_resolution") or {}).get("name")
+        name = shop or (event.get("sender_resolution") or {}).get("name")
         repayment_note = t(language, "notes.repayment_named", name=name) if name else t(language, "notes.repayment_shared")
     hint = (facts.parsed.category_hint or "").strip() or None
     learned = context.get("_habit")
     habit = learned["decision"] if learned and learned["account_id"] == str(observed["id"]) else None
     prompt = purpose_prompt(language, region, direction=facts.direction, amount=facts.amount,
                             account=account_label(observed, context["accounts"]),
-                            hint=hint if facts.direction == "expense" else None, sender=sender)
+                            hint=hint if facts.direction == "expense" else None, sender=sender, shop=shop)
+    evidence = {"direction": facts.direction, "signature": key.get("text_signature"),
+                "account_id": str(observed["id"]), "amount": facts.amount, "moment": facts.timestamp,
+                "current": current, "repayment_note": repayment_note, "language": language}
+    if shop:
+        suggestions = rank_shop_categories(cur, user_id, shop=shop, **evidence)
+    else:
+        suggestions = rank_suggestions(cur, user_id, habit=habit, neutral_name=generic_description(facts, language),
+                                       **evidence)
     question = {
         "type": "purpose", "question_id": str(uuid4()), "transaction_id": transaction_id,
         "direction": facts.direction, "amount": facts.amount, "currency": facts.currency,
-        "language": language,
+        "language": language, "merchant": shop,
         "prompt": prompt["text"], "prompt_code": prompt["code"], "prompt_params": prompt["params"],
         "allows_text": True, "text_max_length": TEXT_MAX_LENGTH,
-        "suggestions": rank_suggestions(
-            cur, user_id, direction=facts.direction, signature=key.get("text_signature"),
-            account_id=str(observed["id"]), amount=facts.amount, moment=facts.timestamp,
-            current=current, repayment_note=repayment_note, language=language, habit=habit,
-            neutral_name=generic_description(facts, language),
-        ),
+        "suggestions": suggestions,
     }
     cur.execute(
         "UPDATE notification_events SET active_question = %s WHERE user_id = %s AND id = %s",
@@ -410,13 +470,29 @@ def prepare_answer(event_id: str, user_id: str, answer: dict) -> dict:
     return {"normalizer_context": context, "prompt": prompt, "redacted_spans": redacted_spans}
 
 
+def typed_answer(cur, user_id: str, text: str, normalized: dict | None, shop: str | None) -> tuple[str, dict | None]:
+    """The name and reading of a typed answer; a named shop stays the merchant unless the owner typed another.
+
+    Typing a category's name answers which category, so the shop also keeps its name.
+    """
+    if shop is None:
+        return text, normalized
+    categories = owner_categories(cur, user_id).values()
+    name = shop if any(folded(row["name"]) == folded(text) for row in categories) else text
+    if normalized is not None:
+        normalized = {**normalized, "name": name, "merchant": normalized["merchant"] or shop}
+    return name, normalized
+
+
 def answer_values(cur, user_id: str, transaction: dict, chosen: dict | None, normalized: dict | None,
-                  text: str | None) -> tuple[dict, str]:
+                  text: str | None, shop: str | None = None) -> tuple[dict, str]:
     """Final column values and review status of an answer (design D11, D12).
 
     A suggestion carries the name it offers under `notes`, as stored with open questions.
     """
     direction = transaction["type"]
+    if text is not None:
+        text, normalized = typed_answer(cur, user_id, text, normalized, shop)
     if chosen is not None:
         values = {"merchant": chosen["merchant"], "name": chosen["notes"] or chosen["label"],
                   "category_id": chosen["category_id"],
@@ -462,7 +538,8 @@ def apply_answer(event_id: str, user_id: str, answer: dict, normalized: dict | N
                 return response
             question, transaction, chosen = checked_question(cur, event, answer)
             transaction_id = str(transaction["id"])
-            values, review_status = answer_values(cur, user_id, transaction, chosen, normalized, answer["text"])
+            values, review_status = answer_values(cur, user_id, transaction, chosen, normalized, answer["text"],
+                                                  question.get("merchant"))
             recorder = ActionRecorder(cur, user_id, "purpose_answer")
             recorder.capture([transaction_id], event_ids=[event_id], learns=review_status == "reviewed",
                              merchants=[values.get("merchant")])

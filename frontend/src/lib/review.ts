@@ -62,6 +62,8 @@ export interface PurposeQuestionEntry {
   question: {
     question_id: string;
     prompt: string;
+    /** The shop the notification names; then only its category is asked, and every answer keeps the name. */
+    merchant?: string | null;
     allows_text?: boolean;
     text_max_length?: number;
     suggestions: PurposeSuggestion[];

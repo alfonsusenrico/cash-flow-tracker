@@ -16,7 +16,7 @@ export type PurposeAnswerBody = { suggestion_id: string } | { text: string };
 function suggestionDetail({ t, format }: Words, suggestion: PurposeSuggestion, first: boolean): string {
   return [
     first ? t("review.answer.suggested") : null,
-    suggestion.category_name,
+    suggestion.category_name === suggestion.label ? null : suggestion.category_name,
     suggestion.kakeibo ? bucketName(t, suggestion.kakeibo) : null,
     suggestion.kind === "habit" && suggestion.basis
       ? t("review.answer.habitBasis", { agreeing: format.integer(suggestion.basis.agreeing), support: format.integer(suggestion.basis.support) })
@@ -90,11 +90,15 @@ export function questionParts(
   const { t, format } = ctx.words;
   const { transaction } = entry;
   const income = transaction.type === "income";
-  const question = ctx.hidden ? t("review.question.purposeHidden", { account: transaction.account_name }) : entry.question.prompt;
+  const shop = entry.question.merchant;
+  const hiddenQuestion = shop
+    ? t("review.question.shopHidden", { shop, account: transaction.account_name })
+    : t("review.question.purposeHidden", { account: transaction.account_name });
+  const question = ctx.hidden ? hiddenQuestion : entry.question.prompt;
   return {
     question,
     meta: [
-      income ? t("review.meta.moneyIn") : t("review.meta.noStore"),
+      shop ?? (income ? t("review.meta.moneyIn") : t("review.meta.noStore")),
       <SignedAmount key="amount" amount={transaction.amount} direction={income ? "income" : "expense"} />,
       dateTime(format, transaction.date),
       transaction.account_name,

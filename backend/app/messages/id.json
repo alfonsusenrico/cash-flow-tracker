@@ -359,7 +359,9 @@
       "expense": "Apa ini? {amount} dari {account}",
       "expense_hint": "Apa ini? {amount} dari {account} · kategori bank: {hint}",
       "income": "Apa ini? {amount} masuk ke {account}",
-      "income_sender": "Apa ini? {amount} masuk ke {account} dari {sender}"
+      "income_sender": "Apa ini? {amount} masuk ke {account} dari {sender}",
+      "expense_shop": "{shop}, termasuk apa? {amount} dari {account}",
+      "income_shop": "{shop}, termasuk apa? {amount} masuk ke {account}"
     },
     "topup": {
       "choose": "Debit {amount} dari {account} biasanya jadi top up ke {products}. Yang mana?",
