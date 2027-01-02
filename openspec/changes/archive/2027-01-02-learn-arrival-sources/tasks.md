@@ -18,7 +18,7 @@ Expected Result: an arrival is completed, asked about once, or left as today.
 Expected Result: the owner sees what was automatic and why.
 
 ## 4. Verification and delivery
-- [ ] 4.1 Full backend and web checks as CI runs them, `openspec validate --all`, an emulator check with the released companion, and `verification.md`.
-- [ ] 4.2 After the owner accepts: archive, push and open the pull request.
+- [x] 4.1 Full backend and web checks as CI runs them, `openspec validate --all`, and `verification.md`. The emulator check with the released companion was not run, because no emulator is installed; its payload was checked with tests and over HTTP.
+- [x] 4.2 After the owner accepts: archive, push and open the pull request.
 
 Expected Result: one reviewed pull request and no phone release.

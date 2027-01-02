@@ -8,7 +8,7 @@ and turn the answer into the row's classification and a labelled example.
 ## Requirements
 
 ### Requirement: Purpose Question for Merchant-Less Notifications
-When a notification is recorded as a single unpaired expense or income with a signature key, the system SHALL attach an open purpose question (new `question_id`, transaction id, a prompt in the account's language naming amount and account, up to five suggestions, free text allowed) and flag the row `needs_review` with the reason `purpose_question`. Named merchants whose record is not flagged, self or owned-account transfers, movements, memory hits and payments recorded from a habit (habit-learning) SHALL NOT get one.
+When a notification is recorded as a single unpaired expense or income with a signature key, the system SHALL attach an open purpose question (new `question_id`, transaction id, a prompt in the account's language naming amount and account, up to five suggestions, free text allowed) and flag the row `needs_review` with the reason `purpose_question`. Named merchants whose record is not flagged, self or owned-account transfers, movements, memory hits and payments recorded from a habit (habit-learning) SHALL NOT get one. An arrival whose source is learned or asked (movement-pairing) SHALL get the source question instead, or none when it completes itself.
 
 #### Scenario: myBCA category-only payment
 - **WHEN** "You spent IDR 187,500.00 at Groceries." is recorded
@@ -35,6 +35,11 @@ When a notification is recorded as a single unpaired expense or income with a si
 - **GIVEN** three agreeing owner answers for Groceries payments of about Rp 12.000 on BCA Harian
 - **WHEN** another Rp 12.000 Groceries payment on BCA Harian is recorded
 - **THEN** no purpose question SHALL be attached and the row SHALL NOT be flagged `needs_review`.
+
+#### Scenario: Arrival with a learned source
+- **GIVEN** two cash deposits on "Bank Contoh" that the owner completed from "Dompet Contoh"
+- **WHEN** another one arrives and completes itself
+- **THEN** no purpose question SHALL be attached
 
 ### Requirement: Ranked Purpose Suggestions
 After a habit guess (habit-learning), suggestions SHALL rank the owner's other feedback of the same direction with an active category by signature, account, amount band, local hour and weekday, as scored in the design, summing identical classifications. Then the current classification SHALL follow when it has a category, and incoming transfers SHALL include a "Patungan & Ganti Uang" suggestion when the owner has that category. At most five suggestions SHALL be offered.
