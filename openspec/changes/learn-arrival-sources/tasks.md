@@ -13,7 +13,7 @@ Expected Result: every kind of arrival has one clear outcome before anything is 
 Expected Result: an arrival is completed, asked about once, or left as today.
 
 ## 3. Web
-- [ ] 3.1 The basis on the move, suggestions in Tinjau, and "Uang masuk" in Kebiasaan. Evidence: component tests and a browser check at 390 and 1280 px in both languages and themes.
+- [x] 3.1 The basis on the move, suggestions in Tinjau, and "Uang masuk" in Kebiasaan. Evidence: component tests and a browser check at 390 and 1280 px in both languages and themes.
 
 Expected Result: the owner sees what was automatic and why.
 
