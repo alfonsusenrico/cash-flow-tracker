@@ -19,6 +19,7 @@ import { canConvertExpenseToTopup } from "@/lib/investmentTopups";
 import { KAKEIBO_PILLARS, pillarOrUnclassified, type KakeiboPillar } from "@/lib/kakeibo";
 import { ownRowNote } from "@/lib/placeholderNotes";
 import { MERCHANT_MAX_LENGTH, categoryOffsetsSpending, offsetCategoryOptions } from "@/lib/provenance";
+import { isMovementCategory } from "@/lib/systemCategories";
 import { queryKeys } from "@/lib/queryKeys";
 import { tagErrorCode, tagRequest, type TagChoice } from "@/lib/tags";
 import { formatNumberWithDots, localDatetimeToISO, stripGrouping, toDatetimeLocal } from "@/lib/utils";
@@ -376,7 +377,7 @@ export function TransactionEditDialog({
               }
             }}>
               <option value="">{terms("terms.noCategory")}</option>
-              {categories.filter((category) => category.kind === kind && !category.is_archived).map((category) => (
+              {categories.filter((category) => category.kind === kind && !category.is_archived && (!isMovementCategory(category.system_key) || category.id === tx.category_id)).map((category) => (
                 <option key={category.id} value={category.id}>{category.name}</option>
               ))}
             </select>

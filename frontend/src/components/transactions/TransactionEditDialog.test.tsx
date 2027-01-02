@@ -55,6 +55,20 @@ describe("Ubah transaksi (D15)", () => {
     }
   });
 
+  it("offers the transfer category only to a row that already has it", async () => {
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (path) => (path === "/categories"
+      ? { categories: [{ id: "move", name: "Pindah saldo", kind: "expense", system_key: "internal_movement" }, { id: "food", name: "Makan", kind: "expense" }] }
+      : answer(path)));
+    const first = renderDialog(row({}));
+    await screen.findByRole("option", { name: "Makan" });
+    expect(screen.queryByRole("option", { name: "Pindah saldo" })).not.toBeInTheDocument();
+    first.unmount();
+
+    renderDialog(row({ category_id: "move" }));
+    expect(await screen.findByRole("option", { name: "Pindah saldo" })).toBeInTheDocument();
+  });
+
   it("offers credit for an expense, drops the debt link on it, and keeps it out of an income", async () => {
     const user = userEvent.setup();
     renderDialog(row({}));

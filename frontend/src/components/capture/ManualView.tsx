@@ -27,6 +27,7 @@ import { useFormat } from "@/lib/format";
 import { KAKEIBO_PILLARS, type KakeiboPillar, pillarOrNeed } from "@/lib/kakeibo";
 import { movementFormSchema, type MovementIssueCode } from "@/lib/movementFormSchema";
 import { categoryOffsetsSpending, offsetCategoryOptions } from "@/lib/provenance";
+import { isMovementCategory } from "@/lib/systemCategories";
 import { queryKeys } from "@/lib/queryKeys";
 import { NO_LINKS, ReimbursementLinksField, linksRequest } from "@/components/transactions/ReimbursementLinksField";
 import { TagPicker } from "@/components/transactions/TagPicker";
@@ -195,7 +196,7 @@ export function ManualView({
     [obligationsData?.obligations],
   );
   const availableCategories = useMemo(
-    () => (type === "movement" ? [] : categories.filter((category: any) => category.kind === type && !category.is_archived)),
+    () => (type === "movement" ? [] : categories.filter((category: any) => category.kind === type && !category.is_archived && !isMovementCategory(category.system_key))),
     [categories, type],
   );
   const owedCreditAccounts = useMemo(
