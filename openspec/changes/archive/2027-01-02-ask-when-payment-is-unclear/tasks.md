@@ -14,6 +14,6 @@ Expected Result: the phone's open questions and Tinjau list the same payments.
 ## 3. Verification and delivery
 - [x] 3.1 If another change to "Purpose Question for Merchant-Less Notifications" merged first, copy its text into this change's block. Evidence: `openspec validate --all` and the diff.
 - [x] 3.2 Full backend and web checks as CI runs them, and `verification.md`.
-- [ ] 3.3 After the owner accepts: archive, push and open the pull request.
+- [x] 3.3 After the owner accepts: archive, push and open the pull request.
 
 Expected Result: one reviewed pull request that works with the installed phone version.
