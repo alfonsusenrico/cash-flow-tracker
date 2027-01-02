@@ -37,6 +37,7 @@ from app.services.report_figures import (
 )
 from app.services.report_windows import shift_month
 from app.services.seen_twice import seen_twice_count
+from app.services.set_aside import open_question_sql
 from app.services.spending_basis import SpendingBasis, spending_basis, spending_merchants
 from app.services.transaction_text import text_fields
 
@@ -49,12 +50,14 @@ SPENDING_PILLARS = ("need", "want", "culture", "unexpected", "saving", UNCLASSIF
 FLOW_KEYS = ("inflow", "gross_outflow", "reimbursement_offset", "outflow", "net")
 
 # The Tinjau badge's rules, shared by every figure that counts or lists the rows behind it.
-OPEN_QUESTION_JOIN_SQL = """
+OPEN_QUESTION_JOIN_SQL = f"""
     LEFT JOIN LATERAL (
         SELECT e.id FROM notification_events e
         WHERE e.user_id = t.user_id AND e.processing_state = 'recorded'
           AND e.active_question ->> 'type' = 'purpose'
           AND (e.active_question ->> 'transaction_id')::uuid = t.id
+        UNION ALL
+        {open_question_sql("t")}
         LIMIT 1
     ) question ON TRUE
 """
@@ -68,7 +71,7 @@ def waiting_row_sql(tx: str = "t") -> str:
     """The rows behind the badge's `attention`, as one predicate without the question join.
 
     REVIEWABLE_ROW_SQL AND ATTENTION_SQL reduce to: an expense or income that is an unlinked row needing
-    review, or any row with an open purpose question. `GET /api/transactions?waiting=true` uses it, so
+    review, or any row with an open question: its own, or the purchase behind a move that set money aside. `GET /api/transactions?waiting=true` uses it, so
     the ledger's waiting filter lists exactly the rows the badge counts.
     """
     open_question = (
@@ -76,6 +79,7 @@ def waiting_row_sql(tx: str = "t") -> str:
         f" WHERE e.user_id = {tx}.user_id AND e.processing_state = 'recorded'"
         " AND e.active_question ->> 'type' = 'purpose'"
         f" AND (e.active_question ->> 'transaction_id')::uuid = {tx}.id)"
+        f" OR EXISTS ({open_question_sql(tx)})"
     )
     return (
         f"({tx}.type IN ('expense', 'income')"

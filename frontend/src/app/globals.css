@@ -1248,6 +1248,7 @@ button.tx-settled-row:focus-visible { outline-offset: -2px; }
 .reimburse-main { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .reimburse-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reimburse-rest { display: flex; flex-direction: column; gap: var(--sp-8); }
+.tx-settled > .ws-linkbtn { display: inline-flex; align-items: center; min-height: 44px; }
 .tx-settled-row.is-static { padding-right: calc(var(--sp-12) + 16px + var(--sp-12)); }
 .tx-settled-row .chev { flex: none; color: var(--muted); }
 .tx-settled-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }

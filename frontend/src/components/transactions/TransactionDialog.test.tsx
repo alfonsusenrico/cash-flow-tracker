@@ -238,6 +238,85 @@ describe("Diganti and Mengganti (link-reimbursements-to-expenses)", () => {
   });
 });
 
+describe("Money set aside for a credit purchase (ask-purchase-behind-set-aside)", () => {
+  const common = {
+    merchant: null, goal_id: null, goal_name: null, obligation_id: null, obligation_name: null, receipt_path: null,
+    date: "2026-09-28T10:15:00.000Z", created_at: "2026-09-28T10:15:00.000Z", review_status: "reviewed",
+  };
+  const bought = {
+    ...common, id: "coffee", type: "expense", amount: 48_000, account_id: "credit", account_name: "Paylater Contoh", category_id: "jajan",
+    category_name: "Jajan", name: "Kopi Contoh",
+    set_aside: { role: "purchase", move: { id: "move", amount: 75_000, date: "2026-09-28T10:15:00.000Z", source_name: "Kantong Utama", pocket_name: "Tagihan Contoh" } },
+  } as LedgerRowDetail;
+  const move = {
+    ...common, id: "move", type: "expense", amount: 75_000, account_id: "main", account_name: "Kantong Utama", category_id: "internal",
+    category_name: "Internal Movement", name: "Pindah saldo ke Tagihan Contoh", movement_id: "m1", movement_role: "outbound",
+    transfer_target_account_id: "bills", transfer_target_account_name: "Tagihan Contoh", waiting: true,
+    set_aside: { role: "move", credit_account_name: "Paylater Contoh", asks: true, not_purchase: false, remaining: 27_000,
+      purchases: [{ id: "coffee", name: "Kopi Contoh", amount: 48_000, date: "2026-09-28T09:00:00.000Z" }] },
+  } as LedgerRowDetail;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hideBalances = false;
+    serveRows(bought, move);
+  });
+
+  function serveRows(...rows: LedgerRowDetail[]) {
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path === "/accounts") return { accounts: [] };
+      const row = rows.find((item) => path === `/transactions/${item.id}`);
+      if (row) return { transaction: row };
+      throw new Error(`Unexpected GET ${path}`);
+    });
+  }
+
+  it("lists on the move what was bought and what is still unknown", async () => {
+    const user = userEvent.setup();
+    render(dialogFor("move"));
+    const section = await screen.findByRole("region", { name: "Untuk belanja di Paylater Contoh" });
+    expect(section).toHaveTextContent("Kopi Contoh");
+    expect(section).toHaveTextContent("Belum diketahuiRp 27.000");
+    expect((await axe(screen.getByRole("dialog"))).violations).toHaveLength(0);
+    await user.click(within(section).getByRole("button", { name: /Kopi Contoh/ }));
+    expect(await screen.findByRole("dialog", { name: "Kopi Contoh" })).toBeInTheDocument();
+  });
+
+  it("separates a wrong match from the purchase", async () => {
+    vi.mocked(api.del).mockImplementation(async () => {
+      serveRows({ ...bought, set_aside: null } as LedgerRowDetail);
+      return { ok: true };
+    });
+    const user = userEvent.setup();
+    render(dialogFor("coffee"));
+    const section = await screen.findByRole("region", { name: "Uangnya sudah disisihkan" });
+    expect(section).toHaveTextContent("Pindah saldo ke Tagihan Contoh");
+    await user.click(within(section).getByRole("button", { name: "Bukan untuk belanja ini" }));
+    expect(api.del).toHaveBeenCalledWith("/transactions/coffee/set-aside");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Uangnya sudah disisihkan" })).not.toBeInTheDocument());
+  });
+
+  it("says when a separation failed and keeps the link", async () => {
+    vi.mocked(api.del).mockRejectedValue(new Error("Tidak ada jaringan."));
+    const user = userEvent.setup();
+    render(dialogFor("coffee"));
+    await user.click(await screen.findByRole("button", { name: "Bukan untuk belanja ini" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tidak ada jaringan.");
+    expect(screen.getByRole("region", { name: "Uangnya sudah disisihkan" })).toBeInTheDocument();
+  });
+
+  it("shows a move that was no purchase, and nothing while only the question is open", async () => {
+    serveRows({ ...move, waiting: false, set_aside: { ...move.set_aside, asks: false, not_purchase: true, remaining: 0, purchases: [] } } as LedgerRowDetail);
+    const { unmount } = render(dialogFor("move"));
+    expect(await screen.findByRole("region", { name: "Untuk belanja di Paylater Contoh" })).toHaveTextContent("Bukan belanja");
+    unmount();
+    serveRows({ ...move, set_aside: { ...move.set_aside, remaining: 75_000, purchases: [] } } as LedgerRowDetail);
+    render(dialogFor("move"));
+    expect(await screen.findByRole("link", { name: "Jawab di Tinjau" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Untuk belanja di Paylater Contoh" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Tags in the transaction detail (transaction-tags)", () => {
   beforeEach(() => {
     vi.clearAllMocks();

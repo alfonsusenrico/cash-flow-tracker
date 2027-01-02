@@ -72,6 +72,7 @@ export function AccountDetailDialog({ accountId, onClose }: { accountId: string 
           key={account.id}
           account={account}
           parent={account.parent_id ? byId.get(account.parent_id) ?? null : null}
+          setAsideName={account.set_aside_account_id ? byId.get(account.set_aside_account_id)?.name ?? null : null}
           amountProducts={amountProducts}
           dialogs={dialogs}
           back={trail.length ? byId.get(trail.length > 1 ? trail[trail.length - 2] : accountId!)?.name ?? null : null}
@@ -88,6 +89,7 @@ export function AccountDetailDialog({ accountId, onClose }: { accountId: string 
 function DetailBody({
   account,
   parent,
+  setAsideName,
   amountProducts,
   dialogs,
   back,
@@ -97,6 +99,8 @@ function DetailBody({
 }: {
   account: AccountItem;
   parent: AccountItem | null;
+  /** The pocket a credit account's bill money is kept in. */
+  setAsideName: string | null;
   amountProducts: Set<string>;
   dialogs: ReturnType<typeof useAccountDialogs>;
   back: string | null;
@@ -250,7 +254,7 @@ function DetailBody({
         <Figure account={account} facts={facts} holding={holding} platform={platform} />
         <dl className="dl" aria-label={t("detail.facts", { name: account.name })} id={factsId}>
           {facts ? (
-            <CreditFactsList facts={facts} overview={creditQuery.data} />
+            <CreditFactsList facts={facts} overview={creditQuery.data} setAsideName={setAsideName} />
           ) : holding && !pockets.length ? (
             <>
               <Fact label={t("detail.cost")}>
@@ -422,7 +426,7 @@ function Figure({ account, facts, holding, platform }: { account: AccountItem; f
   );
 }
 
-function CreditFactsList({ facts, overview }: { facts: ReturnType<typeof creditFacts>; overview: CreditOverview | undefined }) {
+function CreditFactsList({ facts, overview, setAsideName }: { facts: ReturnType<typeof creditFacts>; overview: CreditOverview | undefined; setAsideName: string | null }) {
   const { t, format } = useAccountText();
   const due = facts.nextDue;
   const day = (value: number | null) => (value ? t("detail.dayOfMonth", { day: value }) : t("detail.notSet"));
@@ -445,6 +449,7 @@ function CreditFactsList({ facts, overview }: { facts: ReturnType<typeof creditF
       </Fact>
       <Fact label={t("detail.statementDay")}>{day(facts.statementDay)}</Fact>
       <Fact label={t("detail.paymentDay")}>{day(facts.paymentDay)}</Fact>
+      {setAsideName && <Fact label={t("detail.setAside")}>{setAsideName}</Fact>}
       {facts.overpaid > 0 && <Fact label={t("detail.overpaid")}><MaskedMoney text={format.money(facts.overpaid)} /></Fact>}
       {overview && (
         <>

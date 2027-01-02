@@ -42,6 +42,8 @@ export interface AccountItem {
   payment_day?: number | null;
   /** The day of the month a credit bill is issued (add-credit-spending-flow V54). */
   statement_day?: number | null;
+  /** The pocket this credit account's bill money is kept in; a move into it asks what was bought. */
+  set_aside_account_id?: string | null;
   /** What a credit account owes, as a positive amount; null for every other type. */
   credit_owed?: number | null;
   over_limit?: boolean;

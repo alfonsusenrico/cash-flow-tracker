@@ -279,6 +279,16 @@ class CompanionScreensUiTest(private val dark: Boolean) {
         assertEquals(listOf("purpose:${purpose.id}:s1:null", "show:${lists.questions[1].id}"), log)
     }
 
+    @Test fun aPurchaseQuestionAsksForThePartNoPurchaseExplains() {
+        val purchase = UiFixtures.purchase()
+        val log = tanya(purchase, listOf(purchase))
+        compose.onNode(hasText("Belanja apa?") and heading).assertExists()
+        compose.onNodeWithText("Sisanya belanja apa? Rp45.000 di Paylater Contoh").assertExists()
+        compose.onNodeWithContentDescription("Pindah Rp45.000").assertExists()
+        compose.onNodeWithContentDescription("Jawab: Bukan belanja").performScrollTo().performClick()
+        assertEquals(listOf("purpose:${purchase.id}:not_purchase:null"), log)
+    }
+
     @Test fun senderQuestionTakesANameOrNone() {
         val sender = UiFixtures.sender()
         val log = tanya(sender)

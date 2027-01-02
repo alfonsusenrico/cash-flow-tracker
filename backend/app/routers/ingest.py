@@ -242,10 +242,16 @@ def confirm_notification_sender(
 async def answer_notification_purpose(
     event_id: UUID, payload: PurposeAnswer, request: Request, current_user: dict = Depends(get_current_user),
 ):
+    from app.services.notification_processing import database_operation
     from app.services.purpose_questions import answer_purpose
+    from app.services.set_aside_answers import answer_set_aside, belongs_here
 
-    response = await answer_purpose(
-        str(event_id), str(current_user["id"]), payload.model_dump(mode="json"),
+    user_id = str(current_user["id"])
+    # One address for every question of a notification: the phone stores and resends each answer the same way.
+    asks_for_purchase = await database_operation(belongs_here, user_id, str(event_id), str(payload.question_id))
+    respond = answer_set_aside if asks_for_purchase else answer_purpose
+    response = await respond(
+        str(event_id), user_id, payload.model_dump(mode="json"),
         getattr(request.app.state, "notification_provider", None),
     )
     return {"ok": True, **response}

@@ -19,6 +19,7 @@ import com.alfonsusenrico.financialtracker.listener.data.sync.NotificationResult
 import com.alfonsusenrico.financialtracker.listener.ui.UiFixtures
 import com.alfonsusenrico.financialtracker.listener.ui.model.OpenQuestions
 import com.alfonsusenrico.financialtracker.listener.ui.model.QuestionKind
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -99,8 +100,9 @@ class EveningReminderTest {
         assertEquals(20 * 60, prefs.eveningReminderMinute)
     }
 
-    @Test fun onlyPurposeQuestionsAreLightAndUrgentOnesComeFirst() {
+    @Test fun onlyPurposeAndPurchaseQuestionsAreLightAndUrgentOnesComeFirst() {
         assertTrue(QuestionUrgency.isLight(QuestionKind.PURPOSE))
+        assertTrue(QuestionUrgency.isLight(QuestionKind.PURCHASE))
         listOf(QuestionKind.SENDER, QuestionKind.SOURCE_POCKET, QuestionKind.MAPPING).forEach { assertFalse(QuestionUrgency.isLight(it)) }
         val ordered = QuestionUrgency.ordered(listOf(UiFixtures.purpose(), UiFixtures.sender(), UiFixtures.mapping()), OpenQuestions::kindOf)
         assertEquals(listOf(UiFixtures.sender().id, UiFixtures.mapping().id, UiFixtures.purpose().id), ordered.map { it.id })
@@ -139,6 +141,22 @@ class EveningReminderTest {
     @Test fun withTheReminderOffAPurposeQuestionIsPromptedAtOnce() = runBlocking {
         prefs.isEveningReminderEnabled = false
         assertEquals(1 to 0, consume())
+    }
+
+    @Test fun withTheReminderOnAMoveAlertsAsRecordedAndItsPurchaseQuestionWaits() = runBlocking {
+        assertEquals(0 to 1, consume(PurposeFixtures.move()))
+        assertEquals(1, EveningReminderWorker.lightQuestionCount(db))
+    }
+
+    @Test fun withTheReminderOffAPurchaseQuestionIsPromptedAtOnce() = runBlocking {
+        prefs.isEveningReminderEnabled = false
+        assertEquals(1 to 0, consume(PurposeFixtures.move()))
+    }
+
+    @Test fun aMoveWithAnInvalidPurchaseQuestionStaysRecorded() = runBlocking {
+        assertEquals(0 to 1, consume(PurposeFixtures.move(PurposeFixtures.purchaseQuestionJson(amount = 75_001))))
+        assertEquals(0, EveningReminderWorker.lightQuestionCount(db))
+        assertEquals("purpose_question_mismatch", db.notificationDao().getAllNotificationsFlow().first().single().purposeQuestionError)
     }
 
     @Test fun anInvalidQuestionFallsBackToTheRecordedAlert() = runBlocking {

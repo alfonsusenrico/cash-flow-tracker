@@ -44,6 +44,7 @@ from app.services.provenance import (
     MERCHANT_MAX_LENGTH, Provenance, habit_provenance, normalize_merchant, notification_provenance,
 )
 from app.services.reimbursement_links import auto_link_exact_reimbursement
+from app.services.set_aside import watch_move
 
 
 # A second notification may confirm a movement role only when it arrives this close to it.
@@ -435,6 +436,8 @@ def save_recorded(cur, event: dict, tx_id: str, snapshot: dict, signature: dict,
         (tx_id, snapshot["record_key"], json.dumps(snapshot), json.dumps(signature), movement_id,
          provenance, role, str(event["user_id"]), str(event["id"])),
     )
+    if movement_id:
+        watch_move(cur, str(event["user_id"]), str(event["id"]), movement_id)
 
 
 def lock_application_categories(cur, user_id: str, expected: dict[str, str]):

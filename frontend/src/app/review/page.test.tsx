@@ -522,6 +522,64 @@ describe("Tinjau", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/movements/complete", { transaction_id: "tx-question", source_account_id: "account-gopay" }));
   });
 
+  /** "Belanja apa?": a purchase recorded already, an earlier one, and "Bukan belanja". */
+  function askForPurchase(question: Record<string, unknown> = {}) {
+    const base = queue();
+    const [entry] = base.questions;
+    currentQueue = { ...base, questions: [{
+      ...entry!,
+      question: {
+        type: "set_aside_purchase", question_id: "question-1", prompt: "Belanja apa? Rp48.000 di Paylater Contoh",
+        prompt_code: "questions.set_aside.purchase", prompt_params: { account: "Paylater Contoh" }, merchant: null, allows_text: true, text_max_length: 200,
+        suggestions: [
+          { id: "t1", kind: "typed", label: "Kopi Contoh", category_name: "Jajan", kakeibo: "want", amount: 48_056, date: "2026-10-21T09:00:00.000Z" },
+          { id: "e1", kind: "earlier", label: "Bensin Contoh", category_name: "Transportasi", kakeibo: "need" },
+          { id: "not_purchase", kind: "not_purchase", label: "Bukan belanja", category_name: null, kakeibo: null },
+        ],
+        ...question,
+      },
+      transaction: { ...entry!.transaction, type: "expense", amount: 48_000, name: "Pindah saldo ke Tagihan Contoh", account_name: "Kantong Utama" },
+    }] };
+  }
+
+  it("Money set aside for a credit bill asks what was bought", async () => {
+    askForPurchase();
+    const { user } = renderPage();
+    await loaded();
+    expect(itemHeading()).toHaveTextContent("Belanja apa? Rp48.000 di Paylater Contoh");
+    const meta = pane().querySelector(".tj-meta")!;
+    expect(meta).toHaveTextContent("Uang disisihkan · Rp 48.000");
+    expect(meta).not.toHaveTextContent("−Rp");
+    expect(answerLabels()).toEqual(["Kopi Contoh", "Bensin Contoh", "Bukan belanja"]);
+    expect(answer(/Kopi Contoh/)).toHaveTextContent("Saran · Sudah dicatat 21 Okt · Rp 48.056");
+    expect(answer(/Bensin Contoh/)).toHaveTextContent("Transportasi · Kebutuhan");
+    expect(answer(/Bukan belanja/)).toHaveTextContent("Uang ini disisihkan untuk hal lain");
+    vi.mocked(api.post).mockResolvedValueOnce({ answer: null, undo_token: "u1", undo_expires_at: "2099-01-01T00:00:00Z" });
+    await user.click(answer(/Bukan belanja/));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/ingest/notifications/event-1/answer-purpose", expect.objectContaining({ suggestion_id: "not_purchase" })));
+    expect(await screen.findByText(/jawaban tersimpan/)).toBeInTheDocument();
+  });
+
+  it("Without earlier purchases, \"Bukan belanja\" is offered but not suggested", async () => {
+    askForPurchase({ suggestions: [{ id: "not_purchase", kind: "not_purchase", label: "Bukan belanja", category_name: null, kakeibo: null }] });
+    renderPage();
+    await loaded();
+    expect(answer(/Bukan belanja/)).not.toHaveTextContent("Saran");
+    expect(within(pane()).getByRole("button", { name: "Jawab sendiri" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["purchase", "Belanja apa? Di Paylater Contoh"],
+    ["rest", "Sisanya belanja apa? Di Paylater Contoh"],
+  ])("Hidden balances leave every amount out of the purchase question (%s)", async (code, heading) => {
+    ctx.hidden = true;
+    askForPurchase({ prompt_code: `questions.set_aside.${code}` });
+    renderPage();
+    await loaded();
+    expect(itemHeading()).toHaveTextContent(heading);
+    expect(pane()).not.toHaveTextContent("48.0");
+  });
+
   it.each([
     ["income_salary_amount", {}, "jumlahnya beda dari gaji biasanya"],
     ["income_salary_recorded", { date: "25 Nov" }, "gaji periode ini sudah tercatat 25 Nov"],

@@ -32,6 +32,7 @@ from app.services.reimbursements import validate_offset_category
 from app.services.system_categories import is_non_reportable
 from app.services.transaction_text import text_fields
 from app.services.review_undo import ActionRecorder, null_token
+from app.services.set_aside import open_question_rows
 
 
 logger = logging.getLogger(__name__)
@@ -672,7 +673,8 @@ def list_open_questions(user_id: str, limit: int) -> list[dict]:
                    ORDER BY n.post_time DESC, n.id LIMIT %s""",
                 (user_id, limit),
             )
-            rows = cur.fetchall()
+            rows = [*cur.fetchall(), *open_question_rows(cur, user_id, limit)]
+    rows.sort(key=lambda row: row["post_time"], reverse=True)
     return [{
         "event_id": str(row["event_id"]), "post_time": row["post_time"].isoformat(),
         "question": row["active_question"],
@@ -685,4 +687,4 @@ def list_open_questions(user_id: str, limit: int) -> list[dict]:
             "category_name": row["category_name"], "kakeibo_type": row["kakeibo_type"],
             "review_status": row["review_status"],
         },
-    } for row in rows]
+    } for row in rows[:limit]]

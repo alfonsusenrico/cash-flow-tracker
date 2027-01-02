@@ -19,7 +19,7 @@ import type { UndoFields } from "@/lib/reviewUndo";
 import {
   RowAmount, accountLabel, bucketName, maskedTag, movementRoute, rowKind, rowTitle, savingFlowLabel, useRowLabels, type RowKind,
 } from "./rows";
-import type { CreditBlock, CreditSettledItem, LedgerRowDetail, ReimbursementLinkLine, ReimbursementLinks } from "./types";
+import type { CreditBlock, CreditSettledItem, LedgerRowDetail, ReimbursementLinkLine, ReimbursementLinks, SetAsideLinks } from "./types";
 import { useRefreshTransactionViews } from "./useTransactionUndo";
 
 // The editors load when first used, so Beranda, which also opens this dialog, stays light.
@@ -177,6 +177,16 @@ export function TransactionDialog({
     onError: (error: Error) => setActionError(error.message || t("transactions.toast.deleteFailed")),
   });
 
+  const separate = useMutation({
+    mutationFn: (target: LedgerRowDetail) => api.del(`/transactions/${target.id}/set-aside`),
+    onSuccess: () => {
+      refresh();
+      showToast(t("transactions.toast.separated"));
+      amountRef.current?.closest<HTMLElement>(".dlg-b")?.focus({ preventScroll: true });
+    },
+    onError: (error: Error) => setActionError(error.message || t("transactions.toast.separateFailed")),
+  });
+
   const open = Boolean(transactionId) && !editing;
   const kind = row ? rowKind(row) : null;
   const title = row ? rowTitle(row, labels) : missing ? t("transactions.dialog.missingTitle") : t("transactions.dialog.title");
@@ -263,6 +273,9 @@ export function TransactionDialog({
             )}
             {row.credit?.role === "payment" && <PaymentSettlement credit={row.credit} onOpenRow={openRow} />}
             {row.reimbursement && <ReimbursementView links={row.reimbursement} onOpenRow={openRow} />}
+            {row.set_aside && (
+              <SetAsideView links={row.set_aside} onOpenRow={openRow} onSeparate={() => { setActionError(""); separate.mutate(row); }} separating={separate.isPending} />
+            )}
             <Facts row={row} kind={kind} onOpenFee={openRow} onMarkChecked={() => markChecked.mutate(row)} marking={markChecked.isPending} />
             {row.origin && (
               <figure className="raw">
@@ -600,6 +613,64 @@ function LinkRow({ line, onOpenRow }: { line: ReimbursementLinkLine; onOpenRow: 
         )}
       </span>
     </button>
+  );
+}
+
+/**
+ * Money set aside for a credit bill (ask-purchase-behind-set-aside): on the move the purchases it pays for and what
+ * is still unexplained, on a purchase the move that paid for it, with the way out of a wrong match.
+ */
+function SetAsideView({ links, onOpenRow, onSeparate, separating }: {
+  links: SetAsideLinks;
+  onOpenRow: (id: string) => void;
+  onSeparate: () => void;
+  separating: boolean;
+}) {
+  const t = useTranslations("transactions.detail.setAside");
+  const money = useMoney();
+  const format = useFormat();
+  const labels = useRowLabels();
+  const headingId = useId();
+  const linkRow = (id: string, title: string, date: string, amount: number) => (
+    <button type="button" className="tx-settled-row" onClick={() => onOpenRow(id)}>
+      <span className="tx-settled-main">
+        <span className="tx-settled-title">{title}</span>
+        <span className="tx-settled-meta">{format.shortDateAt(date)}</span>
+      </span>
+      <span className="tx-settled-amount"><MaskedMoney text={money(amount)} className="t-amt" /></span>
+    </button>
+  );
+  if (links.role === "purchase") {
+    const { move } = links;
+    return (
+      <section className="tx-settled" aria-labelledby={headingId}>
+        <h3 id={headingId} className="t-label">{t("purchaseHeading")}</h3>
+        <ul><li>{linkRow(move.id, t("moveTitle", { pocket: move.pocket_name }), move.date, move.amount)}</li></ul>
+        <button type="button" className="ws-linkbtn" disabled={separating} onClick={onSeparate}>
+          {separating ? t("separating") : t("separate")}
+        </button>
+      </section>
+    );
+  }
+  if (links.purchases.length === 0 && !links.not_purchase) return null;
+  return (
+    <section className="tx-settled" aria-labelledby={headingId}>
+      <h3 id={headingId} className="t-label">{t("moveHeading", { account: links.credit_account_name })}</h3>
+      <ul>
+        {links.purchases.map((item) => <li key={item.id}>{linkRow(item.id, item.name?.trim() || labels.undescribed, item.date, item.amount)}</li>)}
+        {links.not_purchase && (
+          <li><div className="tx-settled-row is-static"><span className="tx-settled-main">{t("notPurchase")}</span></div></li>
+        )}
+        {links.asks && (
+          <li>
+            <div className="tx-settled-row is-static">
+              <span className="tx-settled-main">{t("unexplained")}</span>
+              <span className="tx-settled-amount"><MaskedMoney text={money(links.remaining)} className="t-amt" /></span>
+            </div>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }
 

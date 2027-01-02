@@ -22,6 +22,7 @@ from app.services.plan_occurrences import (
     unlink_occurrence,
 )
 from app.services.provenance import system_provenance
+from app.services.set_aside import match_purchases
 from app.services.ledger_mutations import (
     create_bilateral_movement,
     ensure_generic_movement_accounts,
@@ -681,6 +682,8 @@ def _execute_rule_occurrence(
                 """,
                 (rule["amount"], rule["amount"], rule["obligation_id"], user_id),
             )
+
+        match_purchases(cur, user_id, [source_id])
 
         next_due = next_unresolved_due(cur, rule, payday_day, scheduled_for)
         cur.execute(

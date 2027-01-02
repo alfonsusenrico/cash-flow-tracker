@@ -27,6 +27,7 @@ from app.services.movement_pairing import complete_movement, undo_movement_fee
 from app.services.notification_application import account_label, committed_snapshot
 from app.services.provenance import OWNER_EDIT_ASSIGNMENTS, system_provenance
 from app.services.review_undo import ActionRecorder
+from app.services.set_aside import match_purchases
 from app.services.submission_identity import ensure_same_request, leg_keys, lock_submission, request_fingerprint
 
 router = APIRouter(prefix="/movements", tags=["Movements"])
@@ -426,6 +427,7 @@ def update_movement(
                     (user_id, str(movement_id)),
                 )
                 record_owner_corrections(cur, user_id, before_classification)
+            match_purchases(cur, user_id, [inbound["account_id"], target_id])
             conn.commit()
     return {"ok": True, "movement_id": str(movement_id)}
 

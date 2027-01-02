@@ -166,7 +166,7 @@ describe("credit days (H8)", () => {
     expect(lastBody("post")).toEqual({
       name: "SPayLater", type: "credit", role: "utang", initial_balance: -350_000, instrument_type: null, instrument_symbol: null,
       units: null, avg_buy_price: null, color: "#475569", default_funding_account_id: null,
-      credit_limit: 2_000_000, payment_day: 5, statement_day: 25,
+      credit_limit: 2_000_000, payment_day: 5, statement_day: 25, set_aside_account_id: null,
     });
   });
 
@@ -209,7 +209,7 @@ describe("credit days (H8)", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     expect(vi.mocked(api.patch).mock.calls[0][0]).toBe("/accounts/spaylater");
     expect(lastBody("patch")).toEqual({
-      credit_limit: 2_000_000, payment_day: 5, statement_day: 25, name: "SPayLater", type: "credit", role: "utang",
+      credit_limit: 2_000_000, payment_day: 5, statement_day: 25, set_aside_account_id: null, name: "SPayLater", type: "credit", role: "utang",
       instrument_type: null, instrument_symbol: null, units: null, avg_buy_price: null, color: "#2563EB",
       default_funding_account_id: null, default_pocket_id: null,
     });
@@ -222,7 +222,7 @@ describe("credit days (H8)", () => {
     expect(within(dialog).queryByRole("spinbutton", { name: /tiap tgl/ })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
-    expect(lastBody("patch")).toMatchObject({ type: "bank", credit_limit: null, payment_day: null, statement_day: null });
+    expect(lastBody("patch")).toMatchObject({ type: "bank", credit_limit: null, payment_day: null, statement_day: null, set_aside_account_id: null });
   });
 
   it("shows no credit days for a bank account and sends neither day", async () => {
@@ -339,5 +339,48 @@ describe("in English", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add account" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     expect(lastBody("post")).toMatchObject({ type: "credit", initial_balance: -350_000, statement_day: 25, payment_day: null });
+  });
+});
+
+describe("where a credit account's bill money is kept (ask-purchase-behind-set-aside)", () => {
+  const label = "Uang untuk membayar disisihkan di (opsional)";
+  const jagoWithPockets = { ...jago, children: [mainPocket] };
+
+  function serveAccounts(credit: AccountItem) {
+    vi.mocked(api.get).mockImplementation(async (path: string) =>
+      path === "/accounts" ? { ok: true, accounts: [jagoWithPockets, broker, credit], total_balance: 0 } : { ok: true, rules: [], results: [] });
+  }
+
+  it("offers pockets and plain accounts, never an account with pockets, an investment or credit", async () => {
+    serveAccounts(spaylater);
+    const user = renderDialogs();
+    const dialog = await open(user, "edit-credit", "Ubah rekening");
+    const choice = within(dialog).getByRole("combobox", { name: label });
+    expect(choice).toHaveValue("");
+    await waitFor(() => expect(within(choice).getAllByRole("option").map((option) => (option as HTMLOptionElement).value)).toEqual(["", "jago-main"]));
+    await user.selectOptions(choice, "jago-main");
+    await user.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(lastBody("patch")).toMatchObject({ type: "credit", set_aside_account_id: "jago-main" }));
+    expect((await axe(document.body)).violations).toHaveLength(0);
+  });
+
+  it("puts a refused pocket under its field", async () => {
+    serveAccounts(spaylater);
+    vi.mocked(api.patch).mockRejectedValue(Object.assign(new Error("Kantong ini sudah dipakai rekening kredit lain."), { detail: { code: "set_aside_pocket_used" } }));
+    const user = renderDialogs();
+    const dialog = await open(user, "edit-credit", "Ubah rekening");
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: /Main Pocket/ })).toBeInTheDocument());
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: label }), "jago-main");
+    await user.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    const choice = within(dialog).getByRole("combobox", { name: label });
+    await waitFor(() => expect(choice).toHaveAttribute("aria-invalid", "true"));
+    expect(choice).toHaveAccessibleDescription(expect.stringContaining("Kantong ini sudah dipakai rekening kredit lain."));
+    expect(choice).toHaveFocus();
+  });
+
+  it("is not part of any other account type", async () => {
+    const user = renderDialogs();
+    const dialog = await open(user, "edit-bank", "Ubah rekening");
+    expect(within(dialog).queryByRole("combobox", { name: label })).not.toBeInTheDocument();
   });
 });

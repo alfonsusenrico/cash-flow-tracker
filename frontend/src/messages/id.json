@@ -422,7 +422,8 @@
         "incoming": "Selama belum lengkap, ini belum masuk Masuk."
       },
       "optionalAuto": "Opsional. Transaksi ini sudah tercatat dan tetap tersimpan meskipun dilewati.",
-      "optionalSuggestion": "Opsional. Tidak ada yang berubah sebelum diterima."
+      "optionalSuggestion": "Opsional. Tidak ada yang berubah sebelum diterima.",
+      "setAside": "Uang disisihkan"
     },
     "question": {
       "purposeHidden": "Apa ini? Dari {account}",
@@ -438,7 +439,9 @@
       "ambiguousIn": "Masuk ke {account}. Asalnya yang mana?",
       "suggestion": "{label}: jadikan {category} untuk {count} transaksi lama?",
       "seenTwice": "{app} melaporkan uang yang sudah tercatat. Satu transaksi yang sama?",
-      "skipped": "Laporan {app} dilewati karena sudah tercatat."
+      "skipped": "Laporan {app} dilewati karena sudah tercatat.",
+      "purchaseHidden": "Belanja apa? Di {account}",
+      "restHidden": "Sisanya belanja apa? Di {account}"
     },
     "held": {
       "question": {
@@ -546,7 +549,9 @@
       "recordSeparately": "Catat terpisah",
       "recordSeparatelyIn": "Transaksi lain; catat di {account}",
       "recordSeparatelyOwn": "Transaksi lain; catat sendiri",
-      "editInLedger": "Ubah di Transaksi"
+      "editInLedger": "Ubah di Transaksi",
+      "alreadyRecorded": "Sudah dicatat {date}",
+      "notPurchaseDetail": "Uang ini disisihkan untuk hal lain"
     },
     "rows": {
       "transactions": "Transaksi · {n}",
@@ -1031,6 +1036,15 @@
         "repaysHeading": "Mengganti",
         "notCounted": "Sisa, tidak dihitung",
         "shareOf": "dari <amount></amount>"
+      },
+      "setAside": {
+        "purchaseHeading": "Uangnya sudah disisihkan",
+        "moveTitle": "Pindah saldo ke {pocket}",
+        "separate": "Bukan untuk belanja ini",
+        "separating": "Memisahkan…",
+        "moveHeading": "Untuk belanja di {account}",
+        "unexplained": "Belum diketahui",
+        "notPurchase": "Bukan belanja"
       }
     },
     "delete": {
@@ -1056,7 +1070,9 @@
       "topup": "Dicatat sebagai top up investasi.",
       "markFailed": "Gagal menandai transaksi.",
       "deleteFailed": "Gagal menghapus transaksi.",
-      "split": "Pindah saldo dipisahkan jadi dua transaksi."
+      "split": "Pindah saldo dipisahkan jadi dua transaksi.",
+      "separated": "Dipisahkan. Belanjanya ditanyakan lagi di Tinjau.",
+      "separateFailed": "Gagal memisahkan belanja ini."
     },
     "edit": {
       "title": "Ubah transaksi",
@@ -2029,6 +2045,12 @@
     "legacy_review_required": "Notifikasi lama ini dicatat sebelum pemrosesan baru. Periksa lalu catat manual bila belum ada.",
     "message_too_large": "Isi notifikasi tidak cukup jelas untuk dicatat otomatis. Periksa nominal dan arah transaksi lalu catat manual.",
     "missing_amount": "Notifikasi tidak memuat nominal. Isi nominal lalu catat manual bila ini transaksi.",
+    "set_aside_amount_too_large": "Jumlahnya melebihi uang yang disisihkan. Tulis jumlah yang lebih kecil.",
+    "set_aside_answer_unclear": "Tulis satu belanja saja, misalnya \"bensin\" atau \"bensin 30rb\".",
+    "set_aside_credit_only": "Kantong untuk membayar tagihan hanya untuk rekening kredit.",
+    "set_aside_link_not_found": "Belanja ini tidak lagi dikaitkan dengan uang yang disisihkan.",
+    "set_aside_pocket_invalid": "Pilih rekening atau kantong aktif yang berisi uang dan tidak punya kantong lagi.",
+    "set_aside_pocket_used": "Kantong ini sudah dipakai rekening kredit lain.",
     "settlement_unproven": "Notifikasi belum menyatakan transaksi berhasil. Catat manual hanya jika transaksi sudah terjadi.",
     "wording_unconfirmed": "Isi notifikasi belum bisa dibaca dengan pasti. Catat manual hanya jika transaksi sudah terjadi.",
     "timestamp_timezone_required": "Isi notifikasi tidak cukup jelas untuk dicatat otomatis. Periksa nominal dan arah transaksi lalu catat manual.",
@@ -2315,7 +2337,8 @@
         "credit": "Kredit",
         "pocketOf": "Kantong di {parent}",
         "productOf": "Produk di {parent}"
-      }
+      },
+      "setAside": "Uang disisihkan di"
     },
     "actions": {
       "more": "Lainnya",
@@ -2613,7 +2636,10 @@
       "save": "Simpan",
       "create": "Tambah rekening",
       "saving": "Menyimpan…",
-      "failed": "Rekening gagal disimpan."
+      "failed": "Rekening gagal disimpan.",
+      "setAside": "Uang untuk membayar disisihkan di (opsional)",
+      "setAsideHint": "Pindah saldo ke kantong ini akan ditanyakan belanjanya jika belum dicatat.",
+      "noSetAside": "Tidak disisihkan"
     },
     "pocketForm": {
       "title": "Tambah kantong di {parent}",

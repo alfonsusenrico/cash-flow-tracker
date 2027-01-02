@@ -964,6 +964,7 @@ def test_obligation_auto_archive_and_reversal_in_transactions():
                 mock_cur.fetchone.return_value = {
                     "type": "expense",
                     "amount": 500000,
+                    "account_id": "11111111-1111-1111-1111-111111111111",
                     "goal_id": None,
                     "obligation_id": "33333333-3333-3333-3333-333333333333",
                 }

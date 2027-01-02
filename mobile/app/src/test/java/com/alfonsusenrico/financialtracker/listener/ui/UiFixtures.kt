@@ -46,6 +46,23 @@ object UiFixtures {
             "category" to category, "amount" to amount, "currency" to "IDR"
         )
 
+    /** A recorded move whose purchase is asked about; [remaining] is what no purchase explains yet. */
+    fun purchase(id: Long = 31, remaining: Long = 45_000) = row(
+        id, "Jago", "Rp75.000 dipindahkan dari Kantong Utama ke Tagihan Contoh.", at(today, 9, 5), app = "Jago",
+        packageName = "com.jago.digitalBanking", status = "recorded", purposeQuestionId = uuid(931),
+        result = recordedResult(31, "internal_movement", "Pindah saldo ke Tagihan Contoh", 75_000, "Kantong Utama", null, "Tagihan Contoh") + mapOf(
+            "question" to mapOf(
+                "type" to "set_aside_purchase", "question_id" to uuid(931), "transaction_id" to uuid(531),
+                "direction" to "expense", "amount" to remaining, "currency" to "IDR", "account_name" to "Paylater Contoh",
+                "prompt" to "Sisanya belanja apa? Rp45.000 di Paylater Contoh", "allows_text" to true, "text_max_length" to 200,
+                "suggestions" to listOf(
+                    mapOf("id" to "e1", "kind" to "earlier", "label" to "Bensin Contoh", "category_name" to "Transportasi"),
+                    mapOf("id" to "not_purchase", "kind" to "not_purchase", "label" to "Bukan belanja")
+                )
+            )
+        )
+    )
+
     fun purpose(id: Long = 1, date: LocalDate = today, pairing: String = PAIRING) = row(
         id, "myBCA", "Transaksi QRIS Rp187.500,00 ke TOKO CONTOH ABADI dari rek ••0001 berhasil.", at(date, 10, 15),
         status = "recorded", pairing = pairing, purposeQuestionId = uuid(901),

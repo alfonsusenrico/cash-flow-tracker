@@ -502,17 +502,20 @@ export function TriageInbox() {
 
   const answerQuestion = (entry: PurposeQuestionEntry) => (body: PurposeAnswerBody) =>
     act(questionItem(entry), async () => {
-      const response = await api.post<{ answer: { status: "applied" | "needs_review"; notes: string | null } } & UndoFields>(
+      const response = await api.post<{ answer: { status: "applied" | "needs_review"; notes: string | null } | null } & UndoFields>(
         `/ingest/notifications/${entry.event_id}/answer-purpose`,
         { question_id: entry.question.question_id, reply_id: newReplyId(), ...body },
       );
-      const applied = response.answer?.status === "applied";
-      return {
-        message: !applied
+      // Without an answer block nothing was classified, such as "Bukan belanja": the reply itself is saved.
+      const message = !response.answer
+        ? t("review.toast.answerSaved")
+        : response.answer.status !== "applied"
           ? t("review.toast.answerAsNote")
           : response.answer.notes
             ? t("review.toast.answerApplied", { notes: response.answer.notes })
-            : t("review.toast.answerSaved"),
+            : t("review.toast.answerSaved");
+      return {
+        message,
         batches: [batchOf(response, 1)],
       };
     });

@@ -25,11 +25,13 @@ const SPENDING_ID = /\b(Keluar(?! (ke|dari) )|Belanja)\b/;
 const DIRECTION_KEYS = new Set(["analysis.flowDetail.out", "analysis.flowDetail.outTo"]);
 /** Laporan's third question asks how much was spent; it is a question, not the spending figure's name (apply-markas-laporan D19).
  * Kalender's hero and Ringkasan's daily chart explain the gap between full-price days and net spending using the
- * approved past-participle phrase "{gross} spent · −{reimbursed} reimbursed" (show-daily-spending-at-full-price). */
+ * approved past-participle phrase "{gross} spent · −{reimbursed} reimbursed" (show-daily-spending-at-full-price).
+ * Tinjau's "Belanja apa?" asks what was bought (ask-purchase-behind-set-aside). */
 const QUESTION_KEYS = new Set([
   "report.questions.spending",
   "analysis.calendar.reimbursedLine",
   "analysis.daily.reimbursedLine",
+  "review.question.purchaseHidden",
 ]);
 
 /**

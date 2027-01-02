@@ -20,10 +20,12 @@ import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
 import com.alfonsusenrico.financialtracker.listener.data.reminder.QuestionUrgency
 import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeQuestions
 import com.alfonsusenrico.financialtracker.listener.receiver.PurposeAnswerReceiver
+import com.alfonsusenrico.financialtracker.listener.ui.model.OpenQuestions
+import com.alfonsusenrico.financialtracker.listener.ui.model.QuestionKind
 
 /**
- * The question of a recorded payment: "Apa ini?", or a named shop's category. While the evening reminder is on,
- * it replaces the recorded-transaction alert in that alert's channel, so an unanswered payment never reads as
+ * The question of a recorded payment: "Apa ini?", a named shop's category, or what was bought with money set
+ * aside. While the evening reminder is on, it replaces the recorded-transaction alert in that alert's channel, so an unanswered payment never reads as
  * recorded and never interrupts more than a recorded one. It uses the record's alert slot (tag = record key, as in [TransactionNotifier]),
  * so one payment shows one notification, and the recorded alert replaces it once the question closes.
  */
@@ -49,6 +51,7 @@ object PurposeQuestionNotifier {
         val amount = PurposeQuestions.rupiah(question.amount!!) + account?.let { " · $it" }.orEmpty()
         val title = when {
             waits -> "Perlu dijawab · $amount"
+            PurposeQuestions.asksForPurchase(question) -> "${QuestionKind.PURCHASE.title} $amount"
             !question.merchant.isNullOrBlank() -> "${question.merchant}, termasuk apa? $amount"
             else -> "Apa ini? $amount"
         }
@@ -132,7 +135,8 @@ object PurposeQuestionNotifier {
             val pending = PendingIntent.getBroadcast(context, 0, answer, PendingIntent.FLAG_UPDATE_CURRENT or mutability)
             val built = NotificationCompat.Action.Builder(0, action.label, pending)
             if (action.suggestionId == null) {
-                built.addRemoteInput(RemoteInput.Builder(PurposeAnswerReceiver.INPUT_TEXT).setLabel("Untuk apa?").build())
+                built.addRemoteInput(RemoteInput.Builder(PurposeAnswerReceiver.INPUT_TEXT)
+                    .setLabel(if (PurposeQuestions.asksForPurchase(question)) QuestionKind.PURCHASE.title else "Untuk apa?").build())
                     .setAllowGeneratedReplies(false)
             }
             if (Build.VERSION.SDK_INT >= 31) built.setAuthenticationRequired(true)
@@ -151,7 +155,8 @@ object PurposeQuestionNotifier {
         val recordKey = row.recordKey ?: return
         val waits = waits(context)
         val manager = manager(context, waits) ?: return
-        val notification = builder(context, row, recordKey, waits).setContentTitle("Apa ini?")
+        val title = (OpenQuestions.kindOf(row) ?: QuestionKind.PURPOSE).title
+        val notification = builder(context, row, recordKey, waits).setContentTitle(title)
             .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setSilent(true).build()
         try {

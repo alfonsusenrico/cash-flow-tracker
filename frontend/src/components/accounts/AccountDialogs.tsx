@@ -49,7 +49,7 @@ function instrumentCopyKey(type?: string | null): "stock" | "mutual_fund" | "gol
 }
 
 /** A field that a save can refuse, so its message sits under that field (SPEC §7). */
-type FieldKey = "name" | "role" | "balance" | "defaultPocket" | "limit" | "statementDay" | "paymentDay";
+type FieldKey = "name" | "role" | "balance" | "defaultPocket" | "limit" | "statementDay" | "paymentDay" | "setAside";
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
 const FIELD_OF_CODE: Record<string, FieldKey> = {
@@ -61,6 +61,8 @@ const FIELD_OF_CODE: Record<string, FieldKey> = {
   default_pocket_invalid: "defaultPocket",
   default_pocket_not_found: "defaultPocket",
   default_pocket_parent_only: "defaultPocket",
+  set_aside_pocket_invalid: "setAside",
+  set_aside_pocket_used: "setAside",
 };
 
 /** The field a refusal belongs to: by the server's code, else by the words of an older plain message. */
@@ -85,6 +87,7 @@ const FIELD_ID: Record<FieldKey, string> = {
   limit: "account-credit-limit",
   statementDay: "account-statement-day",
   paymentDay: "account-payment-day",
+  setAside: "account-set-aside",
 };
 
 /** A day of the month typed in a credit field: null when empty, false when outside 1 to 31. */
@@ -402,6 +405,7 @@ export function useAccountDialogs() {
   const [accCreditLimit, setAccCreditLimit] = useState("");
   const [accStatementDay, setAccStatementDay] = useState("");
   const [accPaymentDay, setAccPaymentDay] = useState("");
+  const [accSetAsideId, setAccSetAsideId] = useState("");
   const [accColor, setAccColor] = useState<string>(DEFAULT_ACCOUNT_TAG_COLOR);
   // Until the owner picks a colour, a new account's colour follows the default of its type.
   const [accColorChosen, setAccColorChosen] = useState(false);
@@ -479,6 +483,7 @@ export function useAccountDialogs() {
     setAccCreditLimit("");
     setAccStatementDay("");
     setAccPaymentDay("");
+    setAccSetAsideId("");
     setAccColor(DEFAULT_ACCOUNT_TAG_COLOR);
     setAccColorChosen(false);
     setAccDefaultFundingId("");
@@ -529,6 +534,7 @@ export function useAccountDialogs() {
     setAccCreditLimit(acc.credit_limit ? formatNumberWithDots(acc.credit_limit) : "");
     setAccStatementDay(acc.statement_day ? String(acc.statement_day) : "");
     setAccPaymentDay(acc.payment_day ? String(acc.payment_day) : "");
+    setAccSetAsideId(acc.set_aside_account_id || "");
     const hasInst = Boolean(acc.instrument_type || acc.instrument_symbol || (acc.units !== null && acc.units !== undefined));
     setAccIsMultiInstrument(!hasInst);
     setAccInstrumentType(acc.instrument_type || "stock");
@@ -623,6 +629,7 @@ export function useAccountDialogs() {
           credit_limit: limitValue > 0 ? limitValue : null,
           payment_day: dayValue(accPaymentDay) || null,
           statement_day: dayValue(accStatementDay) || null,
+          set_aside_account_id: accSetAsideId || null,
         }
         : null;
 
@@ -654,10 +661,10 @@ export function useAccountDialogs() {
 
       if (editingAccount) {
         const moveUnder = !isEditingPocket && !isCredit && accParentId ? { parent_id: accParentId } : {};
-        // Limit and both days belong to credit only; leaving credit clears them so the type can change.
+        // Limit, both days and the pocket belong to credit only; leaving credit clears them so the type can change.
         let creditPatch = {};
         if (creditFields) creditPatch = creditFields;
-        else if (editingAccount.type === "credit") creditPatch = { credit_limit: null, payment_day: null, statement_day: null };
+        else if (editingAccount.type === "credit") creditPatch = { credit_limit: null, payment_day: null, statement_day: null, set_aside_account_id: null };
         return api.patch(`/accounts/${editingAccount.id}`, {
           ...moveUnder,
           ...creditPatch,
@@ -962,6 +969,14 @@ export function useAccountDialogs() {
             </Field>
             <p className="hint full-row" id="account-days-hint">{t("form.daysHint")}</p>
           </div>
+          <Field id="account-set-aside" label={t("form.setAside")} hint={t("form.setAsideHint")} error={accErrors.setAside}>
+            {(aria) => (
+              <select {...aria} name="set_aside_account_id" value={accSetAsideId} onChange={(event) => setAccSetAsideId(event.target.value)} className="field-control">
+                <option value="">{t("form.noSetAside")}</option>
+                <AccountSelectOptions accounts={activeAccounts} liquidOnly excludeAccountId={editingAccount?.id} formatBalance={money} />
+              </select>
+            )}
+          </Field>
         </>
       )}
 

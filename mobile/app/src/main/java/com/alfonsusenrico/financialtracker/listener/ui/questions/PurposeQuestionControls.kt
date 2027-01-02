@@ -25,15 +25,20 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.alfonsusenrico.financialtracker.listener.data.network.model.PurposeQuestion
+import com.alfonsusenrico.financialtracker.listener.data.network.model.PurposeSuggestion
 import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeAnswers
 import com.alfonsusenrico.financialtracker.listener.data.sync.PurposeQuestions
 import com.alfonsusenrico.financialtracker.listener.data.sync.purposeReplyMessage
 import com.alfonsusenrico.financialtracker.listener.ui.components.ButtonKind
 import com.alfonsusenrico.financialtracker.listener.ui.components.CompanionButton
+import com.alfonsusenrico.financialtracker.listener.ui.components.Formatting
 import com.alfonsusenrico.financialtracker.listener.ui.theme.CompanionTheme
 import com.alfonsusenrico.financialtracker.listener.ui.theme.CompanionType
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeParseException
 
-/** "Apa ini?" in Tanya: every suggestion as an option, plus "Tulis sendiri" for a free-text answer. */
+/** "Apa ini?" and "Belanja apa?" in Tanya: every suggestion as an option, plus "Tulis sendiri" for a free-text answer. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PurposeQuestionControls(
@@ -70,17 +75,15 @@ fun PurposeQuestionControls(
             val suggestions = question.suggestions.orEmpty()
             val options: List<@Composable (Modifier) -> Unit> = suggestions.mapIndexed { index, suggestion ->
                 { modifier ->
-                    // A named shop's answers are the categories themselves; the name is not repeated under them.
-                    val category = suggestion.categoryName?.takeIf { it != suggestion.label }
-                    val description = "Jawab: ${suggestion.label}" + category?.let { ", kategori $it" }.orEmpty()
+                    val shown = answerText(suggestion, first = index == 0)
                     AnswerOption(
                         label = suggestion.label.orEmpty(),
-                        detail = listOfNotNull(category, "saran".takeIf { index == 0 }).joinToString(" · ").ifEmpty { null },
-                        look = if (index == 0) OptionLook.SUGGESTED else OptionLook.PLAIN,
+                        detail = shown.detail,
+                        look = if (shown.suggested) OptionLook.SUGGESTED else OptionLook.PLAIN,
                         enabled = enabled,
                         onClick = { onAnswer(suggestion.id, null) },
                         modifier = modifier,
-                        description = description
+                        description = shown.spoken
                     )
                 }
             }
@@ -100,7 +103,7 @@ fun PurposeQuestionControls(
                         invalid = false
                     },
                     label = { Text("Jawaban kamu") },
-                    placeholder = { Text("mis. sewa lapangan futsal") },
+                    placeholder = { Text(if (PurposeQuestions.asksForPurchase(question)) "mis. bensin 30rb" else "mis. sewa lapangan futsal") },
                     enabled = enabled, isError = invalid, maxLines = 3,
                     supportingText = {
                         Text(if (invalid) PurposeAnswers.textRule(limit) else "${text.codePointCount(0, text.length)}/$limit")
@@ -131,4 +134,32 @@ fun PurposeQuestionControls(
             Text("Hubungkan akun asal notifikasi di Pengaturan.", style = CompanionType.small, color = colors.text2)
         }
     }
+}
+
+/** An option's second line, whether it is the suggested answer, and what TalkBack says. */
+internal data class AnswerText(val detail: String?, val suggested: Boolean, val spoken: String)
+
+internal fun answerText(suggestion: PurposeSuggestion, first: Boolean): AnswerText {
+    // A named shop's answers are the categories themselves; the name is not repeated under them.
+    val category = suggestion.categoryName?.takeIf { it != suggestion.label }
+    val recorded = recordedPurchase(suggestion)
+    val suggested = first && !PurposeQuestions.isWayOut(suggestion)
+    return AnswerText(
+        detail = listOfNotNull(recorded ?: category, "saran".takeIf { suggested }).joinToString(" · ").ifEmpty { null },
+        suggested = suggested,
+        spoken = "Jawab: ${suggestion.label}" + (recorded?.let { ", $it" } ?: category?.let { ", kategori $it" }).orEmpty()
+    )
+}
+
+/** A purchase already in the ledger, with what tells it apart from another of the same name; null for other answers. */
+private fun recordedPurchase(suggestion: PurposeSuggestion): String? {
+    val amount = suggestion.amount ?: return null
+    val day = suggestion.date?.let {
+        try {
+            OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+    return listOfNotNull("sudah dicatat", day?.let(Formatting::shortDayMonth)).joinToString(" ") + " · ${Formatting.rupiah(amount)}"
 }

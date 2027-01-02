@@ -61,6 +61,7 @@ import com.alfonsusenrico.financialtracker.listener.ui.components.StateBox
 import com.alfonsusenrico.financialtracker.listener.ui.components.StatusBadge
 import com.alfonsusenrico.financialtracker.listener.ui.model.MoneyDirection
 import com.alfonsusenrico.financialtracker.listener.ui.model.OpenQuestions
+import com.alfonsusenrico.financialtracker.listener.ui.model.QuestionKind
 import com.alfonsusenrico.financialtracker.listener.ui.model.RowAbilities
 import com.alfonsusenrico.financialtracker.listener.ui.model.RowPresentation
 import com.alfonsusenrico.financialtracker.listener.ui.model.StatusTone
@@ -354,7 +355,9 @@ private fun StatePanel(
         }
     }
     if (question == null && purposeReply?.state == "closed") {
-        StateBox(StatusTone.MUTED, Icons.AutoMirrored.Outlined.HelpOutline, "Apa ini?", purposeReplyMessage(purposeReply.state, purposeReply.errorCode))
+        // A closed question is no longer stored with its wording, and a move was never asked "Apa ini?".
+        val title = if (item.direction == MoneyDirection.MOVE) "Pertanyaan" else QuestionKind.PURPOSE.title
+        StateBox(StatusTone.MUTED, Icons.AutoMirrored.Outlined.HelpOutline, title, purposeReplyMessage(purposeReply.state, purposeReply.errorCode))
     }
 }
 

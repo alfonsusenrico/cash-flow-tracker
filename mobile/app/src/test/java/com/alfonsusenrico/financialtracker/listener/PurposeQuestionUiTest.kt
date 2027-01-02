@@ -15,7 +15,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alfonsusenrico.financialtracker.listener.data.network.model.PurposeQuestion
 import com.alfonsusenrico.financialtracker.listener.data.network.model.PurposeSuggestion
+import com.alfonsusenrico.financialtracker.listener.ui.questions.AnswerText
 import com.alfonsusenrico.financialtracker.listener.ui.questions.PurposeQuestionControls
+import com.alfonsusenrico.financialtracker.listener.ui.questions.answerText
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -81,5 +83,30 @@ class PurposeQuestionUiTest {
         compose.setContent { MaterialTheme { PurposeQuestionControls(question, null, null, false, false) { _, _ -> fail("Answered while disconnected") } } }
         compose.onNodeWithText("Hubungkan akun asal notifikasi di Pengaturan.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Jawab: Pengeluaran Groceries").assertIsNotEnabled()
+    }
+
+    private val purchase = PurposeFixtures.move().question!!
+
+    @Test fun aPurchaseQuestionTellsRecordedPurchasesApartAndOffersAWayOut() {
+        val answers = mutableListOf<Pair<String?, String?>>()
+        compose.setContent { MaterialTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+            PurposeQuestionControls(purchase, null, null, false, true) { id, text -> answers.add(id to text) }
+        } } }
+        compose.onNodeWithContentDescription("Jawab: Kopi Contoh, sudah dicatat 28 Sep · Rp48.056").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Jawab: Bensin Contoh, kategori Transportasi").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Jawab: Bukan belanja").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf("t0123456789abcde", "e0123456789abcde", "not_purchase"), answers.map { it.first })
+        compose.onNodeWithText("Tulis sendiri").performScrollTo().performClick()
+        compose.onNodeWithText("Jawaban kamu").performScrollTo().performTextInput("bensin 30rb")
+        compose.onNodeWithText("Kirim jawaban").performScrollTo().performClick()
+        assertEquals(null to "bensin 30rb", answers.last())
+    }
+
+    @Test fun onlyARealPurchaseIsTheSuggestedAnswer() {
+        val (typed, earlier, wayOut) = purchase.suggestions!!
+        assertEquals("sudah dicatat 28 Sep · Rp48.056 · saran", answerText(typed, first = true).detail)
+        assertEquals("sudah dicatat · Rp48.056", answerText(typed.copy(date = "kemarin"), first = false).detail)
+        assertEquals("Transportasi · saran", answerText(earlier, first = true).detail)
+        assertEquals(AnswerText(null, false, "Jawab: Bukan belanja"), answerText(wayOut, first = true))
     }
 }

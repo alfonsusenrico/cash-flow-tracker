@@ -9,6 +9,7 @@ import com.alfonsusenrico.financialtracker.listener.data.model.AlertReceiptEntit
 import com.alfonsusenrico.financialtracker.listener.data.model.RawNotificationEntity
 import com.alfonsusenrico.financialtracker.listener.data.network.model.IngestResultItem
 import com.alfonsusenrico.financialtracker.listener.data.prefs.AppPreferences
+import com.alfonsusenrico.financialtracker.listener.data.reminder.QuestionUrgency
 import com.alfonsusenrico.financialtracker.listener.service.MappingConfirmationNotifier
 import com.alfonsusenrico.financialtracker.listener.service.PurposeQuestionNotifier
 import com.alfonsusenrico.financialtracker.listener.service.TransactionNotifier
@@ -215,13 +216,18 @@ class NotificationResults(
     /**
      * A record with an open purpose question alerts as the question, never as a recorded transaction. Once an
      * answer exists, the notification shows that answer's state, so a refresh of the same question leaves it alone.
+     *
+     * A move is recorded whatever was bought with it: while questions wait for the evening it alerts as the move, and
+     * its question waits in the app.
      */
     private fun dispatchAlert(row: RawNotificationEntity, item: IngestResultItem, activeOnly: Boolean): Boolean =
         postAlert?.invoke(item, activeOnly)
             ?: TransactionNotifier.notifyRecorded(context, item, activeOnly, rowId = row.id)
 
     private suspend fun alert(row: RawNotificationEntity, item: IngestResultItem, activeOnly: Boolean, pairingContext: String): Boolean {
-        val question = PurposeQuestions.valid(item) ?: return dispatchAlert(row, item, activeOnly)
+        val question = PurposeQuestions.valid(item)
+            ?.takeUnless { PurposeQuestions.asksForPurchase(it) && QuestionUrgency.batched(prefs) }
+            ?: return dispatchAlert(row, item, activeOnly)
         val reply = db.senderReplyDao().forQuestion(pairingContext, item.eventId!!, question.questionId!!)
         return when {
             reply == null -> postPurpose(row, item, activeOnly)

@@ -34,7 +34,7 @@ TOKEN_PATTERN = r"^[A-Za-z0-9_-]{43}$"
 KINDS = frozenset({
     "review_accept", "review_recategorise", "review_rename", "review_keep_separate",
     "movement_complete", "movement_merge", "topup_conversion", "topup_rejection",
-    "purpose_answer", "suggestion_accept", "suggestion_reject", "seen_twice_separate",
+    "purpose_answer", "suggestion_accept", "suggestion_reject", "seen_twice_separate", "set_aside_answer",
 })
 
 # Every column whose change after the action makes an undo a conflict (D10, D12).
@@ -288,7 +288,7 @@ class ActionRecorder:
                 topup["product"] = {**self.product, "after": product_image(cur, user_id, self.product["id"])}
         removed_links = self.links_before - link_pairs(cur, user_id, list(self.before_transactions))
         changed = (transactions or created_images or events or feedback_ids or topup_feedback_ids or memory
-                   or suggestions or topup)
+                   or suggestions or topup or extra)
         if not changed:
             return null_token()
 
@@ -571,6 +571,10 @@ def undo_action(user_id: str, token: str) -> dict:
                 from app.services.seen_twice import restore_seen_twice
 
                 restore_seen_twice(cur, user_id, snapshot["seen_twice"])
+            if snapshot.get("set_aside"):
+                from app.services.set_aside_answers import restore_answer
+
+                restore_answer(cur, user_id, snapshot["set_aside"])
             revert_feedback(cur, user_id, snapshot["feedback_ids"])
             for learned in snapshot["memory"].values():
                 restore_memory(cur, user_id, learned)

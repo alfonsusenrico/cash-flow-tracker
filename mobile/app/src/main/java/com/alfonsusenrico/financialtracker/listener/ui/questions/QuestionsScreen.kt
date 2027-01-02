@@ -273,7 +273,7 @@ private fun QuestionCard(
     val kind = item.question
     val shape = RoundedCornerShape(22.dp)
     val canAnswer = row.isSynced && row.pairingContext == currentPairing &&
-        (kind == QuestionKind.PURPOSE || validUuid(row.backendEventId))
+        (kind == QuestionKind.PURPOSE || kind == QuestionKind.PURCHASE || validUuid(row.backendEventId))
     Column(
         Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.border, shape)
             .padding(horizontal = 16.dp, vertical = 18.dp),
@@ -281,7 +281,7 @@ private fun QuestionCard(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusBadge(item.status)
-            MoneyText(item.amount, item.direction, CompanionType.questionAmount)
+            MoneyText(questionAmount(item), item.direction, CompanionType.questionAmount)
         }
         if (kind == null) {
             ClosedQuestion(row, replies, onOpenDetail)
@@ -291,7 +291,7 @@ private fun QuestionCard(
         Text(questionHeading(item, kind), style = CompanionType.questionTitle, color = colors.text, modifier = Modifier.semantics { heading() })
         Text(questionContext(item), style = CompanionType.small.copy(fontSize = CompanionType.body.fontSize), color = colors.text2)
         when (kind) {
-            QuestionKind.PURPOSE -> {
+            QuestionKind.PURPOSE, QuestionKind.PURCHASE -> {
                 val question = PurposeQuestions.parse(row.resultJson)?.second ?: return@Column
                 val reply = OpenQuestions.purposeReply(row, replies)
                 val unsaved = AnswerAttempts.noticeFor(attempts, row.backendEventId, question.questionId)
@@ -369,6 +369,10 @@ private fun Pager(index: Int, questions: List<RawNotificationEntity>, onShow: (L
     }
 }
 
+/** What the question is about: of money set aside, only the part no purchase explains yet. */
+fun questionAmount(item: RowPresentation): Long? =
+    if (item.question == QuestionKind.PURCHASE) PurposeQuestions.parse(item.row.resultJson)?.second?.amount else item.amount
+
 /** A named shop is asked only what kind of payment it was; every other question keeps its kind's title. */
 fun questionHeading(item: RowPresentation, kind: QuestionKind): String {
     val shop = if (kind == QuestionKind.PURPOSE) PurposeQuestions.parse(item.row.resultJson)?.second?.merchant else null
@@ -379,7 +383,7 @@ fun questionHeading(item: RowPresentation, kind: QuestionKind): String {
 fun questionContext(item: RowPresentation): String {
     val row = item.row
     return when (item.question) {
-        QuestionKind.PURPOSE -> PurposeQuestions.parse(row.resultJson)?.second?.prompt.orEmpty()
+        QuestionKind.PURPOSE, QuestionKind.PURCHASE -> PurposeQuestions.parse(row.resultJson)?.second?.prompt.orEmpty()
         QuestionKind.SENDER -> SenderQuestions.parse(row.resultJson)?.confirmation?.let {
             "${Formatting.rupiah(it.amount ?: 0)} masuk ke ${it.receivingAccount?.label} dari ${it.maskedSender}"
         }.orEmpty()
