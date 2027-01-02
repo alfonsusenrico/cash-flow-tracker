@@ -139,6 +139,8 @@ export interface LedgerRow extends RowFacts, FeeLinkFields {
   review_status?: string;
   source?: string;
   habit_basis?: HabitBasis | null;
+  /** How many earlier choices a move followed when the app filled in where its money came from. */
+  arrival_basis?: HabitBasis | null;
   offset_category_id?: string | null;
   offset_category_name?: string | null;
   is_reimbursement?: boolean;

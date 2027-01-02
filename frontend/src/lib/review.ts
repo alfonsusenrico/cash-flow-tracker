@@ -48,11 +48,13 @@ export interface ReviewGroup {
 
 export interface PurposeSuggestion {
   id: string;
-  kind: "habit" | "history" | "current" | "repayment";
+  kind: "habit" | "history" | "current" | "repayment" | "source_account" | "not_own_account";
   label: string;
   category_name: string | null;
   kakeibo: KakeiboPillar | null;
-  /** Present on a `habit` guess: how many earlier owner answers agree with it. */
+  /** The account a `source_account` answer moves the money from. */
+  account_id?: string | null;
+  /** Present on a learned guess: how many earlier owner answers agree with it. */
   basis?: HabitBasis | null;
 }
 
@@ -73,6 +75,7 @@ export interface PurposeQuestionEntry {
     type: "expense" | "income";
     amount: number;
     date: string | null;
+    account_id: string;
     account_name: string;
     name: string | null;
     merchant: string | null;

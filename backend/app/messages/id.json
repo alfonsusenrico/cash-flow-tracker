@@ -26,6 +26,7 @@
     "invalid_review_status": "Status tinjauan harus reviewed atau needs_review.",
     "account_not_found": "Rekening tidak ditemukan.",
     "source_account_not_found": "Rekening sumber tidak ditemukan.",
+    "source_account_unavailable": "Akun ini tidak bisa dipakai lagi. Pilih akun lain di Tinjau.",
     "target_account_not_found": "Rekening tujuan tidak ditemukan.",
     "parent_account_not_found": "Rekening induk tidak ditemukan.",
     "funding_account_not_found": "Rekening dana tidak ditemukan.",
@@ -361,7 +362,9 @@
       "income": "Apa ini? {amount} masuk ke {account}",
       "income_sender": "Apa ini? {amount} masuk ke {account} dari {sender}",
       "expense_shop": "{shop}, termasuk apa? {amount} dari {account}",
-      "income_shop": "{shop}, termasuk apa? {amount} masuk ke {account}"
+      "income_shop": "{shop}, termasuk apa? {amount} masuk ke {account}",
+      "arrival_source": "Dari mana uang ini? {amount} masuk ke {account}",
+      "not_own_account": "Bukan dari akun saya"
     },
     "topup": {
       "choose": "Debit {amount} dari {account} biasanya jadi top up ke {products}. Yang mana?",
@@ -554,6 +557,7 @@
       "other": "Lainnya",
       "this_account": "rekening ini",
       "unnamed_merchant": "Tanpa nama toko · {institution}",
+      "unnamed_arrival": "Uang masuk · {institution}",
       "or": " atau "
     },
     "habit": {
@@ -562,6 +566,9 @@
     },
     "pocketHabit": {
       "recorded": "Kantong dari kebiasaan: {pocket}"
+    },
+    "arrivalHabit": {
+      "recorded": "Asal dari kebiasaan: {account}"
     }
   },
   "notes": {

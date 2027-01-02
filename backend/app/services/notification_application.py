@@ -9,6 +9,7 @@ from decimal import Decimal
 from app.core.config import settings
 from app.i18n import account_language, t
 from app.services.account_colours import INVESTMENT_ACCOUNT_COLOR
+from app.services.arrival_sources import ASK, BASIS_FIELD, COMPLETE, WAIT, learned_arrival
 from app.services.ledger_mutations import (
     LIQUID_ACCOUNT_TYPES, create_bilateral_movement, get_locked_ledger_balance, lock_owned_accounts,
     movement_kakeibo,
@@ -255,8 +256,10 @@ def confirm_hand_entered_move(cur, event: dict, facts: NotificationFacts, *, sou
 
 def record_arrival_from(
     cur, event: dict, facts: NotificationFacts, context: dict, *, source: dict, target: dict, provenance: Provenance,
+    evidence: dict | None = None,
 ) -> int:
-    """Money the owner says came from an account at another institution (read-unrecognised-notifications D5).
+    """Money that came from another account of the owner's, as they said (read-unrecognised-notifications D5) or
+    as their earlier moves say (learn-arrival-sources D6); `evidence` is then stored with the event.
 
     Only the arrival is observed here, so it is recorded as the inbound leg and completed on the named account
     the way Tinjau completes a one-sided transfer: an unlinked matching leg already there is linked, otherwise
@@ -283,7 +286,7 @@ def record_arrival_from(
     )
     tx_id = str(cur.fetchone()["id"])
     signature = {"source_account_id": str(source["id"]), "target_account_id": str(target["id"]),
-                 "currency": "IDR", "transfer": True, "source": "owner_source"}
+                 "currency": "IDR", "transfer": True, "source": "owner_source", **(evidence or {})}
     try:
         with cur.connection.transaction():
             result = complete_movement(cur, user_id, tx_id, counterpart_account_id=str(source["id"]), role="source")
@@ -292,6 +295,10 @@ def record_arrival_from(
                     (user_id, tx_id))
         snapshot = committed_snapshot(key=record_key, kind="income", description=leg_name, amount=facts.amount,
                                       source=None, target=account_label(target, accounts))
+        if evidence:
+            # Nothing was completed, so the move followed no habit; it waits in Tinjau like any one-sided transfer.
+            signature = {key: value for key, value in signature.items() if key != BASIS_FIELD}
+            signature["review_reasons"] = ["awaiting_counterpart"]
         save_recorded(cur, event, tx_id, snapshot, signature, role="inbound")
         cur.execute("UPDATE notification_events SET error_code = 'ambiguous_movement' WHERE id = %s", (event_id,))
         return 1
@@ -694,13 +701,36 @@ def record_observed_leg(
         reasons, ask_purpose = [], False
         signature = {**signature, "category_id": category_id, "kakeibo": kakeibo, "source": "habit",
                      "habit": habit.basis()}
+    origin = None
+    if (facts.direction == "income" and pair_counterpart and not counterpart and not pairing.ambiguous
+            and not doubtful_arrivals and not memory_id and sender_description is None
+            and provenance.classified_by != "owner"
+            and (self_transfer or in_movement_category or (key and key["merchant_less"]))):
+        origin = learned_arrival(cur, event, facts, receiving_account_id=account_id)
+    if origin and origin.outcome == COMPLETE:
+        # The owner's earlier moves agree on the other side, so the move completes itself (learn-arrival-sources D4).
+        source = next(row for row in accounts if str(row["id"]) == origin.account_id)
+        return record_arrival_from(
+            cur, event, facts, context, source=source, target=observed, provenance=habit_provenance(),
+            evidence={**signature, **stored_key_fields(key), "source": "habit", "review_reasons": [],
+                      "category_id": movement_categories(context)[1], "kakeibo": None,
+                      BASIS_FIELD: origin.basis()},
+        )
+    if origin and origin.outcome == WAIT and not in_movement_category:
+        # The sending app reports these moves by itself: file it as one side and wait for that report (D3).
+        category_id, kakeibo = movement_categories(context)[1], None
+        description, merchant = self_transfer_name(context["_language"], facts.direction), None
+        signature = {**signature, "category_id": category_id, "kakeibo": None}
+        in_movement_category, ask_purpose = True, False
+        reasons = ["awaiting_counterpart"]
     ask_about_shop = bool(
         not counterpart and key and key["merchant"] and not self_transfer and provenance.classified_by != "owner"
         and not in_movement_category and "ambiguous_movement" not in reasons
         and CLASSIFICATION_DOUBTS.intersection(reasons)
     )
+    ask_source = bool(origin and origin.outcome == ASK)
     ask_purpose = ask_purpose or ask_about_shop
-    if ask_purpose:
+    if ask_purpose or ask_source:
         reasons.append("purpose_question")
     if reasons and provenance.review_status == "auto":
         provenance = replace(provenance, review_status="needs_review")
@@ -765,7 +795,11 @@ def record_observed_leg(
         if pairing.ambiguous or doubtful_arrivals:
             cur.execute("UPDATE notification_events SET error_code = 'ambiguous_movement' WHERE id = %s", (event_id,))
             flag_ambiguous(cur, user_id, [*pairing.ambiguous_ids, *doubtful_arrivals])
-        if ask_purpose:
+        if ask_source:
+            from app.services.arrival_questions import attach_source_question
+
+            attach_source_question(cur, event, facts, context, observed=observed, transaction_id=tx_id, origin=origin)
+        elif ask_purpose:
             from app.services.purpose_questions import attach_purpose_question
 
             attach_purpose_question(

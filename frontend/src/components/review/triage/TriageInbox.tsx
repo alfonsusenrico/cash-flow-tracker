@@ -57,6 +57,7 @@ import { folderName, itemTitle, kindName, useTriageWords } from "./copy";
 import { groupParts, type GroupActionRequest } from "./items/GroupItem";
 import { heldParts, type HeldRequest } from "./items/HeldItem";
 import { ambiguousParts, awaitingParts, type TopupOptions } from "./items/MovementItems";
+import type { TransferLeg } from "./items/Counterparts";
 import { questionParts, type PurposeAnswerBody } from "./items/QuestionItem";
 import { seenTwiceParts } from "./items/SeenTwiceItem";
 import { suggestionParts, type SuggestionDecisionRequest } from "./items/SuggestionItem";
@@ -125,8 +126,8 @@ interface ItemHandlers {
   completionChoices: Record<string, CompletionCandidate[]>;
   answerQuestion: (entry: PurposeQuestionEntry) => (body: PurposeAnswerBody) => Promise<SaveResult>;
   groupAction: (item: TriageItem) => (request: GroupActionRequest) => Promise<SaveResult>;
-  completeMovement: (item: TriageItem) => (leg: ReviewItem, accountId: string, createNew?: boolean) => Promise<SaveResult>;
-  merge: (item: TriageItem) => (leg: ReviewItem | AmbiguousItem, counterpartId: string) => Promise<SaveResult>;
+  completeMovement: (item: TriageItem) => (leg: TransferLeg, accountId: string, createNew?: boolean) => Promise<SaveResult>;
+  merge: (item: TriageItem) => (leg: TransferLeg, counterpartId: string) => Promise<SaveResult>;
   keepSeparate: (item: TriageItem) => (leg: AmbiguousItem) => Promise<SaveResult>;
   recordAsSpending: (item: TriageItem) => (leg: ReviewItem, fields: Record<string, string>) => Promise<SaveResult>;
   topupFor: (item: TriageItem, leg: ReviewItem) => TopupOptions | undefined;
@@ -141,7 +142,12 @@ function ItemContent({ item, ctx, status, handlers }: { item: TriageItem; ctx: I
   const parts = ((): ItemParts => {
     switch (item.kind) {
       case "question":
-        return questionParts(item.entry, ctx, handlers.answerQuestion(item.entry));
+        return questionParts(item.entry, ctx, handlers.answerQuestion(item.entry), {
+          accounts: handlers.accounts,
+          candidates: handlers.completionChoices[item.entry.transaction.id],
+          onComplete: handlers.completeMovement(item),
+          onLinkExisting: handlers.merge(item),
+        });
       case "group":
         return groupParts(item.group, item.folder === "otomatis", ctx, handlers.categories, handlers.groupAction(item));
       case "awaiting":
@@ -538,7 +544,7 @@ export function TriageInbox() {
       return { message, batches };
     });
 
-  const completeMovement = (item: TriageItem) => (leg: ReviewItem, accountId: string, createNew = false) =>
+  const completeMovement = (item: TriageItem) => (leg: TransferLeg, accountId: string, createNew = false) =>
     act(item, async () => {
       try {
         const response = await api.post<{ linked_transaction_id?: string | null } & UndoFields>("/movements/complete", {
@@ -560,7 +566,7 @@ export function TriageInbox() {
       }
     });
 
-  const merge = (item: TriageItem) => (leg: ReviewItem | AmbiguousItem, counterpartId: string) =>
+  const merge = (item: TriageItem) => (leg: TransferLeg, counterpartId: string) =>
     act(item, async () => {
       const [expense, income] = leg.type === "expense" ? [leg.id, counterpartId] : [counterpartId, leg.id];
       const response = await api.post<UndoFields>("/movements/merge", { expense_transaction_id: expense, income_transaction_id: income });

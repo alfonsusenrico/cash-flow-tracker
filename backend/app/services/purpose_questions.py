@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.db.pool import db_conn
 from app.errors import ErrorCode, api_error
 from app.i18n import account_language, format_money, t
+from app.services.arrival_questions import SOURCE_KINDS, apply_source_answer
 from app.services.habits import HabitDecision, guess_label
 from app.services.merchant_memory import (
     insert_feedback, live_feedback_sql, is_masked, is_movement_category, learn_from_owner, local_time_features,
@@ -142,9 +143,12 @@ def habit_suggestion(
 
 def scored_examples(
     cur, user_id: str, categories: dict[str, dict], *, direction: str, signature: str | None, account_id: str,
-    amount: int, moment: datetime,
+    amount: int, moment: datetime, own_money: bool = True,
 ) -> list[tuple[dict, dict, int]]:
-    """The owner's earlier answers that resemble this payment: (example, its classification, score), newest first."""
+    """The owner's earlier answers that resemble this payment: (example, its classification, score), newest first.
+
+    Without `own_money` the owner said it is no transfer of theirs, so earlier transfers are no examples.
+    """
     weekday, hour = local_time_features(moment)
     cur.execute(
         f"""SELECT f.after_merchant, f.after_notes, f.after_category_id, f.after_kakeibo_type,
@@ -160,6 +164,8 @@ def scored_examples(
     for example in cur.fetchall():
         category = categories.get(str(example["after_category_id"]))
         if not category or category["is_archived"] or category["kind"] != direction:
+            continue
+        if not own_money and is_movement_category(category["system_key"]):
             continue
         score = example_score(example, signature=signature, account_id=account_id, amount=amount,
                               weekday=weekday, hour=hour)
@@ -178,7 +184,7 @@ def scored_examples(
 def rank_suggestions(
     cur, user_id: str, *, direction: str, signature: str | None, account_id: str, amount: int,
     moment: datetime, current: dict | None, repayment_note: str | None, language: str,
-    habit: HabitDecision | None = None, neutral_name: str,
+    habit: HabitDecision | None = None, neutral_name: str, own_money: bool = True,
 ) -> list[dict]:
     """The habit's guess, then the owner's past names, the current classification and a repayment option.
 
@@ -190,7 +196,7 @@ def rank_suggestions(
     groups: dict[tuple, dict] = {}
     for example, values, score in scored_examples(
         cur, user_id, categories, direction=direction, signature=signature, account_id=account_id, amount=amount,
-        moment=moment,
+        moment=moment, own_money=own_money,
     ):
         group = groups.setdefault(classification_group(values), {"values": values, "score": 0,
                                                                  "latest": example["created_at"]})
@@ -297,8 +303,9 @@ def is_transfer_income(facts) -> bool:
 
 def attach_purpose_question(
     cur, event: dict, facts, context: dict, *, observed: dict, transaction_id: str, key: dict, current: dict,
+    own_money: bool = True,
 ) -> dict:
-    """Open a purpose question on a recorded event; a new question id every time."""
+    """Ask what a recorded payment or arrival was, with the owner's likeliest answers as suggestions."""
     from app.services.notification_application import account_label, generic_description
 
     user_id = str(event["user_id"])
@@ -323,23 +330,26 @@ def attach_purpose_question(
         suggestions = rank_shop_categories(cur, user_id, shop=shop, **evidence)
     else:
         suggestions = rank_suggestions(cur, user_id, habit=habit, neutral_name=generic_description(facts, language),
-                                       **evidence)
-    question = {
-        "type": "purpose", "question_id": str(uuid4()), "transaction_id": transaction_id,
-        "direction": facts.direction, "amount": facts.amount, "currency": facts.currency,
-        "language": language, "merchant": shop,
+                                       own_money=own_money, **evidence)
+    return open_question(cur, event, {
+        "transaction_id": transaction_id, "direction": facts.direction, "amount": facts.amount,
+        "currency": facts.currency, "language": language, "merchant": shop,
         "prompt": prompt["text"], "prompt_code": prompt["code"], "prompt_params": prompt["params"],
-        "allows_text": True, "text_max_length": TEXT_MAX_LENGTH,
-        "suggestions": suggestions,
-    }
+        "allows_text": True, "suggestions": suggestions,
+    })
+
+
+def open_question(cur, event: dict, fields: dict) -> dict:
+    """Store an open question on a recorded event; a new question id every time."""
+    question = {"type": "purpose", "question_id": str(uuid4()), "text_max_length": TEXT_MAX_LENGTH, **fields}
     cur.execute(
         "UPDATE notification_events SET active_question = %s WHERE user_id = %s AND id = %s",
-        (Jsonb(question), user_id, str(event["id"])),
+        (Jsonb(question), str(event["user_id"]), str(event["id"])),
     )
     event["active_question"] = question
     # The message key, language and count only: the rendered prompt holds an amount and account names (D8).
     logger.info("Purpose question asked code=%s language=%s suggestions=%d",
-                prompt["code"], language, len(question["suggestions"]))
+                question["prompt_code"], question["language"], len(question["suggestions"]))
     return question
 
 
@@ -409,6 +419,8 @@ def checked_question(cur, event: dict, answer: dict) -> tuple[dict, dict, dict |
     question = open_purpose_question(event)
     if not question or question["question_id"] != answer["question_id"]:
         raise api_error(409, ErrorCode.STALE_QUESTION)
+    if answer["text"] is not None and not question.get("allows_text", True):
+        raise api_error(422, ErrorCode.INVALID_PURPOSE_ANSWER)
     transaction = answerable_transaction(cur, str(event["user_id"]), question)
     chosen = None
     if answer["suggestion_id"] is not None:
@@ -538,6 +550,12 @@ def apply_answer(event_id: str, user_id: str, answer: dict, normalized: dict | N
                 return response
             question, transaction, chosen = checked_question(cur, event, answer)
             transaction_id = str(transaction["id"])
+            if chosen is not None and chosen["kind"] in SOURCE_KINDS:
+                event, undo = apply_source_answer(cur, user_id, event, question, transaction_id, chosen, answer)
+                response = {**answer_response(cur, event, compact_result(cur, event)), **undo}
+                conn.commit()
+                logger.info("Arrival source answered kind=%s", chosen["kind"])
+                return response
             values, review_status = answer_values(cur, user_id, transaction, chosen, normalized, answer["text"],
                                                   question.get("merchant"))
             recorder = ActionRecorder(cur, user_id, "purpose_answer")

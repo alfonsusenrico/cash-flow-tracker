@@ -29,12 +29,25 @@ export interface TopupHabitEntry {
   last_confirmed_at: string | null;
 }
 
+/** Where one kind of arriving money comes from (learn-arrival-sources). */
+export interface ArrivalHabitEntry {
+  key: string;
+  label: string;
+  account: { id: string; name: string };
+  source_account: { id: string; name: string };
+  agreeing: number;
+  confirmations: number;
+  state: HabitState;
+  last_confirmed_at: string;
+}
+
 export interface HabitList {
   ok: boolean;
-  auto_record: { habits: boolean; topups: boolean };
+  auto_record: { habits: boolean; topups: boolean; arrivals: boolean };
   thresholds: { min_confirmations: number; min_agreement: number };
   habits: HabitEntry[];
   topups: TopupHabitEntry[];
+  arrivals: ArrivalHabitEntry[];
   truncated: boolean;
 }
 

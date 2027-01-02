@@ -19,6 +19,7 @@ from app.i18n import account_language, t
 from app.services.notification_application import (
     apply_broker_trade, apply_interpretation, apply_manual_resolution, classify_without_model, committed_snapshot,
 )
+from app.services.arrival_sources import BASIS_FIELD, automatic_source
 from app.services.habits import basis_text, habit_applies, habit_label
 from app.services.notification_context import load_context, sanitize_text
 from app.services.notification_evidence import EvidenceError, collect_facts, notification_text
@@ -132,6 +133,15 @@ def compact_result(cur, event: dict) -> dict:
                     "label": t(language, "labels.pocketHabit.recorded", pocket=account["name"]),
                     "basis": t(language, "reasons.pocketHabit.basis", agreeing=pocket_basis["agreeing"],
                                support=pocket_basis["support"]),
+                }
+        if basis := (event.get("interpretation") or {}).get(BASIS_FIELD):
+            if source := automatic_source(cur, str(event["user_id"]), str(event["transaction_id"]), basis):
+                # Companions show this field's text as it is, so they need no release for a learned source.
+                language, _region = account_language(cur, str(event["user_id"]))
+                result["pocket_habit"] = {
+                    "label": t(language, "labels.arrivalHabit.recorded", account=source),
+                    "basis": t(language, "reasons.pocketHabit.basis", agreeing=basis["agreeing"],
+                               support=basis["support"]),
                 }
     elif event.get("error_code"):
         result["error_code"] = event["error_code"]

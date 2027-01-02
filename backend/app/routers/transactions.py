@@ -104,6 +104,7 @@ def provenance_fields(row: dict[str, Any]) -> dict[str, Any]:
         "offset_category_id": str(row["offset_category_id"]) if row.get("offset_category_id") else None,
         "offset_category_name": row.get("offset_category_name"),
         "habit_basis": habit_basis_fields(row.get("habit_basis")),
+        "arrival_basis": habit_basis_fields(row.get("arrival_basis")),
     }
 
 
@@ -206,7 +207,19 @@ PROVENANCE_SELECT = """
         SELECT habit_event.interpretation -> 'habit' FROM notification_events habit_event
         WHERE habit_event.user_id = t.user_id AND habit_event.transaction_id = t.id
         ORDER BY habit_event.post_time, habit_event.id LIMIT 1
-    ) END AS habit_basis
+    ) END AS habit_basis,
+    CASE WHEN t.movement_id IS NOT NULL THEN (
+        -- The learned source of a completed arrival, while the move still comes from it (learn-arrival-sources D4).
+        SELECT arrival.interpretation -> 'arrival_habit'
+        FROM transactions arrived
+        JOIN notification_events arrival ON arrival.user_id = arrived.user_id AND arrival.transaction_id = arrived.id
+             AND arrival.interpretation ? 'arrival_habit'
+        JOIN transactions sent ON sent.user_id = arrived.user_id AND sent.movement_id = arrived.movement_id
+             AND sent.type = 'expense'
+             AND sent.account_id::text = arrival.interpretation -> 'arrival_habit' ->> 'account_id'
+        WHERE arrived.user_id = t.user_id AND arrived.movement_id = t.movement_id AND arrived.type = 'income'
+        ORDER BY arrival.post_time, arrival.id LIMIT 1
+    ) END AS arrival_basis
 """
 
 

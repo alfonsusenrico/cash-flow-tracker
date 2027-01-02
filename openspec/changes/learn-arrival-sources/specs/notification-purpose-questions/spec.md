@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Purpose Question for Merchant-Less Notifications
-When a notification is recorded as a single unpaired expense or income with a signature key, the system SHALL attach an open purpose question (new `question_id`, transaction id, a prompt in the account's language naming amount and account, up to five suggestions, free text allowed) and flag the row `needs_review` with the reason `purpose_question`. Named merchants, self or owned-account transfers, movements, memory hits and payments recorded from a habit (habit-learning) SHALL NOT get one. An arrival whose source is learned or asked (movement-pairing) SHALL get the source question instead, or none when it completes itself.
+When a notification is recorded as a single unpaired expense or income with a signature key, the system SHALL attach an open purpose question (new `question_id`, transaction id, a prompt in the account's language naming amount and account, up to five suggestions, free text allowed) and flag the row `needs_review` with the reason `purpose_question`. Named merchants whose record is not flagged, self or owned-account transfers, movements, memory hits and payments recorded from a habit (habit-learning) SHALL NOT get one. An arrival whose source is learned or asked (movement-pairing) SHALL get the source question instead, or none when it completes itself.
 
 #### Scenario: myBCA category-only payment
 - **WHEN** "You spent IDR 187,500.00 at Groceries." is recorded
@@ -17,7 +17,7 @@ When a notification is recorded as a single unpaired expense or income with a si
 - **THEN** a purpose question SHALL be attached.
 
 #### Scenario: Named merchant
-- **WHEN** "You've paid Rp125.000 to Kedai Awan" is recorded
+- **WHEN** "You've paid Rp125.000 to Kedai Awan" is recorded without a doubt about its category
 - **THEN** no purpose question SHALL be attached.
 
 #### Scenario: Leg paired as movement

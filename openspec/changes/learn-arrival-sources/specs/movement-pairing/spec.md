@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Arrival Sources Are Learned From Completed Moves
-For an arrival reported by a notification, the system SHALL learn its source from the owner's latest 10 completed moves with the same bank, receiving account and text signature. A source the owner changed after automatic completion SHALL weigh 2. A move whose other side had its own notification SHALL count as reported by its own app.
+For an arrival reported by a notification, the system SHALL learn its source from the owner's latest 10 completed moves with the same bank, receiving account and text signature. A source the owner changed after automatic completion SHALL weigh 2, and an automatic move they took apart SHALL weigh 2 as not their own money. An automatic move they left alone SHALL NOT count. A move whose other side had its own notification SHALL count as reported by its own app.
 
 #### Scenario: Cash deposits
 - **GIVEN** two cash deposits on "Bank Contoh" that the owner completed from "Dompet Contoh"
@@ -13,7 +13,7 @@ For an arrival reported by a notification, the system SHALL learn its source fro
 - **THEN** those two choices SHALL NOT count for it
 
 ### Requirement: Learned Arrivals Complete Themselves
-When (agreeing weight + 1) ÷ (total weight + 2) is at least 0.75 and the learned source is active and holds the amount, the arrival SHALL be completed as a move from it, without a question, with its basis stored and shown. Otherwise it SHALL NOT be completed automatically.
+When (agreeing weight + 1) ÷ (total weight + 2) is at least 0.75, the learned source is active and holds the amount, and no unlinked other side of that amount waits on a different account, the arrival SHALL be completed as a move from it, without a question, with its basis stored and shown. Otherwise it SHALL NOT be completed automatically.
 
 #### Scenario: Strong agreement
 - **GIVEN** two agreeing choices for "Dompet Contoh", which holds Rp 900.000
@@ -30,6 +30,16 @@ When (agreeing weight + 1) ÷ (total weight + 2) is at least 0.75 and the learne
 - **WHEN** the deposit arrives
 - **THEN** the two SHALL be linked and no third row SHALL be created
 
+#### Scenario: The other side is typed on a different account
+- **GIVEN** the owner typed an other side of Rp 500.000 on "GoPay", while earlier deposits came from "Dompet Contoh"
+- **WHEN** the deposit of Rp 500.000 arrives
+- **THEN** it SHALL be asked about, offering both accounts
+
+#### Scenario: Automatic moves do not teach themselves
+- **GIVEN** two choices for "Dompet Contoh" and five moves completed automatically from it
+- **WHEN** the next deposit completes itself
+- **THEN** its basis SHALL be 2 of 2 earlier choices
+
 #### Scenario: The other app reports later
 - **WHEN** the source's own notification arrives after automatic completion
 - **THEN** it SHALL confirm the move and create no row
@@ -44,7 +54,7 @@ When (agreeing weight + 1) ÷ (total weight + 2) is at least 0.75 and the learne
 - **THEN** the arrival SHALL be asked about with the learned source first
 
 ### Requirement: Arrival Source Question
-An arrival with earlier choices that do not complete it SHALL open a question offering up to four source accounts, the learned one first, and "Bukan dari akun saya". Choosing an account SHALL complete the move from it. An arrival without earlier choices SHALL keep today's behaviour.
+An arrival with earlier choices that do not complete it SHALL open a question offering up to four source accounts, the learned one first, and "Bukan dari akun saya". Choosing an account SHALL complete the move from it, and Tinjau SHALL also accept any other valid account. An arrival without earlier choices SHALL keep today's behaviour.
 
 #### Scenario: Mixed sources
 - **GIVEN** six earlier arrivals from "Kantong Utama" and two from "Kantong Makan"

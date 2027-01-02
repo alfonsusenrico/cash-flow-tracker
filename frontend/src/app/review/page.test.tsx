@@ -80,7 +80,7 @@ function queue(): ReviewQueue {
       },
       transaction: {
         id: "tx-question", type: "expense", amount: 187_500, date: "2026-10-21T11:00:00Z",
-        account_name: "BCA Harian", name: "Pengeluaran Groceries", merchant: null, category_name: null,
+        account_id: "account-bca", account_name: "BCA Harian", name: "Pengeluaran Groceries", merchant: null, category_name: null,
       },
     }],
     groups: [
@@ -469,6 +469,56 @@ describe("Tinjau", () => {
     renderPage();
     await loaded();
     expect(itemHeading()).toHaveTextContent("Kedai Awan, termasuk apa? Dari BCA Harian");
+  });
+
+  /** "Dari mana uang ini?": one learned account, one usual account, and "Bukan dari akun saya". */
+  function askForSource() {
+    const base = queue();
+    const [entry] = base.questions;
+    currentQueue = { ...base, questions: [{
+      ...entry!,
+      question: {
+        question_id: "question-1", prompt: "Dari mana uang ini? Rp500.000 masuk ke BCA Harian", merchant: null, allows_text: false,
+        suggestions: [
+          { id: "s1", kind: "source_account", label: "Dompet Contoh", account_id: "account-cash", category_name: null, kakeibo: null, basis: { agreeing: 2, support: 3 } },
+          { id: "s2", kind: "not_own_account", label: "Bukan dari akun saya", account_id: null, category_name: null, kakeibo: null },
+        ],
+      },
+      transaction: { ...entry!.transaction, type: "income", amount: 500_000, name: "Pemasukan Cash Deposit" },
+    }] };
+  }
+
+  it("An arrival asks which account the money came from", async () => {
+    askForSource();
+    const { user, unmount } = renderPage();
+    await loaded();
+    expect(itemHeading()).toHaveTextContent("Dari mana uang ini? Rp500.000 masuk ke BCA Harian");
+    expect(pane().querySelector(".tj-meta")).toHaveTextContent("Uang masuk · +Rp 500.000");
+    expect(answerLabels()).toEqual(["Dompet Contoh", "Bukan dari akun saya"]);
+    expect(answer(/Dompet Contoh/)).toHaveTextContent("Saran · 2 dari 3 pilihan sebelumnya");
+    expect(answer(/Bukan dari akun saya/)).toHaveTextContent("Setelah ini ditanya uang apa");
+    expect(within(pane()).queryByRole("button", { name: "Jawab sendiri" })).not.toBeInTheDocument();
+    await user.click(answer(/Dompet Contoh/));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/ingest/notifications/event-1/answer-purpose", expect.objectContaining({ suggestion_id: "s1" })));
+    unmount();
+    ctx.hidden = true;
+    askForSource();
+    renderPage();
+    await loaded();
+    expect(itemHeading()).toHaveTextContent("Uang masuk ke BCA Harian. Dari mana?");
+  });
+
+  it("An arrival can come from any other account", async () => {
+    askForSource();
+    const { user } = renderPage();
+    await loaded();
+    const others = within(pane()).getByRole("combobox", { name: "Rekening asal lain" });
+    expect(within(others).queryByRole("option", { name: "BCA Harian" })).not.toBeInTheDocument();
+    await user.click(within(pane()).getByRole("button", { name: "Lengkapi pindah saldo" }));
+    expect(pane()).toHaveTextContent("Pilih rekening asal.");
+    await user.selectOptions(others, "account-gopay");
+    await user.click(within(pane()).getByRole("button", { name: "Lengkapi pindah saldo" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/movements/complete", { transaction_id: "tx-question", source_account_id: "account-gopay" }));
   });
 
   it("Hidden balances", async () => {

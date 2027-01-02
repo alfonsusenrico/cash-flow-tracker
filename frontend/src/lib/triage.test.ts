@@ -34,7 +34,7 @@ function queue(): ReviewQueue {
     questions: [{
       event_id: "ev-1", post_time: "2026-11-02T09:00:00Z",
       question: { question_id: "q-1", prompt: "Apa ini? Rp45.000 dari Dompet Contoh", suggestions: [] },
-      transaction: { id: "tx-q", type: "expense", amount: 45_000, date: "2026-11-02T09:00:00Z", account_name: "Dompet Contoh", name: null, merchant: null, category_name: null },
+      transaction: { id: "tx-q", type: "expense", amount: 45_000, date: "2026-11-02T09:00:00Z", account_id: "account-wallet", account_name: "Dompet Contoh", name: null, merchant: null, category_name: null },
     }],
     groups: [
       group("expense|merchant:kedai awan", [row("tx-k1"), row("tx-k2")]),
